@@ -62,6 +62,7 @@ function formatSupply(s) {
     minStock: Number(s.min_stock),
     supplierSkuAliases: s.supplier_sku_aliases || [],
     imageUrl: s.image_url,
+    galleryUrls: s.gallery_urls || [],
     isActive: Boolean(s.is_active),
     createdAt: s.created_at,
   };

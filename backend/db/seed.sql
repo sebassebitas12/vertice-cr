@@ -24,8 +24,8 @@ VALUES
     'PLA+',
     18500.00,
     6.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-estuche-beyblade-cerrado.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-estuche-beyblade-cerrado.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-estuche-beyblade-abierto.jpg"]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/03-detalle.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/04-uso.jpg"]'::jsonb,
     true
   ),
   (
@@ -36,8 +36,8 @@ VALUES
     'PLA+',
     6800.00,
     2.40,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-01.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-exhibicion-control-ps5-dualsense/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-exhibicion-control-ps5-dualsense/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-exhibicion-control-ps5-dualsense/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-exhibicion-control-ps5-dualsense/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -48,8 +48,8 @@ VALUES
     'PLA+',
     9500.00,
     3.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-02.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-doble-controles-xbox-series/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-doble-controles-xbox-series/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-doble-controles-xbox-series/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -60,8 +60,8 @@ VALUES
     'PLA+',
     7900.00,
     2.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-03.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cartuchos-nintendo-switch-12/01-principal.png',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cartuchos-nintendo-switch-12/01-principal.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cartuchos-nintendo-switch-12/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -72,8 +72,8 @@ VALUES
     'PLA',
     15400.00,
     6.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-04.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-dados-rol-dragon-d20/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-dados-rol-dragon-d20/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-dados-rol-dragon-d20/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-dados-rol-dragon-d20/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -84,8 +84,8 @@ VALUES
     'PLA+',
     8900.00,
     3.40,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-05.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-mazos-tcg-100-cartas/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-mazos-tcg-100-cartas/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-mazos-tcg-100-cartas/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -96,8 +96,8 @@ VALUES
     'PLA',
     4500.00,
     1.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-06.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-cartas-graduadas-3-grados/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-cartas-graduadas-3-grados/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-cartas-graduadas-3-grados/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -108,8 +108,8 @@ VALUES
     'PETG',
     9800.00,
     3.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-07.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/mini-stand-switch-oled-ventilado/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/mini-stand-switch-oled-ventilado/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/mini-stand-switch-oled-ventilado/02-vista.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/mini-stand-switch-oled-ventilado/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -120,8 +120,8 @@ VALUES
     'PLA',
     12400.00,
     4.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-08.png',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-figuras-articuladas-3-niveles/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-figuras-articuladas-3-niveles/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/exhibidor-figuras-articuladas-3-niveles/02-vista.webp"]'::jsonb,
     true
   ),
   (
@@ -132,8 +132,8 @@ VALUES
     'PETG',
     6200.00,
     2.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-09.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-tarjetas-microsd-sd-pro/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-tarjetas-microsd-sd-pro/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-tarjetas-microsd-sd-pro/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-tarjetas-microsd-sd-pro/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -144,8 +144,8 @@ VALUES
     'PETG',
     12900.00,
     4.25,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-audifonos.webp',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-audifonos-ergonomico/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-audifonos-ergonomico/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-audifonos-ergonomico/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-audifonos-ergonomico/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -156,8 +156,8 @@ VALUES
     'PETG',
     7500.00,
     2.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-cables.webp',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/03-detalle.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/04-uso.jpg"]'::jsonb,
     true
   ),
   (
@@ -168,8 +168,8 @@ VALUES
     'PETG',
     14500.00,
     5.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-10.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/elevador-laptop-ventilado-15/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/elevador-laptop-ventilado-15/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/elevador-laptop-ventilado-15/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/elevador-laptop-ventilado-15/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -180,8 +180,8 @@ VALUES
     'PETG',
     11200.00,
     4.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-11.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-vertical-macbook-doble-ranura/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-vertical-macbook-doble-ranura/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/base-vertical-macbook-doble-ranura/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -192,8 +192,8 @@ VALUES
     'PLA+',
     5900.00,
     2.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-12.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-magsafe-angulo-45/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-magsafe-angulo-45/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-magsafe-angulo-45/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -204,8 +204,8 @@ VALUES
     'PETG',
     13800.00,
     5.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-13.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bandeja-bajo-escritorio-cables-ocultos/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bandeja-bajo-escritorio-cables-ocultos/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bandeja-bajo-escritorio-cables-ocultos/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bandeja-bajo-escritorio-cables-ocultos/03-detalle.webp"]'::jsonb,
     true
   ),
   (
@@ -216,8 +216,8 @@ VALUES
     'PLA+',
     8400.00,
     3.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-14.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/porta-lapiceros-modular-usb/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/porta-lapiceros-modular-usb/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/porta-lapiceros-modular-usb/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -228,8 +228,8 @@ VALUES
     'PETG',
     10500.00,
     3.90,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-15.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-tablet-dibujo-inclinado/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-tablet-dibujo-inclinado/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-tablet-dibujo-inclinado/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -240,8 +240,8 @@ VALUES
     'PETG',
     6900.00,
     2.30,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-16.png',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-borde-mesa-audifonos-vaso/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-borde-mesa-audifonos-vaso/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-borde-mesa-audifonos-vaso/02-vista.webp"]'::jsonb,
     true
   ),
   (
@@ -252,8 +252,8 @@ VALUES
     'PLA+',
     4900.00,
     1.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-17.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/canaleta-regleta-modular-3-tramos/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/canaleta-regleta-modular-3-tramos/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/canaleta-regleta-modular-3-tramos/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -264,8 +264,8 @@ VALUES
     'PLA+',
     11500.00,
     4.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-organizador.webp',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-modular-taller/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-modular-taller/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-modular-taller/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-modular-taller/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -276,8 +276,8 @@ VALUES
     'PLA+',
     10800.00,
     3.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-torre.webp',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-organizadora-hexagonal/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-organizadora-hexagonal/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-organizadora-hexagonal/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/torre-organizadora-hexagonal/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -288,8 +288,8 @@ VALUES
     'PETG',
     19800.00,
     7.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-18.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gavetero-tornillos-m2-m5-6-cajones/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gavetero-tornillos-m2-m5-6-cajones/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gavetero-tornillos-m2-m5-6-cajones/02-vista.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gavetero-tornillos-m2-m5-6-cajones/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -300,8 +300,8 @@ VALUES
     'PLA+',
     5200.00,
     1.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-19.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-boquillas-mk8-v6-24-espacios/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-boquillas-mk8-v6-24-espacios/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-boquillas-mk8-v6-24-espacios/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-boquillas-mk8-v6-24-espacios/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -312,8 +312,8 @@ VALUES
     'PETG',
     6400.00,
     2.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-20.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rack-llaves-allen-metricas-m15-m10/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rack-llaves-allen-metricas-m15-m10/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rack-llaves-allen-metricas-m15-m10/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rack-llaves-allen-metricas-m15-m10/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -324,8 +324,8 @@ VALUES
     'PETG',
     5600.00,
     1.90,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-21.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/embudo-recarga-resina-con-filtro/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/embudo-recarga-resina-con-filtro/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/embudo-recarga-resina-con-filtro/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -336,8 +336,8 @@ VALUES
     'PETG',
     4200.00,
     1.40,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-22.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/espatula-removible-impresion-3d-repuesto/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/espatula-removible-impresion-3d-repuesto/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/espatula-removible-impresion-3d-repuesto/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -348,8 +348,8 @@ VALUES
     'PETG',
     8200.00,
     3.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-01.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-pinzas-corte-alicatado-impresora/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-pinzas-corte-alicatado-impresora/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-pinzas-corte-alicatado-impresora/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-pinzas-corte-alicatado-impresora/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -360,8 +360,8 @@ VALUES
     'PLA+',
     6100.00,
     2.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-02.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-magnetica-tornilleria-electronica/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-magnetica-tornilleria-electronica/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-magnetica-tornilleria-electronica/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -372,8 +372,8 @@ VALUES
     'PETG',
     11900.00,
     4.40,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-03.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-bobina-bajo-friccion-rodamiento/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-bobina-bajo-friccion-rodamiento/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-bobina-bajo-friccion-rodamiento/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-bobina-bajo-friccion-rodamiento/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -384,8 +384,8 @@ VALUES
     'PLA+',
     9200.00,
     3.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/pieza-maceta.webp',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-geometrica-lowpoly/01-principal.webp',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-geometrica-lowpoly/01-principal.webp","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-geometrica-lowpoly/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-geometrica-lowpoly/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -396,8 +396,8 @@ VALUES
     'PETG',
     11400.00,
     4.30,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-04.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-autorriego-suculentas-mediana/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-autorriego-suculentas-mediana/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/maceta-autorriego-suculentas-mediana/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -408,8 +408,8 @@ VALUES
     'PETG',
     6800.00,
     2.40,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-05.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-pared-doble-resistente-petg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-pared-doble-resistente-petg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-pared-doble-resistente-petg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -420,8 +420,8 @@ VALUES
     'PLA+',
     9900.00,
     3.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-06.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/portavasos-topografico-cerro-chirripo-x4/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/portavasos-topografico-cerro-chirripo-x4/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/portavasos-topografico-cerro-chirripo-x4/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -432,8 +432,8 @@ VALUES
     'PETG',
     6500.00,
     2.30,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-07.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-esponja-fregadero-drenaje/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-esponja-fregadero-drenaje/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-esponja-fregadero-drenaje/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -444,8 +444,8 @@ VALUES
     'PLA+',
     8700.00,
     3.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-08.png',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/dispensador-bolsas-cocina-compacto/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/dispensador-bolsas-cocina-compacto/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/dispensador-bolsas-cocina-compacto/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -456,8 +456,8 @@ VALUES
     'PLA+',
     7400.00,
     2.70,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-09.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/llavero-pared-imantado-modular/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/llavero-pared-imantado-modular/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/llavero-pared-imantado-modular/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -468,8 +468,8 @@ VALUES
     'PLA',
     10200.00,
     3.90,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-10.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -480,8 +480,8 @@ VALUES
     'PETG',
     13500.00,
     5.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-11.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-especias-modular-cocina/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-especias-modular-cocina/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-especias-modular-cocina/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -492,8 +492,8 @@ VALUES
     'TPU',
     5400.00,
     1.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-12.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tope-puerta-cuna-flexible-tpu/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tope-puerta-cuna-flexible-tpu/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tope-puerta-cuna-flexible-tpu/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -504,8 +504,8 @@ VALUES
     'PETG',
     7800.00,
     2.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-13.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/03-detalle.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/04-uso.jpg"]'::jsonb,
     true
   ),
   (
@@ -516,8 +516,8 @@ VALUES
     'PLA+',
     4600.00,
     1.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-14.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-esp32-devkit-protoboard/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-esp32-devkit-protoboard/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-esp32-devkit-protoboard/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-esp32-devkit-protoboard/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -528,8 +528,8 @@ VALUES
     'PETG',
     5900.00,
     2.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-15.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-din-rail-fuente-meanwell/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-din-rail-fuente-meanwell/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-din-rail-fuente-meanwell/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -540,8 +540,8 @@ VALUES
     'PLA+',
     4800.00,
     1.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-16.png',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-arduino-uno-tapa-acrilico/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-arduino-uno-tapa-acrilico/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-arduino-uno-tapa-acrilico/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-arduino-uno-tapa-acrilico/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -552,8 +552,8 @@ VALUES
     'PETG',
     7200.00,
     2.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-17.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-multimetro-banco-electronica/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-multimetro-banco-electronica/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-multimetro-banco-electronica/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -564,8 +564,8 @@ VALUES
     'ABS',
     8100.00,
     2.90,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-18.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-soldadura-tercera-mano-pinzas/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-soldadura-tercera-mano-pinzas/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-soldadura-tercera-mano-pinzas/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -576,8 +576,8 @@ VALUES
     'ASA',
     14200.00,
     5.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-19.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-proyecto-iot-intemperie-asa/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-proyecto-iot-intemperie-asa/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-proyecto-iot-intemperie-asa/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/caja-proyecto-iot-intemperie-asa/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -588,8 +588,8 @@ VALUES
     'PETG',
     7900.00,
     2.80,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-20.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-bateria-makita-18v-taller/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-bateria-makita-18v-taller/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-bateria-makita-18v-taller/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-bateria-makita-18v-taller/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -600,8 +600,8 @@ VALUES
     'PLA+',
     3800.00,
     1.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-21.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapa-cierre-sensor-ultrasonico-hc-sr04/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapa-cierre-sensor-ultrasonico-hc-sr04/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapa-cierre-sensor-ultrasonico-hc-sr04/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -612,8 +612,8 @@ VALUES
     'PETG',
     9400.00,
     3.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-22.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-manubrio-ciclocomputador-petg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-manubrio-ciclocomputador-petg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-manubrio-ciclocomputador-petg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -624,8 +624,8 @@ VALUES
     'ASA',
     7600.00,
     2.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-01.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/luz-trasera-mount-sillin-bicicleta/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/luz-trasera-mount-sillin-bicicleta/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/luz-trasera-mount-sillin-bicicleta/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -636,8 +636,8 @@ VALUES
     'ASA',
     12500.00,
     4.60,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-02.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-portavasos-consola-auto-asa/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-portavasos-consola-auto-asa/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-portavasos-consola-auto-asa/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -648,8 +648,8 @@ VALUES
     'PETG',
     5800.00,
     2.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-03.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/montaje-casco-camara-accion-curvo/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/montaje-casco-camara-accion-curvo/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/montaje-casco-camara-accion-curvo/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -660,8 +660,8 @@ VALUES
     'PETG',
     6200.00,
     2.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-04.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-bolso-scooter-electrico/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-bolso-scooter-electrico/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/gancho-bolso-scooter-electrico/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -672,8 +672,8 @@ VALUES
     'ASA',
     11600.00,
     4.30,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-05.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-extintor-vehiculo-asa/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-extintor-vehiculo-asa/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-extintor-vehiculo-asa/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -684,8 +684,8 @@ VALUES
     'PETG',
     4900.00,
     1.70,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-06.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-cinturon-radio-comunicador/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-cinturon-radio-comunicador/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-cinturon-radio-comunicador/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -696,8 +696,8 @@ VALUES
     'TPU',
     8500.00,
     3.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-07.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-moto-amortiguado-tpu/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-moto-amortiguado-tpu/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/soporte-celular-moto-amortiguado-tpu/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -708,8 +708,8 @@ VALUES
     'PETG',
     6400.00,
     2.20,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-08.png',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bisagra-reforzada-puerta-alacena-petg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bisagra-reforzada-puerta-alacena-petg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/bisagra-reforzada-puerta-alacena-petg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -720,8 +720,8 @@ VALUES
     'ASA',
     4500.00,
     1.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-09.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/perilla-estufa-cocina-eje-d-universal/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/perilla-estufa-cocina-eje-d-universal/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/perilla-estufa-cocina-eje-d-universal/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -732,8 +732,8 @@ VALUES
     'PETG',
     5900.00,
     2.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-10.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/acople-manguera-aspiradora-32-35mm/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/acople-manguera-aspiradora-32-35mm/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/acople-manguera-aspiradora-32-35mm/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/acople-manguera-aspiradora-32-35mm/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -744,8 +744,8 @@ VALUES
     'PETG',
     5600.00,
     1.90,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-11.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rueda-guia-gaveta-nylon-tpu/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rueda-guia-gaveta-nylon-tpu/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/rueda-guia-gaveta-nylon-tpu/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -756,8 +756,8 @@ VALUES
     'TPU',
     6200.00,
     2.00,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-12.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapon-pata-silla-antideslizante-tpu-x4/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapon-pata-silla-antideslizante-tpu-x4/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/tapon-pata-silla-antideslizante-tpu-x4/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -768,8 +768,8 @@ VALUES
     'PETG',
     6800.00,
     2.30,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-13.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-persiana-enrrollable-repuesto-x2/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-persiana-enrrollable-repuesto-x2/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/clip-persiana-enrrollable-repuesto-x2/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -780,8 +780,8 @@ VALUES
     'ASA',
     11200.00,
     4.10,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-14.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-cable-porton-corredizo-asa/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-cable-porton-corredizo-asa/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/guia-cable-porton-corredizo-asa/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -792,8 +792,8 @@ VALUES
     'ASA',
     7100.00,
     2.50,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/stock-15.jpg',
-    '[]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-tubo-pvc-riego-25mm/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-tubo-pvc-riego-25mm/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/adaptador-tubo-pvc-riego-25mm/02-vista.jpg"]'::jsonb,
     true
   )
 ON CONFLICT (slug) DO UPDATE SET
@@ -808,7 +808,7 @@ ON CONFLICT (slug) DO UPDATE SET
   is_published = EXCLUDED.is_published;
 
 -- 45 Filamentos e Insumos con stock real (public.supplies)
-INSERT INTO public.supplies (sku, name, supply_type, polymer, color_name, diameter_mm, price_crc, stock_qty, min_stock, image_url, is_active)
+INSERT INTO public.supplies (sku, name, supply_type, polymer, color_name, diameter_mm, price_crc, stock_qty, min_stock, image_url, gallery_urls, is_active)
 VALUES
   (
     'FIL-PLA-BLK-1KG',
@@ -820,7 +820,8 @@ VALUES
     13900.00,
     14,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -833,7 +834,8 @@ VALUES
     14500.00,
     9,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.png',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -846,7 +848,8 @@ VALUES
     14500.00,
     12,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-03.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-org-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-org-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-org-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-org-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -859,7 +862,8 @@ VALUES
     13900.00,
     16,
     5,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -872,7 +876,8 @@ VALUES
     14200.00,
     11,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-05.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-gry-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-gry-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-gry-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -885,7 +890,8 @@ VALUES
     14200.00,
     8,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/03-detalle.png"]'::jsonb,
     true
   ),
   (
@@ -898,7 +904,8 @@ VALUES
     14200.00,
     2,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -911,7 +918,8 @@ VALUES
     14200.00,
     7,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-03.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -924,7 +932,8 @@ VALUES
     14200.00,
     6,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -937,7 +946,8 @@ VALUES
     15900.00,
     5,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-05.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -950,7 +960,8 @@ VALUES
     15800.00,
     11,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-06.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -963,7 +974,8 @@ VALUES
     15800.00,
     13,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -976,7 +988,8 @@ VALUES
     15500.00,
     7,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -989,7 +1002,8 @@ VALUES
     15800.00,
     6,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-03.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1002,7 +1016,8 @@ VALUES
     15800.00,
     2,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-org-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-org-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-org-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-org-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1015,7 +1030,8 @@ VALUES
     15500.00,
     9,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-05.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1028,7 +1044,8 @@ VALUES
     15800.00,
     5,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-06.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1041,7 +1058,8 @@ VALUES
     16200.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1054,7 +1072,8 @@ VALUES
     18900.00,
     6,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1067,7 +1086,8 @@ VALUES
     18900.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-03.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1080,7 +1100,8 @@ VALUES
     19200.00,
     2,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1093,7 +1114,8 @@ VALUES
     14900.00,
     8,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-05.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1106,7 +1128,8 @@ VALUES
     14900.00,
     5,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-06.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1119,7 +1142,8 @@ VALUES
     15200.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1132,7 +1156,8 @@ VALUES
     14200.00,
     5,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1145,7 +1170,8 @@ VALUES
     14500.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-03.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1158,7 +1184,8 @@ VALUES
     14500.00,
     1,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1171,7 +1198,8 @@ VALUES
     22900.00,
     3,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-05.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1184,7 +1212,8 @@ VALUES
     21500.00,
     5,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-06.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1197,7 +1226,8 @@ VALUES
     24500.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1210,7 +1240,8 @@ VALUES
     4800.00,
     18,
     5,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-07.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-04-pk4/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-04-pk4/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-04-pk4/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-04-pk4/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1223,7 +1254,8 @@ VALUES
     7900.00,
     12,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-08.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs04-u1/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs04-u1/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs04-u1/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs04-u1/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1236,7 +1268,8 @@ VALUES
     8200.00,
     9,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-07.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs06-u1/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs06-u1/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-hs06-u1/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1249,7 +1282,8 @@ VALUES
     3900.00,
     14,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-08.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br08-pk2/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br08-pk2/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br08-pk2/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1262,7 +1296,8 @@ VALUES
     4200.00,
     10,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-07.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br02-pk2/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br02-pk2/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-br02-pk2/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1275,7 +1310,8 @@ VALUES
     11500.00,
     2,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-08.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-kit8/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-kit8/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-kit8/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-noz-kit8/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1288,7 +1324,8 @@ VALUES
     16500.00,
     6,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-09.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-256/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-256/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-256/02-vista.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-256/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1301,7 +1338,8 @@ VALUES
     15900.00,
     8,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-10.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-235-dbl/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-235-dbl/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-235-dbl/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-235-dbl/03-detalle.png"]'::jsonb,
     true
   ),
   (
@@ -1314,7 +1352,8 @@ VALUES
     22400.00,
     4,
     2,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-09.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-300/01-principal.png',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-300/01-principal.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/cam-pei-300/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1327,7 +1366,8 @@ VALUES
     5800.00,
     15,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-11.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-liq-120ml/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-liq-120ml/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-liq-120ml/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-liq-120ml/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1340,7 +1380,8 @@ VALUES
     6900.00,
     11,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-12.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-spr-250ml/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-spr-250ml/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-spr-250ml/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1353,7 +1394,8 @@ VALUES
     6500.00,
     9,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-11.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-silica-500g/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-silica-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/adh-silica-500g/02-vista.jpg"]'::jsonb,
     true
   ),
   (
@@ -1366,7 +1408,8 @@ VALUES
     6200.00,
     12,
     4,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-12.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-ptfe-cap-1m/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-ptfe-cap-1m/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-ptfe-cap-1m/02-vista.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-ptfe-cap-1m/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1379,7 +1422,8 @@ VALUES
     7400.00,
     10,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-07.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-term-24v/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-term-24v/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-term-24v/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-term-24v/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1392,7 +1436,8 @@ VALUES
     5900.00,
     8,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-08.jpg',
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-correa-gt2/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-correa-gt2/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-correa-gt2/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/rep-correa-gt2/03-detalle.jpg"]'::jsonb,
     true
   )
 ON CONFLICT (sku) DO UPDATE SET
@@ -1405,4 +1450,5 @@ ON CONFLICT (sku) DO UPDATE SET
   stock_qty = EXCLUDED.stock_qty,
   min_stock = EXCLUDED.min_stock,
   image_url = EXCLUDED.image_url,
+  gallery_urls = EXCLUDED.gallery_urls,
   is_active = EXCLUDED.is_active;
