@@ -8,17 +8,19 @@ Estudiante: **Sebastián Flores Miranda** (`Desamparados · Individual`, Prof. *
 
 ## 1. Prompt listo para abrir chat nuevo en la PC de casa
 
-Copiá y pegá esto tal cual en un chat nuevo de Antigravity dentro de la carpeta limpia del repo ya en rama `develop`:
+En la PC de casa elegí **`Orchestrator` · `Gemini 4 Neon High`** abajo en el chat, abrí la carpeta limpia en rama `develop` y pegá esto:
 
 ```text
-Hola, continuamos el desarrollo de Vértice CR desde la PC de casa en la rama `develop`.
-Antes de proponer o escribir código, leé completos:
-1. `AGENTS.md`
-2. `HANDOFF-DESARROLLO-VERTICE-CR.md`
-3. `docs/anteproyecto/SPEC-FUNCIONAL-MAESTRA-VERTICE-CR.md`
-4. `backend/db/schema.sql`
+Seguimos con Vértice CR desde la PC de casa en rama `develop`, haciendo 2 días en 1 rumbo al Hito 1 (jueves 03/12).
 
-Confirmame cuando ya tengas todo cargado, te paso confirmación de `backend/.env` listo en local y arrancamos con el Módulo 1 (`feature/db-sequelize-migration`: migración 002 + modelos Sequelize + seed con bcrypt) probando cada bloque conforme avanzamos.
+Reglas obligatorias de trabajo y estilo (heredadas de la sesión anterior):
+1. Respondeme SIEMPRE en resúmenes cortos y directos (máximo 5–8 líneas, voseo tico, cero emojis, cero paredes de texto).
+2. Leé primero: `AGENTS.md`, `HANDOFF-DESARROLLO-VERTICE-CR.md`, `docs/anteproyecto/SPEC-FUNCIONAL-MAESTRA-VERTICE-CR.md` y `backend/db/schema.sql`.
+3. Bloqueantes académicos de Barry Vega: Sequelize ORM obligatorio (cero SQL crudo manual para CRUD), Express en capas, Auth con bcrypt + JWT en cookies HttpOnly (cero localStorage) + CSRF + RBAC/ABAC real (`401/403`) + Git por ramas.
+4. Lecciones aprendidas de los 18 mockups (NO repetir errores): cero fondos dibujados en CSS puro (usar `assets/brand/bg-*-3d.jpg` / `Ps3HeroWave`), cero `V` en recuadro naranja sólido, cero jerga técnica al cliente (`06`–`09`), pie mínimo de 1 línea estilo GitHub en `06`–`09`, factura PDF única estilo Pritonic/Vértice CR.
+5. Probamos módulo por módulo antes de avanzar (incluyendo los 4 fixtures `.STL/.3MF` en `backend/tests/fixtures-3d/`).
+
+Confirmame en 4 líneas cuando ya leíste todo y arrancamos con `feature/db-sequelize-migration`.
 ```
 
 ---

@@ -5,7 +5,7 @@ Reglas obligatorias para cualquier IA o colaborador que trabaje en `sebassebitas
 ## 1. Principio rector y fuente única de verdad
 - **Spec sobre Imagen:** `docs/anteproyecto/SPEC-FUNCIONAL-MAESTRA-VERTICE-CR.md` y `docs/anteproyecto/SPEC-FUNCIONAL-COTIZACIONES.md` mandan siempre sobre los datos de ejemplo que aparezcan en los PNG de mockups.
 - **No inventar el negocio:** las reglas cerradas están en `docs/00-DESCUBRIMIENTO-Y-DECISIONES.md` y en los PDFs oficiales de `docs/anteproyecto/`.
-- **Idioma y tono:** español cotidiano de Costa Rica (`voseo` natural en la interfaz pública), directo, sin paredes de texto ni tecnicismos innecesarios.
+- **Idioma, tono y resúmenes cortos (OBLIGATORIO):** hablar con Sebastián en español cotidiano de Costa Rica (`voseo`), **cero emojis**, cero relleno y **SIEMPRE responder en resúmenes ultra cortos** (máximo 5–8 líneas o viñetas puntuales con solo lo accionable; jamás paredes de texto). Probar y validar cada módulo antes de pasar al siguiente.
 
 ## 2. Qué es Vértice CR (3 líneas de negocio integradas)
 1. **Catálogo de piezas 3D bajo pedido:** modelos probados en planta (sin stock inventado; se fabrican al confirmar pedido).
