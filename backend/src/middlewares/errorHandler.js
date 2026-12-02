@@ -1,3 +1,4 @@
+const multer = require('multer');
 const { AppError } = require('../utils/errors');
 
 function notFoundHandler(_req, res) {
@@ -10,6 +11,18 @@ function notFoundHandler(_req, res) {
 }
 
 function errorHandler(err, _req, res, _next) {
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({
+      error: {
+        code: err.code || 'UPLOAD_ERROR',
+        message:
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'El archivo supera el tamaño máximo permitido'
+            : 'Error al procesar los archivos adjuntos',
+      },
+    });
+  }
+
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({
       error: {

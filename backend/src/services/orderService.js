@@ -1,0 +1,1015 @@
+const crypto = require('crypto');
+const { Op } = require('sequelize');
+const {
+  sequelize,
+  Order,
+  OrderItem,
+  Payment,
+  Product3D,
+  Supply,
+  Quote,
+  QuoteRequest,
+  UserAddress,
+  WorkshopSetting,
+  Campaign,
+  User,
+} = require('../models');
+const { validateImageBuffer } = require('../utils/fileValidator');
+const { AppError } = require('../utils/errors');
+const { recordAudit } = require('./auditService');
+const { isGamLocation } = require('./crGeoCatalog');
+const storageService = require('./storageService');
+const haciendaService = require('./haciendaService');
+const paypalService = require('./paypalService');
+const { applyStockMovementInTransaction } = require('./catalogService');
+
+const SINPE_REJECTION_REASONS = [
+  'Comprobante ilegible',
+  'Monto no coincide',
+  'Comprobante duplicado',
+  'No reflejado en SINPE',
+  'Cuenta destino incorrecta',
+];
+
+const ORDER_TRANSITIONS = {
+  PENDIENTE_PAGO: ['CANCELADO'],
+  PAGADO: ['EN_PRODUCCION', 'CANCELADO'],
+  EN_PRODUCCION: ['LISTO', 'CANCELADO'],
+  LISTO: ['ENVIADO', 'ENTREGADO'],
+  ENVIADO: ['ENTREGADO'],
+  ENTREGADO: [],
+  CANCELADO: [],
+};
+
+function generateOrderCode() {
+  const year = new Date().getFullYear();
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `VCR-${year}-${suffix}`;
+}
+
+function round2(n) {
+  return Math.round(Number(n) * 100) / 100;
+}
+
+function formatOrder(order, { includeInternal = false } = {}) {
+  const items = (order.items || []).map((i) => ({
+    id: i.id,
+    itemKind: i.item_kind,
+    supplyId: i.supply_id,
+    product3dId: i.product_3d_id,
+    itemLabel: i.item_label,
+    qty: i.qty,
+    unitPriceCrc: Number(i.unit_price_crc),
+  }));
+
+  const payments = (order.payments || [])
+    .slice()
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .map((p) => ({
+      id: p.id,
+      method: p.method,
+      externalRef: p.external_ref,
+      amountCrc: Number(p.amount_crc),
+      amountUsd: Number(p.amount_usd),
+      hasProof: Boolean(p.proof_url),
+      status: p.status,
+      rejectionReason: p.rejection_reason || null,
+      paidAt: p.paid_at,
+      createdAt: p.created_at,
+    }));
+
+  return {
+    id: order.id,
+    orderCode: order.order_code,
+    userId: order.user_id,
+    customer:
+      includeInternal && order.user
+        ? {
+            id: order.user.id,
+            fullName: order.user.full_name,
+            email: order.user.email,
+            phoneCr: order.user.phone_cr || null,
+          }
+        : undefined,
+    quoteId: order.quote_id,
+    deliveryMethod: order.delivery_method,
+    shippingAddress: order.shipping_address || {},
+    trackingCode: order.tracking_code || null,
+    couponCode: order.coupon_code || null,
+    subtotalCrc: Number(order.subtotal_crc || 0),
+    discountCrc: Number(order.discount_crc || 0),
+    taxIvaCrc: Number(order.tax_iva_crc || 0),
+    shippingCrc: Number(order.shipping_crc || 0),
+    totalCrc: Number(order.total_crc),
+    totalUsd: Number(order.total_usd),
+    status: order.status,
+    items,
+    payments,
+    latestPayment: payments[0] || null,
+    createdAt: order.created_at,
+    updatedAt: order.updated_at,
+  };
+}
+
+async function resolveDeliveryAndShipping({
+  userId,
+  deliveryMethod,
+  addressId,
+  shippingAddress,
+  settings,
+}) {
+  if (deliveryMethod === 'RETIRO_TALLER') {
+    return {
+      shippingCrc: 0,
+      normalizedAddress: {
+        method: 'RETIRO_TALLER',
+        location: 'Desamparados, San José (Taller Vértice CR)',
+      },
+    };
+  }
+
+  let addr = shippingAddress;
+  if (addressId) {
+    const saved = await UserAddress.findByPk(addressId);
+    if (!saved || saved.user_id !== userId) {
+      throw new AppError('Dirección no encontrada', 404, 'ADDRESS_NOT_FOUND');
+    }
+    addr = {
+      recipientName: saved.recipient_name,
+      phoneCr: saved.phone_cr,
+      province: saved.province,
+      canton: saved.canton,
+      district: saved.district,
+      addressDetails: saved.address_details,
+      postalCode: saved.postal_code || null,
+    };
+  }
+
+  if (
+    !addr ||
+    !addr.province ||
+    !addr.canton ||
+    !addr.district ||
+    !addr.addressDetails ||
+    String(addr.addressDetails).trim().length < 10 ||
+    !/^[0-9]{8}$/.test(String(addr.phoneCr || ''))
+  ) {
+    throw new AppError(
+      'Completá provincia, cantón, distrito, señas (mínimo 10 caracteres) y teléfono de 8 dígitos para Correos CR',
+      400,
+      'INVALID_SHIPPING_ADDRESS'
+    );
+  }
+
+  const isGam = isGamLocation({ province: addr.province, canton: addr.canton });
+  const shippingCrc = isGam
+    ? Number(settings.shipping_gam_crc)
+    : Number(settings.shipping_outside_gam_crc);
+
+  return {
+    shippingCrc,
+    normalizedAddress: {
+      recipientName: String(addr.recipientName || '').trim(),
+      phoneCr: String(addr.phoneCr),
+      province: addr.province,
+      canton: addr.canton,
+      district: addr.district,
+      addressDetails: String(addr.addressDetails).trim(),
+      postalCode: addr.postalCode || null,
+      zone: isGam ? 'GAM' : 'FUERA_GAM',
+    },
+  };
+}
+
+async function deductOrderSuppliesInTransaction(order, actorId, transaction) {
+  const items = await OrderItem.findAll({
+    where: { order_id: order.id, item_kind: 'SUPPLY' },
+    transaction,
+  });
+
+  for (const item of items) {
+    if (item.supply_id) {
+      await applyStockMovementInTransaction({
+        supplyId: item.supply_id,
+        reasonCode: 'ORDER_SALE',
+        qtyDelta: -Math.abs(item.qty),
+        referenceType: 'ORDER',
+        referenceId: order.id,
+        notes: `Venta confirmada pedido ${order.order_code}`,
+        actorId,
+        transaction,
+      });
+    }
+  }
+}
+
+async function markQuoteAcceptedInTransaction(quoteId, transaction) {
+  if (!quoteId) return;
+  const quote = await Quote.findByPk(quoteId, {
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (quote) {
+    await quote.update({ status: 'ACEPTADA' }, { transaction });
+    await QuoteRequest.update(
+      { status: 'APROBADA' },
+      { where: { id: quote.request_id }, transaction }
+    );
+  }
+}
+
+async function createCheckoutOrder({
+  userId,
+  idempotencyKey,
+  deliveryMethod,
+  addressId = null,
+  shippingAddress = null,
+  paymentMethod,
+  sinpeRef = null,
+  sinpeProofFile = null,
+  items = [],
+  quoteCode = null,
+  couponCode = null,
+  ip = null,
+}) {
+  if (!idempotencyKey || String(idempotencyKey).trim().length < 8) {
+    throw new AppError(
+      'Encabezado Idempotency-Key requerido (mínimo 8 caracteres)',
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED'
+    );
+  }
+
+  const cleanKey = String(idempotencyKey).trim();
+  const existing = await Order.findOne({
+    where: { idempotency_key: cleanKey },
+    include: [
+      { model: OrderItem, as: 'items' },
+      { model: Payment, as: 'payments' },
+    ],
+  });
+
+  if (existing) {
+    if (existing.user_id !== userId) {
+      throw new AppError('Idempotency-Key en conflicto', 409, 'IDEMPOTENCY_CONFLICT');
+    }
+    const latestPay = (existing.payments || [])[0];
+    return {
+      idempotentReplay: true,
+      order: formatOrder(existing),
+      paypal:
+        latestPay?.method === 'PAYPAL_SANDBOX'
+          ? { orderId: latestPay.external_ref }
+          : null,
+    };
+  }
+
+  const [settings] = await WorkshopSetting.findOrCreate({
+    where: { id: 1 },
+    defaults: { id: 1 },
+  });
+
+  const { shippingCrc, normalizedAddress } = await resolveDeliveryAndShipping({
+    userId,
+    deliveryMethod,
+    addressId,
+    shippingAddress,
+    settings,
+  });
+
+  // Resolver líneas del pedido 100 % desde BD
+  let quoteRow = null;
+  const resolvedItems = [];
+  let subtotalCrc = 0;
+
+  if (quoteCode) {
+    const reqRow = await QuoteRequest.findOne({
+      where: { code: String(quoteCode).trim() },
+      include: [{ model: Quote, as: 'quotes' }],
+    });
+    if (!reqRow || reqRow.user_id !== userId) {
+      throw new AppError('Cotización no encontrada', 404, 'QUOTE_NOT_FOUND');
+    }
+    const activeQuote = (reqRow.quotes || [])
+      .slice()
+      .sort((a, b) => b.version_num - a.version_num)
+      .find((q) => q.status === 'ENVIADA');
+
+    if (!activeQuote) {
+      throw new AppError(
+        'Esta solicitud no tiene una cotización vigente lista para pago',
+        400,
+        'QUOTE_NOT_PAYABLE'
+      );
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (String(activeQuote.valid_until) < today) {
+      await activeQuote.update({ status: 'VENCIDA' });
+      throw new AppError(
+        'La cotización venció; solicitá una actualización al taller',
+        400,
+        'QUOTE_EXPIRED'
+      );
+    }
+
+    quoteRow = activeQuote;
+    const lotPrice = Number(activeQuote.total_crc);
+    subtotalCrc = lotPrice;
+    resolvedItems.push({
+      item_kind: 'CUSTOM',
+      supply_id: activeQuote.supply_id || null,
+      product_3d_id: reqRow.base_product_id || null,
+      item_label: `Cotización ${reqRow.code} (${activeQuote.quantity} ud.)`,
+      qty: 1,
+      unit_price_crc: lotPrice,
+    });
+  } else {
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new AppError('El carrito está vacío', 400, 'EMPTY_CART');
+    }
+
+    for (const rawItem of items) {
+      const qty = Number.parseInt(rawItem.qty, 10);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
+        throw new AppError('Cantidad inválida en el carrito', 400, 'INVALID_QTY');
+      }
+
+      if (rawItem.itemKind === 'SUPPLY') {
+        const supply = await Supply.findOne({
+          where: { id: rawItem.id, is_active: true },
+        });
+        if (!supply) {
+          throw new AppError('Insumo no disponible', 404, 'SUPPLY_NOT_FOUND');
+        }
+        if (supply.stock_qty < qty) {
+          throw new AppError(
+            `Stock insuficiente para ${supply.name} (disponible: ${supply.stock_qty})`,
+            400,
+            'INSUFFICIENT_STOCK'
+          );
+        }
+        const unitPrice = Number(supply.price_crc);
+        subtotalCrc += unitPrice * qty;
+        resolvedItems.push({
+          item_kind: 'SUPPLY',
+          supply_id: supply.id,
+          product_3d_id: null,
+          item_label: supply.name,
+          qty,
+          unit_price_crc: unitPrice,
+        });
+      } else if (rawItem.itemKind === 'PRODUCT_3D') {
+        const product = await Product3D.findOne({
+          where: { id: rawItem.id, is_published: true },
+        });
+        if (!product) {
+          throw new AppError('Pieza 3D no disponible', 404, 'PRODUCT_NOT_FOUND');
+        }
+        const unitPrice = Number(product.base_price_crc);
+        const variantLabel = rawItem.variantLabel
+          ? ` (${String(rawItem.variantLabel).slice(0, 40)})`
+          : '';
+        subtotalCrc += unitPrice * qty;
+        resolvedItems.push({
+          item_kind: 'PRODUCT_3D',
+          supply_id: null,
+          product_3d_id: product.id,
+          item_label: `${product.name}${variantLabel}`,
+          qty,
+          unit_price_crc: unitPrice,
+        });
+      } else {
+        throw new AppError('Tipo de ítem inválido', 400, 'INVALID_ITEM_KIND');
+      }
+    }
+  }
+
+  // Cupón de campaña opcional
+  let campaignId = null;
+  let discountCrc = 0;
+  let appliedCoupon = null;
+
+  if (couponCode && String(couponCode).trim()) {
+    const cleanCoupon = String(couponCode).trim().toUpperCase();
+    const campaign = await Campaign.findOne({
+      where: { coupon_code: cleanCoupon, status: 'APPROVED' },
+    });
+    if (!campaign) {
+      throw new AppError('Cupón inválido o inactivo', 400, 'INVALID_COUPON');
+    }
+    if (campaign.max_uses && campaign.uses_count >= campaign.max_uses) {
+      throw new AppError('Este cupón alcanzó su límite de usos', 400, 'COUPON_EXHAUSTED');
+    }
+    campaignId = campaign.id;
+    appliedCoupon = cleanCoupon;
+    discountCrc = Math.round((subtotalCrc * Number(campaign.discount_pct || 0)) / 100);
+  }
+
+  const netMerchandiseCrc = Math.max(0, subtotalCrc - discountCrc);
+  const totalCrc = netMerchandiseCrc + shippingCrc;
+  const taxableBase = Math.round(totalCrc / 1.13);
+  const taxIvaCrc = totalCrc - taxableBase;
+
+  const rateInfo = await haciendaService.getExchangeRate();
+  const totalUsd = round2(totalCrc / rateInfo.sellRate);
+
+  // Validar y preparar comprobante SINPE si corresponde
+  let sinpeProofPath = null;
+  if (paymentMethod === 'SINPE') {
+    if (!sinpeProofFile || !sinpeProofFile.buffer) {
+      throw new AppError(
+        'Debés adjuntar el comprobante SINPE Móvil',
+        400,
+        'SINPE_PROOF_REQUIRED'
+      );
+    }
+    const sig = validateImageBuffer(sinpeProofFile.buffer, { allowPdf: true });
+    sinpeProofPath = await storageService.uploadPrivateFile({
+      folder: 'sinpe-proofs',
+      buffer: sinpeProofFile.buffer,
+      contentType: sig.mime,
+      ext: sig.ext,
+    });
+  }
+
+  const orderCode = generateOrderCode();
+  let paypalOrder = null;
+
+  if (paymentMethod === 'PAYPAL_SANDBOX') {
+    paypalOrder = await paypalService.createPayPalOrder({
+      orderCode,
+      amountUsd: totalUsd,
+    });
+  }
+
+  try {
+    const created = await sequelize.transaction(async (transaction) => {
+      const order = await Order.create(
+        {
+          order_code: orderCode,
+          user_id: userId,
+          quote_id: quoteRow ? quoteRow.id : null,
+          campaign_id: campaignId,
+          delivery_method: deliveryMethod,
+          shipping_address: normalizedAddress,
+          coupon_code: appliedCoupon,
+          subtotal_crc: subtotalCrc,
+          discount_crc: discountCrc,
+          tax_iva_crc: taxIvaCrc,
+          shipping_crc: shippingCrc,
+          total_crc: totalCrc,
+          total_usd: totalUsd,
+          status: 'PENDIENTE_PAGO',
+          idempotency_key: cleanKey,
+        },
+        { transaction }
+      );
+
+      for (const item of resolvedItems) {
+        await OrderItem.create(
+          {
+            order_id: order.id,
+            ...item,
+          },
+          { transaction }
+        );
+      }
+
+      if (campaignId) {
+        await Campaign.increment('uses_count', {
+          by: 1,
+          where: { id: campaignId },
+          transaction,
+        });
+      }
+
+      await Payment.create(
+        {
+          order_id: order.id,
+          method: paymentMethod,
+          external_ref:
+            paymentMethod === 'PAYPAL_SANDBOX'
+              ? paypalOrder.id
+              : sinpeRef || null,
+          amount_crc: totalCrc,
+          amount_usd: totalUsd,
+          proof_url: sinpeProofPath,
+          status: 'PENDIENTE',
+        },
+        { transaction }
+      );
+
+      await recordAudit({
+        eventCode: 'ORDER_CREATED',
+        entityType: 'orders',
+        entityId: order.id,
+        actorId: userId,
+        actorRole: 'cliente',
+        ip,
+        afterData: {
+          orderCode,
+          paymentMethod,
+          deliveryMethod,
+          totalCrc,
+          totalUsd,
+        },
+        transaction,
+      });
+
+      return Order.findByPk(order.id, {
+        include: [
+          { model: OrderItem, as: 'items' },
+          { model: Payment, as: 'payments' },
+        ],
+        transaction,
+      });
+    });
+
+    return {
+      idempotentReplay: false,
+      order: formatOrder(created),
+      paypal: paypalOrder,
+      sinpeInfo:
+        paymentMethod === 'SINPE'
+          ? {
+              phone: settings.sinpe_phone,
+              holder: settings.sinpe_holder,
+            }
+          : null,
+    };
+  } catch (err) {
+    if (sinpeProofPath) {
+      await storageService.removePrivateFileQuietly(sinpeProofPath);
+    }
+    throw err;
+  }
+}
+
+async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null }) {
+  const orderPrecheck = await Order.findByPk(orderId, {
+    include: [{ model: Payment, as: 'payments' }],
+  });
+  if (!orderPrecheck || orderPrecheck.user_id !== userId) {
+    throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+  }
+
+  const pendingPay = (orderPrecheck.payments || []).find(
+    (p) => p.method === 'PAYPAL_SANDBOX' && p.status === 'PENDIENTE'
+  );
+  if (!pendingPay) {
+    throw new AppError(
+      'Este pedido no tiene un pago PayPal pendiente',
+      400,
+      'NO_PENDING_PAYPAL'
+    );
+  }
+
+  const targetPaypalId = paypalOrderId || pendingPay.external_ref;
+  const captureResult = await paypalService.capturePayPalOrder(targetPaypalId);
+
+  return sequelize.transaction(async (transaction) => {
+    const order = await Order.findByPk(orderId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const payment = await Payment.findByPk(pendingPay.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    await payment.update(
+      {
+        status: 'CAPTURADO',
+        external_ref: captureResult.captureId,
+        paid_at: new Date(),
+      },
+      { transaction }
+    );
+
+    await order.update({ status: 'PAGADO' }, { transaction });
+    await deductOrderSuppliesInTransaction(order, userId, transaction);
+    await markQuoteAcceptedInTransaction(order.quote_id, transaction);
+
+    await recordAudit({
+      eventCode: 'PAYMENT_PAYPAL_CAPTURED',
+      entityType: 'payments',
+      entityId: payment.id,
+      actorId: userId,
+      actorRole: 'cliente',
+      ip,
+      afterData: { orderCode: order.order_code, captureId: captureResult.captureId },
+      transaction,
+    });
+
+    const fullOrder = await Order.findByPk(order.id, {
+      include: [
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' },
+      ],
+      transaction,
+    });
+
+    return formatOrder(fullOrder);
+  });
+}
+
+async function resubmitSinpeProof({
+  userId,
+  orderId,
+  sinpeProofFile,
+  sinpeRef = null,
+  ip = null,
+}) {
+  if (!sinpeProofFile || !sinpeProofFile.buffer) {
+    throw new AppError('Comprobante SINPE requerido', 400, 'SINPE_PROOF_REQUIRED');
+  }
+
+  const sig = validateImageBuffer(sinpeProofFile.buffer, { allowPdf: true });
+  const proofPath = await storageService.uploadPrivateFile({
+    folder: 'sinpe-proofs',
+    buffer: sinpeProofFile.buffer,
+    contentType: sig.mime,
+    ext: sig.ext,
+  });
+
+  try {
+    return await sequelize.transaction(async (transaction) => {
+      const order = await Order.findByPk(orderId, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!order || order.user_id !== userId) {
+        throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+      }
+
+      const payments = await Payment.findAll({
+        where: { order_id: order.id },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      const rejectedPay = payments.find(
+        (p) => p.method === 'SINPE' && p.status === 'RECHAZADO'
+      );
+      if (!rejectedPay) {
+        throw new AppError(
+          'Solo podés re-subir comprobante cuando el pago anterior fue rechazado',
+          400,
+          'RESUBMIT_NOT_ALLOWED'
+        );
+      }
+
+      await rejectedPay.update(
+        {
+          proof_url: proofPath,
+          external_ref: sinpeRef || rejectedPay.external_ref,
+          status: 'PENDIENTE',
+          rejection_reason: null,
+        },
+        { transaction }
+      );
+
+      await recordAudit({
+        eventCode: 'PAYMENT_SINPE_RESUBMITTED',
+        entityType: 'payments',
+        entityId: rejectedPay.id,
+        actorId: userId,
+        actorRole: 'cliente',
+        ip,
+        afterData: { orderCode: order.order_code },
+        transaction,
+      });
+
+      const reloaded = await Order.findByPk(order.id, {
+        include: [
+          { model: OrderItem, as: 'items' },
+          { model: Payment, as: 'payments' },
+        ],
+        transaction,
+      });
+      return formatOrder(reloaded);
+    });
+  } catch (err) {
+    await storageService.removePrivateFileQuietly(proofPath);
+    throw err;
+  }
+}
+
+async function listMyOrders(userId) {
+  const rows = await Order.findAll({
+    where: { user_id: userId },
+    include: [
+      { model: OrderItem, as: 'items' },
+      { model: Payment, as: 'payments' },
+    ],
+    order: [['created_at', 'DESC']],
+  });
+
+  return rows.map((o) => formatOrder(o));
+}
+
+async function getMyOrderDetail(userId, orderId) {
+  const order = await Order.findByPk(orderId, {
+    include: [
+      { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
+      { model: OrderItem, as: 'items' },
+      { model: Payment, as: 'payments' },
+    ],
+  });
+  if (!order || order.user_id !== userId) {
+    throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+  }
+  return order;
+}
+
+// ============================================================================
+// Panel 10 · Taller / Admin
+// ============================================================================
+
+async function getDashboardSummary({ range = '7d' } = {}) {
+  const days = range === '1d' ? 1 : range === '30d' ? 30 : 7;
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const [
+    paidOrders,
+    pendingSinpeCount,
+    pendingQuotesCount,
+    allSupplies,
+    activeProductionOrders,
+    readyOrders,
+  ] = await Promise.all([
+    Order.findAll({
+      where: {
+        created_at: { [Op.gte]: since },
+        status: { [Op.in]: ['PAGADO', 'EN_PRODUCCION', 'LISTO', 'ENVIADO', 'ENTREGADO'] },
+      },
+      attributes: ['total_crc'],
+    }),
+    Payment.count({ where: { method: 'SINPE', status: 'PENDIENTE' } }),
+    QuoteRequest.count({
+      where: { status: { [Op.in]: ['RECIBIDA', 'EN_REVISION'] } },
+    }),
+    Supply.findAll({
+      where: { is_active: true },
+      order: [['stock_qty', 'ASC']],
+    }),
+    Order.findAll({
+      where: { status: { [Op.in]: ['PAGADO', 'EN_PRODUCCION'] } },
+      attributes: ['id', 'order_code', 'status', 'created_at'],
+    }),
+    Order.findAll({
+      where: { status: 'LISTO' },
+      attributes: ['id', 'order_code', 'delivery_method', 'created_at'],
+    }),
+  ]);
+
+  const totalSalesCrc = paidOrders.reduce(
+    (sum, o) => sum + Number(o.total_crc || 0),
+    0
+  );
+  const lowStockAlerts = allSupplies.filter((s) => s.stock_qty <= s.min_stock);
+
+  return {
+    range,
+    kpis: {
+      salesCrc: Math.round(totalSalesCrc),
+      paidOrdersCount: paidOrders.length,
+      sinpePendingCount: pendingSinpeCount,
+      quotesPendingCount: pendingQuotesCount,
+      lowStockCount: lowStockAlerts.length,
+    },
+    lowStockAlerts: lowStockAlerts.slice(0, 8).map((s) => ({
+      id: s.id,
+      sku: s.sku,
+      name: s.name,
+      stockQty: s.stock_qty,
+      minStock: s.min_stock,
+    })),
+    productionQueueCount: activeProductionOrders.length,
+    readyDeliveriesCount: readyOrders.length,
+  };
+}
+
+async function listAdminOrders({ stage, status, q } = {}) {
+  const where = {};
+  if (status) {
+    where.status = status;
+  } else if (stage === 'sinpe') {
+    where.status = 'PENDIENTE_PAGO';
+  } else if (stage === 'production') {
+    where.status = { [Op.in]: ['PAGADO', 'EN_PRODUCCION'] };
+  } else if (stage === 'ready') {
+    where.status = { [Op.in]: ['LISTO', 'ENVIADO', 'ENTREGADO'] };
+  }
+
+  if (q && String(q).trim()) {
+    where.order_code = { [Op.iLike]: `%${String(q).trim()}%` };
+  }
+
+  const rows = await Order.findAll({
+    where,
+    include: [
+      { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
+      { model: OrderItem, as: 'items' },
+      { model: Payment, as: 'payments' },
+    ],
+    order: [['created_at', 'DESC']],
+  });
+
+  return rows.map((o) => formatOrder(o, { includeInternal: true }));
+}
+
+async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
+  return sequelize.transaction(async (transaction) => {
+    const payment = await Payment.findByPk(paymentId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!payment || payment.method !== 'SINPE') {
+      throw new AppError('Pago SINPE no encontrado', 404, 'PAYMENT_NOT_FOUND');
+    }
+    if (payment.status !== 'PENDIENTE') {
+      throw new AppError('Este pago ya fue procesado', 400, 'PAYMENT_ALREADY_PROCESSED');
+    }
+
+    const order = await Order.findByPk(payment.order_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    await payment.update(
+      {
+        status: 'VERIFICADO',
+        verified_by: actorId,
+        paid_at: new Date(),
+        rejection_reason: null,
+      },
+      { transaction }
+    );
+
+    await order.update({ status: 'EN_PRODUCCION' }, { transaction });
+    await deductOrderSuppliesInTransaction(order, actorId, transaction);
+    await markQuoteAcceptedInTransaction(order.quote_id, transaction);
+
+    await recordAudit({
+      eventCode: 'PAYMENT_SINPE_VERIFIED',
+      entityType: 'payments',
+      entityId: payment.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: {
+        orderCode: order.order_code,
+        orderStatus: 'EN_PRODUCCION',
+        amountCrc: Number(payment.amount_crc),
+      },
+      transaction,
+    });
+
+    const fullOrder = await Order.findByPk(order.id, {
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' },
+      ],
+      transaction,
+    });
+
+    return formatOrder(fullOrder, { includeInternal: true });
+  });
+}
+
+async function rejectSinpePayment({ paymentId, reason, actorId, actorRole, ip }) {
+  if (!SINPE_REJECTION_REASONS.includes(reason)) {
+    throw new AppError(
+      'Motivo de rechazo fuera de la lista permitida',
+      400,
+      'INVALID_REJECTION_REASON'
+    );
+  }
+
+  return sequelize.transaction(async (transaction) => {
+    const payment = await Payment.findByPk(paymentId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!payment || payment.method !== 'SINPE') {
+      throw new AppError('Pago SINPE no encontrado', 404, 'PAYMENT_NOT_FOUND');
+    }
+    if (payment.status !== 'PENDIENTE') {
+      throw new AppError('Este pago ya fue procesado', 400, 'PAYMENT_ALREADY_PROCESSED');
+    }
+
+    await payment.update(
+      {
+        status: 'RECHAZADO',
+        rejection_reason: reason,
+        verified_by: actorId,
+      },
+      { transaction }
+    );
+
+    await recordAudit({
+      eventCode: 'PAYMENT_SINPE_REJECTED',
+      entityType: 'payments',
+      entityId: payment.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: { reason },
+      transaction,
+    });
+
+    return { ok: true, status: 'RECHAZADO', rejectionReason: reason };
+  });
+}
+
+async function advanceOrderStatus({
+  orderId,
+  nextStatus,
+  trackingCode = null,
+  actorId,
+  actorRole,
+  ip,
+}) {
+  return sequelize.transaction(async (transaction) => {
+    const order = await Order.findByPk(orderId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!order) {
+      throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+    }
+
+    const allowed = ORDER_TRANSITIONS[order.status] || [];
+    if (!allowed.includes(nextStatus)) {
+      throw new AppError(
+        `Transición de estado no permitida (${order.status} → ${nextStatus})`,
+        400,
+        'INVALID_ORDER_TRANSITION'
+      );
+    }
+
+    if (order.delivery_method === 'CORREOS_CR' && nextStatus === 'ENVIADO') {
+      if (!trackingCode || String(trackingCode).trim().length < 6) {
+        throw new AppError(
+          'Ingresá el número de guía de Correos CR (mínimo 6 caracteres)',
+          400,
+          'TRACKING_CODE_REQUIRED'
+        );
+      }
+    }
+
+    const beforeStatus = order.status;
+    await order.update(
+      {
+        status: nextStatus,
+        ...(trackingCode ? { tracking_code: String(trackingCode).trim() } : {}),
+      },
+      { transaction }
+    );
+
+    await recordAudit({
+      eventCode: 'ORDER_STATUS_ADVANCED',
+      entityType: 'orders',
+      entityId: order.id,
+      actorId,
+      actorRole,
+      ip,
+      beforeData: { status: beforeStatus },
+      afterData: {
+        status: nextStatus,
+        trackingCode: order.tracking_code || null,
+      },
+      transaction,
+    });
+
+    const reloaded = await Order.findByPk(order.id, {
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' },
+      ],
+      transaction,
+    });
+
+    return formatOrder(reloaded, { includeInternal: true });
+  });
+}
+
+module.exports = {
+  SINPE_REJECTION_REASONS,
+  formatOrder,
+  createCheckoutOrder,
+  capturePayPalCheckout,
+  resubmitSinpeProof,
+  listMyOrders,
+  getMyOrderDetail,
+  getDashboardSummary,
+  listAdminOrders,
+  verifySinpePayment,
+  rejectSinpePayment,
+  advanceOrderStatus,
+};

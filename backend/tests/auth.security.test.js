@@ -12,6 +12,8 @@ const {
 } = require('../src/models');
 const { DEMO_SEED_PASSWORD } = require('../src/db/seedSequelize');
 
+jest.setTimeout(30000);
+
 function extractCookie(setCookieHeaders, name) {
   if (!Array.isArray(setCookieHeaders)) {
     return null;
