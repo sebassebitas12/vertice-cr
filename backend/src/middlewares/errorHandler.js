@@ -1,4 +1,10 @@
 const multer = require('multer');
+const {
+  ValidationError,
+  UniqueConstraintError,
+  ForeignKeyConstraintError,
+  DatabaseError,
+} = require('sequelize');
 const { AppError } = require('../utils/errors');
 
 function notFoundHandler(_req, res) {
@@ -29,6 +35,42 @@ function errorHandler(err, _req, res, _next) {
         code: err.code,
         message: err.message,
         ...(err.details ? { details: err.details } : {}),
+      },
+    });
+  }
+
+  if (err instanceof UniqueConstraintError) {
+    return res.status(409).json({
+      error: {
+        code: 'UNIQUE_CONFLICT',
+        message: 'Ya existe un registro con ese identificador único',
+      },
+    });
+  }
+
+  if (err instanceof ValidationError) {
+    return res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Los datos no cumplen las reglas de validación',
+      },
+    });
+  }
+
+  if (err instanceof ForeignKeyConstraintError) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_REFERENCE',
+        message: 'El recurso referenciado no existe o no puede modificarse',
+      },
+    });
+  }
+
+  if (err instanceof DatabaseError && err.parent?.code === '22P02') {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_IDENTIFIER',
+        message: 'El identificador o tipo de dato enviado no es válido',
       },
     });
   }

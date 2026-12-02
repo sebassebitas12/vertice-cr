@@ -807,6 +807,48 @@ async function rejectQuoteRequest(requestId, reason, { actorId, actorRole, ip })
   });
 }
 
+async function getPayableQuoteByCode(code, userId) {
+  const reqRow = await QuoteRequest.findOne({
+    where: { code: String(code || '').trim() },
+    include: [
+      { model: RequestAttachment, as: 'attachments' },
+      { model: Quote, as: 'quotes' },
+    ],
+  });
+
+  if (!reqRow || reqRow.user_id !== userId) {
+    throw new AppError('Cotización no encontrada', 404, 'QUOTE_NOT_FOUND');
+  }
+
+  const activeQuote = (reqRow.quotes || [])
+    .slice()
+    .sort((a, b) => b.version_num - a.version_num)
+    .find((q) => q.status === 'ENVIADA');
+
+  if (!activeQuote) {
+    throw new AppError(
+      'Esta solicitud no tiene una cotización vigente lista para pago',
+      400,
+      'QUOTE_NOT_PAYABLE'
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (String(activeQuote.valid_until) < today) {
+    await activeQuote.update({ status: 'VENCIDA' });
+    throw new AppError(
+      'Esta cotización venció; solicitá una actualización al taller',
+      400,
+      'QUOTE_EXPIRED'
+    );
+  }
+
+  return {
+    quoteRequest: formatQuoteRequest(reqRow, { includeInternal: false }),
+    payableQuote: formatQuote(activeQuote),
+  };
+}
+
 module.exports = {
   ACTIVE_QUOTE_STATUSES,
   MAX_ACTIVE_REQUESTS_PER_USER,
@@ -821,4 +863,5 @@ module.exports = {
   approveAndSendQuote,
   createNewQuoteVersion,
   rejectQuoteRequest,
+  getPayableQuoteByCode,
 };

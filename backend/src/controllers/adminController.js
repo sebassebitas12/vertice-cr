@@ -2,6 +2,8 @@ const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
+const communityService = require('../services/communityService');
+const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 function actorCtx(req) {
   return {
@@ -26,6 +28,44 @@ async function listOrders(req, res, next) {
   try {
     const items = await orderService.listAdminOrders(req.query);
     res.status(200).json({ items });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getOrderDetail(req, res, next) {
+  try {
+    const order = await orderService.getAdminOrderDetail(req.params.id);
+    res.status(200).json({ order: orderService.formatOrder(order, { includeInternal: true }) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function downloadOrderInvoicePdf(req, res, next) {
+  try {
+    const order = await orderService.getAdminOrderDetail(req.params.id);
+    const pdfBuffer = await generateOrderInvoicePdf(order);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="Comprobante-${order.order_code}.pdf"`
+    );
+    res.status(200).send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function downloadPaymentProof(req, res, next) {
+  try {
+    const file = await orderService.getPaymentProofDownload(req.params.id);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${file.filename.replace(/"/g, '')}"`
+    );
+    res.status(200).send(file.buffer);
   } catch (err) {
     next(err);
   }
@@ -86,6 +126,25 @@ async function getQuote(req, res, next) {
       isStaff: true,
     });
     res.status(200).json({ quoteRequest });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function downloadQuoteAttachment(req, res, next) {
+  try {
+    const file = await quoteService.getAttachmentDownload({
+      requestId: req.params.id,
+      attachmentId: req.params.attachmentId,
+      userId: req.user.id,
+      isStaff: true,
+    });
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${file.filename.replace(/"/g, '')}"`
+    );
+    res.status(200).send(file.buffer);
   } catch (err) {
     next(err);
   }
@@ -173,10 +232,32 @@ async function updateSupply(req, res, next) {
   }
 }
 
+async function listProducts(req, res, next) {
+  try {
+    const data = await catalogService.listAdminProducts(req.query);
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function createProduct(req, res, next) {
   try {
     const product = await catalogService.createProduct3d(req.body, actorCtx(req));
     res.status(201).json({ product });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateProduct(req, res, next) {
+  try {
+    const product = await catalogService.updateProduct3d(
+      req.params.id,
+      req.body,
+      actorCtx(req)
+    );
+    res.status(200).json({ product });
   } catch (err) {
     next(err);
   }
@@ -199,6 +280,17 @@ async function listKardex(req, res, next) {
   try {
     const items = await catalogService.listKardex(req.query);
     res.status(200).json({ items });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportKardexCsv(req, res, next) {
+  try {
+    const csv = await catalogService.exportKardexCsv(req.query, actorCtx(req));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="kardex-vertice-cr.csv"');
+    res.status(200).send(csv);
   } catch (err) {
     next(err);
   }
@@ -234,14 +326,42 @@ async function lookupTaxpayer(req, res, next) {
   }
 }
 
+async function listQuestions(req, res, next) {
+  try {
+    const pendingOnly = req.query.pendingOnly !== 'false';
+    const items = await communityService.listAdminQuestions({ pendingOnly });
+    res.status(200).json({ items });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function moderateQuestion(req, res, next) {
+  try {
+    const question = await communityService.answerAndPublishQuestion({
+      questionId: req.params.id,
+      answerText: req.body.answerText,
+      isPublished: req.body.isPublished,
+      ...actorCtx(req),
+    });
+    res.status(200).json({ question });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDashboardSummary,
   listOrders,
+  getOrderDetail,
+  downloadOrderInvoicePdf,
+  downloadPaymentProof,
   advanceOrderStatus,
   verifyPayment,
   rejectPayment,
   listQuotes,
   getQuote,
+  downloadQuoteAttachment,
   saveQuoteDraft,
   sendQuote,
   newQuoteVersion,
@@ -249,10 +369,15 @@ module.exports = {
   listSupplies,
   createSupply,
   updateSupply,
+  listProducts,
   createProduct,
+  updateProduct,
   toggleProductPublish,
   listKardex,
+  exportKardexCsv,
   recordMovement,
   refreshExchangeRate,
   lookupTaxpayer,
+  listQuestions,
+  moderateQuestion,
 };

@@ -7,9 +7,11 @@ const {
   ProductReview,
   ProductQuestion,
   User,
+  WorkshopSetting,
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
+const haciendaService = require('./haciendaService');
 
 const REASON_CODE_RULES = {
   SUPPLIER_RESTOCK: { movementType: 'IN', sign: 1 },
@@ -70,6 +72,8 @@ async function listProducts3d({
   polymer,
   category,
   q,
+  minPrice,
+  maxPrice,
   sort = 'popular',
   limit = 65,
   offset = 0,
@@ -83,6 +87,15 @@ async function listProducts3d({
   }
   if (category) {
     where.category = category;
+  }
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    where.base_price_crc = {};
+    if (minPrice !== undefined && minPrice !== '') {
+      where.base_price_crc[Op.gte] = Number(minPrice);
+    }
+    if (maxPrice !== undefined && maxPrice !== '') {
+      where.base_price_crc[Op.lte] = Number(maxPrice);
+    }
   }
   if (q && String(q).trim()) {
     const pattern = `%${String(q).trim()}%`;
@@ -119,6 +132,8 @@ async function listProducts3d({
 async function listSupplies({
   polymer,
   supplyType,
+  color,
+  diameterMm,
   inStock,
   q,
   minPrice,
@@ -133,6 +148,12 @@ async function listSupplies({
   }
   if (supplyType) {
     where.supply_type = supplyType;
+  }
+  if (color && String(color).trim()) {
+    where.color_name = { [Op.iLike]: `%${String(color).trim()}%` };
+  }
+  if (diameterMm !== undefined && diameterMm !== '') {
+    where.diameter_mm = Number(diameterMm);
   }
   if (inStock === true || inStock === 'true') {
     where.stock_qty = { [Op.gt]: 0 };
@@ -186,6 +207,8 @@ async function listCatalog(query = {}) {
           polymer: query.polymer,
           category: query.category,
           q: query.q,
+          minPrice: query.minPrice,
+          maxPrice: query.maxPrice,
           sort: query.sort,
           limit: query.limit || 100,
         }),
@@ -194,6 +217,8 @@ async function listCatalog(query = {}) {
       : listSupplies({
           polymer: query.polymer,
           supplyType: query.supplyType,
+          color: query.color,
+          diameterMm: query.diameterMm,
           inStock: query.inStock,
           q: query.q,
           minPrice: query.minPrice,
@@ -630,6 +655,126 @@ async function listKardex({ supplyId, movementType, limit = 100 } = {}) {
   }));
 }
 
+function escapeCsvField(raw) {
+  const str = raw === null || raw === undefined ? '' : String(raw);
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+async function listAdminProducts({ q } = {}) {
+  const where = {};
+  if (q && String(q).trim()) {
+    const pattern = `%${String(q).trim()}%`;
+    where[Op.or] = [
+      { name: { [Op.iLike]: pattern } },
+      { sku: { [Op.iLike]: pattern } },
+      { category: { [Op.iLike]: pattern } },
+    ];
+  }
+  const rows = await Product3D.findAll({
+    where,
+    order: [['is_featured', 'DESC'], ['created_at', 'DESC']],
+  });
+  return { total: rows.length, items: rows.map(formatProduct) };
+}
+
+async function updateProduct3d(productId, payload, { actorId, actorRole, ip }) {
+  const product = await Product3D.findByPk(productId);
+  if (!product) {
+    throw new AppError('Pieza 3D no encontrada', 404, 'PRODUCT_NOT_FOUND');
+  }
+  const before = formatProduct(product);
+  await product.update({
+    ...(payload.name !== undefined ? { name: payload.name } : {}),
+    ...(payload.description !== undefined ? { description: payload.description } : {}),
+    ...(payload.category !== undefined ? { category: payload.category } : {}),
+    ...(payload.defaultPolymer !== undefined ? { default_polymer: payload.defaultPolymer } : {}),
+    ...(payload.basePriceCrc !== undefined ? { base_price_crc: payload.basePriceCrc } : {}),
+    ...(payload.unitCostCrc !== undefined ? { unit_cost_crc: payload.unitCostCrc } : {}),
+    ...(payload.estHours !== undefined ? { est_hours: payload.estHours } : {}),
+    ...(payload.stockMode !== undefined ? { stock_mode: payload.stockMode } : {}),
+    ...(payload.stockQty !== undefined ? { stock_qty: payload.stockQty } : {}),
+    ...(payload.isFeatured !== undefined ? { is_featured: Boolean(payload.isFeatured) } : {}),
+    ...(payload.isPublished !== undefined ? { is_published: Boolean(payload.isPublished) } : {}),
+    ...(payload.imageUrl !== undefined ? { image_url: payload.imageUrl } : {}),
+  });
+
+  await recordAudit({
+    eventCode: 'CATALOG_PRODUCT_UPDATED',
+    entityType: 'products_3d',
+    entityId: product.id,
+    actorId,
+    actorRole,
+    ip,
+    beforeData: before,
+    afterData: formatProduct(product),
+  });
+  return formatProduct(product);
+}
+
+async function exportKardexCsv(query, { actorId, actorRole, ip }) {
+  const rows = await listKardex({ ...query, limit: 1000 });
+  const header = [
+    'Fecha',
+    'SKU',
+    'Insumo',
+    'Tipo',
+    'Motivo',
+    'Delta',
+    'Referencia',
+    'Usuario',
+    'Notas',
+  ]
+    .map(escapeCsvField)
+    .join(',');
+
+  const lines = rows.map((r) =>
+    [
+      new Date(r.createdAt).toISOString(),
+      r.sku || '',
+      r.supplyName || '',
+      r.movementType,
+      r.reasonCode,
+      r.qtyDelta,
+      r.referenceType,
+      r.actorName,
+      r.notes || '',
+    ]
+      .map(escapeCsvField)
+      .join(',')
+  );
+
+  await recordAudit({
+    eventCode: 'KARDEX_EXPORTED_CSV',
+    entityType: 'inventory_movements',
+    actorId,
+    actorRole,
+    ip,
+    afterData: { rowsCount: rows.length },
+  });
+
+  return `\uFEFF${[header, ...lines].join('\r\n')}`;
+}
+
+async function getPublicWorkshopSettings() {
+  const [settings] = await WorkshopSetting.findOrCreate({
+    where: { id: 1 },
+    defaults: { id: 1 },
+  });
+  const exchangeRate = await haciendaService.getExchangeRate();
+
+  return {
+    sinpePhone: settings.sinpe_phone,
+    sinpeHolder: settings.sinpe_holder,
+    workshopHours: settings.workshop_hours,
+    shippingGamCrc: Number(settings.shipping_gam_crc),
+    shippingOutsideGamCrc: Number(settings.shipping_outside_gam_crc),
+    minOrderCrc: Number(settings.min_order_crc),
+    quoteValidityDays: Number(settings.quote_validity_days),
+    exchangeRate,
+  };
+}
+
 module.exports = {
   REASON_CODE_RULES,
   listProducts3d,
@@ -640,9 +785,13 @@ module.exports = {
   listAdminSupplies,
   createSupply,
   updateSupply,
+  listAdminProducts,
   createProduct3d,
+  updateProduct3d,
   toggleProductPublish,
   applyStockMovementInTransaction,
   recordInventoryMovement,
   listKardex,
+  exportKardexCsv,
+  getPublicWorkshopSettings,
 };

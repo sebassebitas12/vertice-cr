@@ -1,5 +1,6 @@
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
+const communityService = require('../services/communityService');
 const { CR_GEO } = require('../services/crGeoCatalog');
 
 async function getCatalog(req, res, next) {
@@ -60,6 +61,77 @@ async function getExchangeRate(_req, res, next) {
   }
 }
 
+async function getPublicSettings(_req, res, next) {
+  try {
+    const settings = await catalogService.getPublicWorkshopSettings();
+    res.status(200).json(settings);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createProductReview(req, res, next) {
+  try {
+    const review = await communityService.createReview({
+      userId: req.user.id,
+      targetType: 'PRODUCT_3D',
+      targetId: req.params.id,
+      rating: req.body.rating,
+      comment: req.body.comment,
+      ip: req.ip,
+    });
+    res.status(201).json({ review });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createSupplyReview(req, res, next) {
+  try {
+    const review = await communityService.createReview({
+      userId: req.user.id,
+      targetType: 'SUPPLY',
+      targetId: req.params.id,
+      rating: req.body.rating,
+      comment: req.body.comment,
+      ip: req.ip,
+    });
+    res.status(201).json({ review });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createProductQuestion(req, res, next) {
+  try {
+    const question = await communityService.createQuestion({
+      userId: req.user.id,
+      targetType: 'PRODUCT_3D',
+      targetId: req.params.id,
+      questionText: req.body.questionText,
+      ip: req.ip,
+    });
+    res.status(201).json({ question });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createSupplyQuestion(req, res, next) {
+  try {
+    const question = await communityService.createQuestion({
+      userId: req.user.id,
+      targetType: 'SUPPLY',
+      targetId: req.params.id,
+      questionText: req.body.questionText,
+      ip: req.ip,
+    });
+    res.status(201).json({ question });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getCatalog,
   getProducts,
@@ -68,4 +140,9 @@ module.exports = {
   getSupplyDetail,
   getCrGeo,
   getExchangeRate,
+  getPublicSettings,
+  createProductReview,
+  createSupplyReview,
+  createProductQuestion,
+  createSupplyQuestion,
 };
