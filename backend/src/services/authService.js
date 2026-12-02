@@ -20,6 +20,7 @@ const {
   rotateRefreshSession,
 } = require('./tokenService');
 const mfaService = require('./mfaService');
+const { assertPasswordNotCompromised } = require('./hibpService');
 
 const BCRYPT_ROUNDS = 12;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -89,6 +90,7 @@ async function register({
   }
 
   validatePasswordPolicy(password, withMfaIntent);
+  await assertPasswordNotCompromised(password);
   const normalizedEmail = email.trim().toLowerCase();
 
   const existing = await User.findOne({ where: { email: normalizedEmail } });
@@ -448,6 +450,7 @@ async function confirmPasswordReset({ token, newPassword, ip = null }) {
     }
 
     validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled));
+    await assertPasswordNotCompromised(newPassword);
 
     const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await user.update(
@@ -583,6 +586,7 @@ async function changePassword({
   }
 
   validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled));
+  await assertPasswordNotCompromised(newPassword);
   const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
   const currentHash = currentRawRefreshToken
     ? sha256Hex(currentRawRefreshToken)
