@@ -8,6 +8,7 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'api-m.paypal.com',
   'oauth2.googleapis.com',
   'openidconnect.googleapis.com',
+  'api.pwnedpasswords.com',
 ]);
 
 if (env.supabaseUrl) {
