@@ -1,5 +1,10 @@
 const express = require('express');
 const authRoutes = require('./authRoutes');
+const catalogRoutes = require('./catalogRoutes');
+const meRoutes = require('./meRoutes');
+const quoteRoutes = require('./quoteRoutes');
+const checkoutRoutes = require('./checkoutRoutes');
+const adminRoutes = require('./adminRoutes');
 const { authenticate, requierePermiso } = require('../middlewares/authMiddleware');
 const authService = require('../services/authService');
 
@@ -14,6 +19,7 @@ router.get('/health', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/', catalogRoutes);
 
 // Rutas protegidas base para verificación RBAC/ABAC en tiempo real
 router.get('/me/profile', authenticate, async (req, res, next) => {
@@ -62,5 +68,10 @@ router.get(
     res.status(200).json({ ok: true, area: 'audit', roles: req.user.roles });
   }
 );
+
+router.use('/me', meRoutes);
+router.use('/quotes', quoteRoutes);
+router.use('/checkout', checkoutRoutes);
+router.use('/admin', adminRoutes);
 
 module.exports = router;

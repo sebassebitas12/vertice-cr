@@ -46,6 +46,11 @@ module.exports = {
   databaseUrl,
   frontendOrigins,
   supabaseUrl: process.env.SUPABASE_URL || '',
+  supabaseSecretKey: process.env.SUPABASE_SECRET_KEY || '',
+  paypalClientId: process.env.PAYPAL_CLIENT_ID || '',
+  paypalClientSecret: process.env.PAYPAL_CLIENT_SECRET || '',
+  paypalBaseUrl:
+    process.env.PAYPAL_BASE_URL || 'https://api-m.sandbox.paypal.com',
   dbLogging: process.env.DB_LOGGING === 'true',
   jwtAccessSecret,
   jwtRefreshSecret,
