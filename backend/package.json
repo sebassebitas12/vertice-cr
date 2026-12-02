@@ -1,0 +1,23 @@
+{
+  "name": "vertice-cr-backend",
+  "version": "1.0.0",
+  "description": "Backend API en capas para Vértice CR con Express, Sequelize ORM y PostgreSQL (Supabase)",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "db:migrate": "node src/db/runMigrations.js",
+    "db:seed": "node src/db/seedSequelize.js",
+    "db:verify": "node src/db/verifyConnection.js",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "dotenv": "^16.4.7",
+    "pg": "^8.13.1",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.5"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
