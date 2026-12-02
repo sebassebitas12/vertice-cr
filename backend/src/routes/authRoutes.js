@@ -1,0 +1,124 @@
+const express = require('express');
+const { z } = require('zod');
+const authController = require('../controllers/authController');
+const { authRateLimiter } = require('../middlewares/rateLimiters');
+const { csrfProtection } = require('../middlewares/csrfMiddleware');
+const { validateBody } = require('../middlewares/validateMiddleware');
+const {
+  authenticate,
+  optionalAuthenticate,
+} = require('../middlewares/authMiddleware');
+
+const router = express.Router();
+
+const registerSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(160),
+  password: z.string().min(8).max(128),
+  phoneCr: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{8}$/, 'El teléfono CR debe tener 8 dígitos')
+    .optional()
+    .nullable(),
+  acceptPrivacy: z.literal(true),
+  acceptTerms: z.literal(true),
+  withMfaIntent: z.boolean().optional().default(false),
+});
+
+const loginSchema = z.object({
+  email: z.string().trim().email().max(160),
+  password: z.string().min(1).max(128),
+});
+
+const mfaVerifySchema = z.object({
+  code: z.string().trim().min(6).max(20),
+  challengeToken: z.string().optional(),
+});
+
+const mfaConfirmSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Código TOTP de 6 dígitos requerido'),
+});
+
+const resetRequestSchema = z.object({
+  email: z.string().trim().email().max(160),
+});
+
+const resetConfirmSchema = z.object({
+  token: z.string().trim().min(32).max(256),
+  newPassword: z.string().min(8).max(128),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+
+router.use(authRateLimiter);
+
+router.get('/csrf', authController.getCsrf);
+router.get('/google/start', authController.googleStart);
+router.get('/google/callback', authController.googleCallback);
+router.get('/me', authenticate, authController.getMe);
+router.get('/sessions', authenticate, authController.listSessions);
+
+router.post(
+  '/register',
+  csrfProtection,
+  validateBody(registerSchema),
+  authController.register
+);
+router.post(
+  '/login',
+  csrfProtection,
+  validateBody(loginSchema),
+  authController.login
+);
+router.post(
+  '/mfa/verify',
+  csrfProtection,
+  validateBody(mfaVerifySchema),
+  authController.verifyMfaLogin
+);
+router.post('/mfa/setup', csrfProtection, authenticate, authController.setupMfa);
+router.post(
+  '/mfa/confirm',
+  csrfProtection,
+  authenticate,
+  validateBody(mfaConfirmSchema),
+  authController.confirmMfa
+);
+router.post('/refresh', csrfProtection, authController.refresh);
+router.post(
+  '/logout',
+  csrfProtection,
+  optionalAuthenticate,
+  authController.logout
+);
+router.post(
+  '/sessions/revoke-others',
+  csrfProtection,
+  authenticate,
+  authController.revokeOtherSessions
+);
+router.post(
+  '/password-reset/request',
+  csrfProtection,
+  validateBody(resetRequestSchema),
+  authController.requestPasswordReset
+);
+router.post(
+  '/password-reset/confirm',
+  csrfProtection,
+  validateBody(resetConfirmSchema),
+  authController.confirmPasswordReset
+);
+router.post(
+  '/change-password',
+  csrfProtection,
+  authenticate,
+  validateBody(changePasswordSchema),
+  authController.changePassword
+);
+
+module.exports = router;

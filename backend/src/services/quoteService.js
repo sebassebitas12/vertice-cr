@@ -1,0 +1,867 @@
+const crypto = require('crypto');
+const { Op } = require('sequelize');
+const {
+  sequelize,
+  QuoteRequest,
+  RequestAttachment,
+  Quote,
+  Product3D,
+  Supply,
+  User,
+  WorkshopSetting,
+} = require('../models');
+const {
+  validateImageBuffer,
+  parseAndValidate3dModel,
+} = require('../utils/fileValidator');
+const { AppError } = require('../utils/errors');
+const { recordAudit } = require('./auditService');
+const storageService = require('./storageService');
+const haciendaService = require('./haciendaService');
+const { calculateQuoteTotals } = require('./quoteFormula');
+
+const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
+const MAX_ACTIVE_REQUESTS_PER_USER = 3;
+
+const QUOTE_REJECTION_REASONS = [
+  'Supera volumen 25×25×25 cm',
+  'Fotos insuficientes o sin medidas',
+  'Pieza no viable en FDM',
+  'Requiere CAD complejo fuera de alcance',
+  'Uso de riesgo estructural/médico/alimentario',
+];
+
+function generateQuoteCode() {
+  const year = new Date().getFullYear();
+  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `COT-${year}-${suffix}`;
+}
+
+function formatAttachment(a) {
+  return {
+    id: a.id,
+    fileKind: a.file_kind,
+    mimeType: a.mime_type,
+    sizeBytes: a.size_bytes,
+    originalFilename: a.original_filename,
+    parsedMeta: a.parsed_meta || {},
+    createdAt: a.created_at,
+  };
+}
+
+function formatQuote(q) {
+  return {
+    id: q.id,
+    versionNum: q.version_num,
+    supplyId: q.supply_id,
+    quantity: q.quantity,
+    materialCostCrc: Number(q.material_cost_crc),
+    laborCostCrc: Number(q.labor_cost_crc),
+    taxIvaCrc: Number(q.tax_iva_crc || 0),
+    netProfitCrc: Number(q.net_profit_crc || 0),
+    totalCrc: Number(q.total_crc),
+    rateUsed: Number(q.rate_used),
+    calcParams: q.calc_params || {},
+    clientNote: q.client_note || '',
+    status: q.status,
+    validUntil: q.valid_until,
+    createdAt: q.created_at,
+  };
+}
+
+function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
+  const quotes = (reqRow.quotes || [])
+    .slice()
+    .sort((a, b) => b.version_num - a.version_num);
+
+  return {
+    id: reqRow.id,
+    code: reqRow.code,
+    userId: reqRow.user_id,
+    customer: reqRow.user
+      ? {
+          id: reqRow.user.id,
+          fullName: reqRow.user.full_name,
+          email: reqRow.user.email,
+          phoneCr: reqRow.user.phone_cr || null,
+        }
+      : undefined,
+    baseProductId: reqRow.base_product_id,
+    description: reqRow.description,
+    desiredPolymer: reqRow.desired_polymer,
+    quantity: reqRow.quantity,
+    dimensionsCm: reqRow.dimensions_cm || {},
+    aiNotes: reqRow.ai_notes || {},
+    rejectionReason: reqRow.rejection_reason || null,
+    status: reqRow.status,
+    attachments: (reqRow.attachments || []).map(formatAttachment),
+    quotes: quotes.map((q) => {
+      const formatted = formatQuote(q);
+      if (!includeInternal) {
+        delete formatted.netProfitCrc;
+      }
+      return formatted;
+    }),
+    latestQuote: quotes[0]
+      ? (() => {
+          const formatted = formatQuote(quotes[0]);
+          if (!includeInternal) {
+            delete formatted.netProfitCrc;
+          }
+          return formatted;
+        })()
+      : null,
+    createdAt: reqRow.created_at,
+    updatedAt: reqRow.updated_at,
+  };
+}
+
+async function createQuoteRequest({
+  userId,
+  description,
+  desiredPolymer = null,
+  quantity = 1,
+  baseProductId = null,
+  dimensionsCm = {},
+  photoFiles = [],
+  model3dFile = null,
+  ip = null,
+}) {
+  const activeCount = await QuoteRequest.count({
+    where: {
+      user_id: userId,
+      status: { [Op.in]: ACTIVE_QUOTE_STATUSES },
+    },
+  });
+
+  if (activeCount >= MAX_ACTIVE_REQUESTS_PER_USER) {
+    throw new AppError(
+      'Ya tenés 3 solicitudes activas en curso. Aceptá o rechazá una antes de enviar otra.',
+      400,
+      'ACTIVE_QUOTES_LIMIT_REACHED'
+    );
+  }
+
+  if (photoFiles.length > 4) {
+    throw new AppError(
+      'Podés subir máximo 4 fotografías por solicitud',
+      400,
+      'TOO_MANY_PHOTOS'
+    );
+  }
+
+  if (photoFiles.length === 0 && !model3dFile) {
+    throw new AppError(
+      'Adjuntá al menos 1 fotografía o un archivo .STL/.3MF',
+      400,
+      'ATTACHMENTS_REQUIRED'
+    );
+  }
+
+  if (baseProductId) {
+    const prod = await Product3D.findByPk(baseProductId);
+    if (!prod) {
+      throw new AppError('Pieza base no encontrada', 404, 'PRODUCT_NOT_FOUND');
+    }
+  }
+
+  // 1. Validar magic bytes y geometría 3D antes de subir cualquier archivo
+  const validatedPhotos = photoFiles.map((file) => {
+    const info = validateImageBuffer(file.buffer, { allowPdf: false });
+    return {
+      buffer: file.buffer,
+      originalFilename: file.originalname,
+      mimeType: info.mime,
+      ext: info.ext,
+      sizeBytes: file.buffer.length,
+    };
+  });
+
+  let validated3d = null;
+  if (model3dFile) {
+    const parsedMeta = parseAndValidate3dModel(
+      model3dFile.buffer,
+      model3dFile.originalname
+    );
+    validated3d = {
+      buffer: model3dFile.buffer,
+      originalFilename: model3dFile.originalname,
+      mimeType: parsedMeta.mime,
+      ext: parsedMeta.ext,
+      sizeBytes: model3dFile.buffer.length,
+      parsedMeta,
+    };
+  }
+
+  // 2. Subir archivos a Storage privado
+  const uploadedPaths = [];
+  const attachmentsToCreate = [];
+
+  try {
+    for (const p of validatedPhotos) {
+      const storagePath = await storageService.uploadPrivateFile({
+        folder: 'quote-photos',
+        buffer: p.buffer,
+        contentType: p.mimeType,
+        ext: p.ext,
+      });
+      uploadedPaths.push(storagePath);
+      attachmentsToCreate.push({
+        file_kind: 'PHOTO',
+        mime_type: p.mimeType,
+        size_bytes: p.sizeBytes,
+        storage_path: storagePath,
+        original_filename: p.originalFilename,
+        parsed_meta: {},
+      });
+    }
+
+    if (validated3d) {
+      const storagePath = await storageService.uploadPrivateFile({
+        folder: 'quote-models',
+        buffer: validated3d.buffer,
+        contentType: validated3d.mimeType,
+        ext: validated3d.ext,
+      });
+      uploadedPaths.push(storagePath);
+      attachmentsToCreate.push({
+        file_kind: 'MODEL_3D',
+        mime_type: validated3d.mimeType,
+        size_bytes: validated3d.sizeBytes,
+        storage_path: storagePath,
+        original_filename: validated3d.originalFilename,
+        parsed_meta: validated3d.parsedMeta,
+      });
+    }
+
+    const mergedDimensions = validated3d
+      ? {
+          ...dimensionsCm,
+          ...validated3d.parsedMeta.dimensionsCm,
+          volumeCm3: validated3d.parsedMeta.volumeCm3,
+          exceedsBed250mm: validated3d.parsedMeta.exceedsBed250mm,
+          warnings: validated3d.parsedMeta.warnings,
+        }
+      : dimensionsCm;
+
+    // 3. Persistir solicitud y adjuntos en transacción Sequelize
+    const created = await sequelize.transaction(async (transaction) => {
+      const reqRow = await QuoteRequest.create(
+        {
+          code: generateQuoteCode(),
+          user_id: userId,
+          base_product_id: baseProductId || null,
+          description: String(description).trim(),
+          desired_polymer: desiredPolymer || null,
+          quantity: Number.parseInt(quantity, 10) || 1,
+          dimensions_cm: mergedDimensions,
+          status: 'RECIBIDA',
+        },
+        { transaction }
+      );
+
+      for (const att of attachmentsToCreate) {
+        await RequestAttachment.create(
+          {
+            request_id: reqRow.id,
+            ...att,
+          },
+          { transaction }
+        );
+      }
+
+      await recordAudit({
+        eventCode: 'QUOTE_REQUEST_CREATED',
+        entityType: 'quote_requests',
+        entityId: reqRow.id,
+        actorId: userId,
+        actorRole: 'cliente',
+        ip,
+        afterData: {
+          code: reqRow.code,
+          quantity: reqRow.quantity,
+          attachmentsCount: attachmentsToCreate.length,
+        },
+        transaction,
+      });
+
+      return QuoteRequest.findByPk(reqRow.id, {
+        include: [{ model: RequestAttachment, as: 'attachments' }],
+        transaction,
+      });
+    });
+
+    return formatQuoteRequest(created, { includeInternal: false });
+  } catch (err) {
+    for (const p of uploadedPaths) {
+      await storageService.removePrivateFileQuietly(p);
+    }
+    throw err;
+  }
+}
+
+async function listMyQuoteRequests(userId) {
+  const rows = await QuoteRequest.findAll({
+    where: { user_id: userId },
+    include: [
+      { model: RequestAttachment, as: 'attachments' },
+      { model: Quote, as: 'quotes' },
+    ],
+    order: [['created_at', 'DESC']],
+  });
+
+  return rows.map((r) => formatQuoteRequest(r, { includeInternal: false }));
+}
+
+async function getQuoteRequestDetail(requestId, { userId, isStaff = false }) {
+  const row = await QuoteRequest.findByPk(requestId, {
+    include: [
+      {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'full_name', 'email', 'phone_cr'],
+      },
+      { model: RequestAttachment, as: 'attachments' },
+      { model: Quote, as: 'quotes' },
+    ],
+  });
+
+  if (!row || (!isStaff && row.user_id !== userId)) {
+    throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+  }
+
+  return formatQuoteRequest(row, { includeInternal: isStaff });
+}
+
+async function getAttachmentDownload({
+  requestId,
+  attachmentId,
+  userId,
+  isStaff = false,
+}) {
+  const attachment = await RequestAttachment.findOne({
+    where: { id: attachmentId, request_id: requestId },
+    include: [{ model: QuoteRequest, as: 'quoteRequest', attributes: ['user_id'] }],
+  });
+
+  if (
+    !attachment ||
+    (!isStaff && attachment.quoteRequest?.user_id !== userId)
+  ) {
+    throw new AppError('Adjunto no encontrado', 404, 'ATTACHMENT_NOT_FOUND');
+  }
+
+  const buffer = await storageService.readPrivateFile(attachment.storage_path);
+  return {
+    buffer,
+    mimeType: attachment.mime_type,
+    filename:
+      attachment.original_filename ||
+      `${attachment.id}.${attachment.file_kind === 'MODEL_3D' ? 'stl' : 'jpg'}`,
+  };
+}
+
+async function rejectQuoteByClient(requestId, userId, ip = null) {
+  return sequelize.transaction(async (transaction) => {
+    const reqRow = await QuoteRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!reqRow || reqRow.user_id !== userId) {
+      throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+    }
+    if (!['RECIBIDA', 'EN_REVISION', 'COTIZADA'].includes(reqRow.status)) {
+      throw new AppError(
+        'Esta solicitud ya no puede cancelarse',
+        400,
+        'QUOTE_CANNOT_CANCEL'
+      );
+    }
+
+    await reqRow.update({ status: 'CANCELADA' }, { transaction });
+    await Quote.update(
+      { status: 'RECHAZADA' },
+      {
+        where: {
+          request_id: reqRow.id,
+          status: { [Op.in]: ['BORRADOR', 'ENVIADA'] },
+        },
+        transaction,
+      }
+    );
+
+    await recordAudit({
+      eventCode: 'QUOTE_REQUEST_CANCELLED_BY_CLIENT',
+      entityType: 'quote_requests',
+      entityId: reqRow.id,
+      actorId: userId,
+      actorRole: 'cliente',
+      ip,
+      transaction,
+    });
+
+    return { ok: true, status: 'CANCELADA' };
+  });
+}
+
+// ============================================================================
+// Panel 11 · Gestión del Taller / Admin
+// ============================================================================
+
+async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
+  const where = {};
+  if (tab === 'pending') {
+    where.status = { [Op.in]: ['RECIBIDA', 'EN_REVISION'] };
+  } else if (tab === 'sent') {
+    where.status = 'COTIZADA';
+  } else if (tab === 'accepted') {
+    where.status = 'APROBADA';
+  }
+
+  if (q && String(q).trim()) {
+    const pattern = `%${String(q).trim()}%`;
+    where[Op.or] = [
+      { code: { [Op.iLike]: pattern } },
+      { description: { [Op.iLike]: pattern } },
+    ];
+  }
+
+  const rows = await QuoteRequest.findAll({
+    where,
+    include: [
+      {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'full_name', 'email', 'phone_cr'],
+      },
+      { model: RequestAttachment, as: 'attachments' },
+      { model: Quote, as: 'quotes' },
+    ],
+    order: [['created_at', 'DESC']],
+  });
+
+  return rows.map((r) => formatQuoteRequest(r, { includeInternal: true }));
+}
+
+async function computeParamsAndTotals(payload, reqRow) {
+  const [settings] = await WorkshopSetting.findOrCreate({
+    where: { id: 1 },
+    defaults: { id: 1 },
+  });
+  const rateInfo = await haciendaService.getExchangeRate();
+
+  const polymerRates = settings.polymer_rates_crc || {};
+  let polymer = payload.polymer || reqRow.desired_polymer || 'PLA+';
+
+  if (payload.supplyId) {
+    const supply = await Supply.findByPk(payload.supplyId);
+    if (!supply) {
+      throw new AppError('Bobina seleccionada no existe', 404, 'SUPPLY_NOT_FOUND');
+    }
+    if (supply.polymer) {
+      polymer = supply.polymer;
+    }
+  }
+
+  const polymerRateCrcG =
+    Number(payload.polymerRateCrcG) || Number(polymerRates[polymer]) || 20;
+  const machineRateCrcHour =
+    Number(payload.machineRateCrcHour) || Number(settings.machine_rate_crc_hour);
+  const wastePct =
+    payload.wastePct !== undefined
+      ? Number(payload.wastePct)
+      : Number(settings.default_waste_pct);
+  const marginPct =
+    payload.marginPct !== undefined
+      ? Number(payload.marginPct)
+      : Number(settings.default_margin_pct);
+  const quantity =
+    payload.quantity !== undefined ? Number(payload.quantity) : reqRow.quantity;
+  const cadFixedCrc = Number(payload.cadFixedCrc || 0);
+  const validityDays =
+    Number(payload.validityDays) || Number(settings.quote_validity_days) || 7;
+
+  const totals = calculateQuoteTotals({
+    weightGrams: payload.weightGrams,
+    polymerRateCrcG,
+    wastePct,
+    printHours: payload.printHours,
+    machineRateCrcHour,
+    quantity,
+    cadFixedCrc,
+    marginPct,
+    exchangeRateSell: rateInfo.sellRate,
+  });
+
+  const validUntilDate = new Date(
+    Date.now() + validityDays * 24 * 60 * 60 * 1000
+  )
+    .toISOString()
+    .slice(0, 10);
+
+  return {
+    totals,
+    rateSell: rateInfo.sellRate,
+    validUntilDate,
+    calcParams: {
+      polymer,
+      weightGrams: Number(payload.weightGrams),
+      polymerRateCrcG,
+      wastePct,
+      printHours: Number(payload.printHours),
+      machineRateCrcHour,
+      cadFixedCrc,
+      marginPct,
+      validityDays,
+    },
+  };
+}
+
+async function saveQuoteDraft(requestId, payload, { actorId, actorRole, ip }) {
+  return sequelize.transaction(async (transaction) => {
+    const reqRow = await QuoteRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    if (!reqRow) {
+      throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+    }
+
+    const { totals, rateSell, validUntilDate, calcParams } =
+      await computeParamsAndTotals(payload, reqRow);
+
+    const existingQuotes = await Quote.findAll({
+      where: { request_id: reqRow.id },
+      order: [['version_num', 'DESC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    let draft = existingQuotes.find((q) => q.status === 'BORRADOR');
+
+    if (draft) {
+      await draft.update(
+        {
+          supply_id: payload.supplyId || null,
+          quantity: totals.quantity,
+          material_cost_crc: totals.materialLotCrc,
+          labor_cost_crc: totals.laborLotCrc,
+          tax_iva_crc: totals.taxIvaCrc,
+          net_profit_crc: totals.netProfitCrc,
+          total_crc: totals.totalClientCrc,
+          rate_used: rateSell,
+          calc_params: calcParams,
+          client_note: payload.clientNote || '',
+          valid_until: validUntilDate,
+        },
+        { transaction }
+      );
+    } else {
+      const nextVersion = existingQuotes[0]
+        ? existingQuotes[0].version_num + 1
+        : 1;
+      draft = await Quote.create(
+        {
+          request_id: reqRow.id,
+          supply_id: payload.supplyId || null,
+          version_num: nextVersion,
+          quantity: totals.quantity,
+          material_cost_crc: totals.materialLotCrc,
+          labor_cost_crc: totals.laborLotCrc,
+          tax_iva_crc: totals.taxIvaCrc,
+          net_profit_crc: totals.netProfitCrc,
+          total_crc: totals.totalClientCrc,
+          rate_used: rateSell,
+          calc_params: calcParams,
+          client_note: payload.clientNote || '',
+          status: 'BORRADOR',
+          valid_until: validUntilDate,
+        },
+        { transaction }
+      );
+    }
+
+    if (reqRow.status === 'RECIBIDA') {
+      await reqRow.update({ status: 'EN_REVISION' }, { transaction });
+    }
+
+    await recordAudit({
+      eventCode: 'QUOTE_DRAFT_SAVED',
+      entityType: 'quotes',
+      entityId: draft.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: {
+        requestCode: reqRow.code,
+        versionNum: draft.version_num,
+        totalCrc: totals.totalClientCrc,
+      },
+      transaction,
+    });
+
+    return formatQuote(draft);
+  });
+}
+
+async function approveAndSendQuote(requestId, payload, { actorId, actorRole, ip }) {
+  return sequelize.transaction(async (transaction) => {
+    const reqRow = await QuoteRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    if (!reqRow) {
+      throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+    }
+    if (['RECHAZADA', 'CANCELADA', 'APROBADA'].includes(reqRow.status)) {
+      throw new AppError(
+        'No se puede enviar cotización en el estado actual de la solicitud',
+        400,
+        'QUOTE_INVALID_STATE'
+      );
+    }
+
+    const { totals, rateSell, validUntilDate, calcParams } =
+      await computeParamsAndTotals(payload, reqRow);
+
+    await Quote.update(
+      { status: 'VENCIDA' },
+      {
+        where: { request_id: reqRow.id, status: 'ENVIADA' },
+        transaction,
+      }
+    );
+
+    const existingQuotes = await Quote.findAll({
+      where: { request_id: reqRow.id },
+      order: [['version_num', 'DESC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    let targetQuote = existingQuotes.find((q) => q.status === 'BORRADOR');
+
+    const quoteFields = {
+      supply_id: payload.supplyId || null,
+      quantity: totals.quantity,
+      material_cost_crc: totals.materialLotCrc,
+      labor_cost_crc: totals.laborLotCrc,
+      tax_iva_crc: totals.taxIvaCrc,
+      net_profit_crc: totals.netProfitCrc,
+      total_crc: totals.totalClientCrc,
+      rate_used: rateSell,
+      calc_params: calcParams,
+      client_note: payload.clientNote || '',
+      status: 'ENVIADA',
+      approved_by: actorId,
+      valid_until: validUntilDate,
+    };
+
+    if (targetQuote) {
+      await targetQuote.update(quoteFields, { transaction });
+    } else {
+      const nextVersion = existingQuotes[0]
+        ? existingQuotes[0].version_num + 1
+        : 1;
+      targetQuote = await Quote.create(
+        {
+          request_id: reqRow.id,
+          version_num: nextVersion,
+          ...quoteFields,
+        },
+        { transaction }
+      );
+    }
+
+    await reqRow.update({ status: 'COTIZADA' }, { transaction });
+
+    await recordAudit({
+      eventCode: 'QUOTE_APPROVED_AND_SENT',
+      entityType: 'quotes',
+      entityId: targetQuote.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: {
+        requestCode: reqRow.code,
+        versionNum: targetQuote.version_num,
+        totalCrc: totals.totalClientCrc,
+      },
+      transaction,
+    });
+
+    return formatQuote(targetQuote);
+  });
+}
+
+async function createNewQuoteVersion(requestId, { actorId, actorRole, ip }) {
+  return sequelize.transaction(async (transaction) => {
+    const reqRow = await QuoteRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!reqRow) {
+      throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+    }
+
+    const existingQuotes = await Quote.findAll({
+      where: { request_id: reqRow.id },
+      order: [['version_num', 'DESC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const existingDraft = existingQuotes.find((q) => q.status === 'BORRADOR');
+    if (existingDraft) {
+      return formatQuote(existingDraft);
+    }
+
+    const latest = existingQuotes[0];
+    const nextVersion = latest ? latest.version_num + 1 : 1;
+    const validUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    const newDraft = await Quote.create(
+      {
+        request_id: reqRow.id,
+        supply_id: latest ? latest.supply_id : null,
+        version_num: nextVersion,
+        quantity: latest ? latest.quantity : reqRow.quantity,
+        material_cost_crc: latest ? latest.material_cost_crc : 0,
+        labor_cost_crc: latest ? latest.labor_cost_crc : 0,
+        tax_iva_crc: latest ? latest.tax_iva_crc : 0,
+        net_profit_crc: latest ? latest.net_profit_crc : 0,
+        total_crc: latest ? latest.total_crc : 0,
+        rate_used: latest ? latest.rate_used : 512,
+        calc_params: latest ? latest.calc_params : {},
+        client_note: latest ? latest.client_note : '',
+        status: 'BORRADOR',
+        valid_until: validUntil,
+      },
+      { transaction }
+    );
+
+    await reqRow.update({ status: 'EN_REVISION' }, { transaction });
+
+    await recordAudit({
+      eventCode: 'QUOTE_NEW_VERSION_CREATED',
+      entityType: 'quotes',
+      entityId: newDraft.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: { versionNum: nextVersion },
+      transaction,
+    });
+
+    return formatQuote(newDraft);
+  });
+}
+
+async function rejectQuoteRequest(requestId, reason, { actorId, actorRole, ip }) {
+  if (!QUOTE_REJECTION_REASONS.includes(reason)) {
+    throw new AppError(
+      'Motivo de rechazo fuera de la lista permitida',
+      400,
+      'INVALID_REJECTION_REASON'
+    );
+  }
+
+  return sequelize.transaction(async (transaction) => {
+    const reqRow = await QuoteRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!reqRow) {
+      throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+    }
+
+    await reqRow.update(
+      { status: 'RECHAZADA', rejection_reason: reason },
+      { transaction }
+    );
+
+    await Quote.update(
+      { status: 'RECHAZADA' },
+      {
+        where: {
+          request_id: reqRow.id,
+          status: { [Op.in]: ['BORRADOR', 'ENVIADA'] },
+        },
+        transaction,
+      }
+    );
+
+    await recordAudit({
+      eventCode: 'QUOTE_REQUEST_REJECTED',
+      entityType: 'quote_requests',
+      entityId: reqRow.id,
+      actorId,
+      actorRole,
+      ip,
+      afterData: { status: 'RECHAZADA', reason },
+      transaction,
+    });
+
+    return { ok: true, status: 'RECHAZADA', rejectionReason: reason };
+  });
+}
+
+async function getPayableQuoteByCode(code, userId) {
+  const reqRow = await QuoteRequest.findOne({
+    where: { code: String(code || '').trim() },
+    include: [
+      { model: RequestAttachment, as: 'attachments' },
+      { model: Quote, as: 'quotes' },
+    ],
+  });
+
+  if (!reqRow || reqRow.user_id !== userId) {
+    throw new AppError('Cotización no encontrada', 404, 'QUOTE_NOT_FOUND');
+  }
+
+  const activeQuote = (reqRow.quotes || [])
+    .slice()
+    .sort((a, b) => b.version_num - a.version_num)
+    .find((q) => q.status === 'ENVIADA');
+
+  if (!activeQuote) {
+    throw new AppError(
+      'Esta solicitud no tiene una cotización vigente lista para pago',
+      400,
+      'QUOTE_NOT_PAYABLE'
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (String(activeQuote.valid_until) < today) {
+    await activeQuote.update({ status: 'VENCIDA' });
+    throw new AppError(
+      'Esta cotización venció; solicitá una actualización al taller',
+      400,
+      'QUOTE_EXPIRED'
+    );
+  }
+
+  return {
+    quoteRequest: formatQuoteRequest(reqRow, { includeInternal: false }),
+    payableQuote: formatQuote(activeQuote),
+  };
+}
+
+module.exports = {
+  ACTIVE_QUOTE_STATUSES,
+  MAX_ACTIVE_REQUESTS_PER_USER,
+  QUOTE_REJECTION_REASONS,
+  createQuoteRequest,
+  listMyQuoteRequests,
+  getQuoteRequestDetail,
+  getAttachmentDownload,
+  rejectQuoteByClient,
+  listAdminQuoteRequests,
+  saveQuoteDraft,
+  approveAndSendQuote,
+  createNewQuoteVersion,
+  rejectQuoteRequest,
+  getPayableQuoteByCode,
+};

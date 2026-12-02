@@ -1,0 +1,92 @@
+const net = require('net');
+const env = require('../config/env');
+const { AppError } = require('./errors');
+
+const ALLOWED_EXTERNAL_HOSTS = new Set([
+  'api.hacienda.go.cr',
+  'api-m.sandbox.paypal.com',
+  'api-m.paypal.com',
+  'oauth2.googleapis.com',
+  'openidconnect.googleapis.com',
+  'api.pwnedpasswords.com',
+]);
+
+if (env.supabaseUrl) {
+  try {
+    ALLOWED_EXTERNAL_HOSTS.add(new URL(env.supabaseUrl).hostname.toLowerCase());
+  } catch {
+    // Ignorar URL malformada en config opcional
+  }
+}
+
+function assertAllowedExternalUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl));
+  } catch {
+    throw new AppError('URL externa inválida', 400, 'INVALID_EXTERNAL_URL');
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new AppError(
+      'Solo se permiten conexiones HTTPS salientes',
+      403,
+      'SSRF_BLOCKED'
+    );
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new AppError(
+      'URL con credenciales embebidas bloqueada',
+      403,
+      'SSRF_BLOCKED'
+    );
+  }
+
+  const host = parsed.hostname.toLowerCase();
+
+  if (
+    net.isIP(host) !== 0 ||
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new AppError(
+      'Destino interno o IP directa bloqueada por anti-SSRF',
+      403,
+      'SSRF_BLOCKED'
+    );
+  }
+
+  if (!ALLOWED_EXTERNAL_HOSTS.has(host)) {
+    throw new AppError(
+      `Host externo no autorizado: ${host}`,
+      403,
+      'SSRF_BLOCKED'
+    );
+  }
+
+  return parsed;
+}
+
+async function safeExternalFetch(rawUrl, options = {}, timeoutMs = 8000) {
+  const parsed = assertAllowedExternalUrl(rawUrl);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(parsed.toString(), {
+      ...options,
+      signal: controller.signal,
+      redirect: 'error',
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = {
+  ALLOWED_EXTERNAL_HOSTS,
+  assertAllowedExternalUrl,
+  safeExternalFetch,
+};

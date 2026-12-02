@@ -69,6 +69,11 @@ const Supply = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    gallery_urls: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
