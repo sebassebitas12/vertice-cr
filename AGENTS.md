@@ -1,63 +1,42 @@
-# AGENTS.md — Vértice CR
+# AGENTS.md — Vértice CR (Proyecto Final Full Stack)
 
-Instrucciones para agentes que trabajen en este repositorio.
+Reglas obligatorias para cualquier IA o colaborador que trabaje en `sebassebitas12/vertice-cr`.
 
-## Naturaleza y prioridad
+## 1. Principio rector y fuente única de verdad
+- **Spec sobre Imagen:** `docs/anteproyecto/SPEC-FUNCIONAL-MAESTRA-VERTICE-CR.md` y `docs/anteproyecto/SPEC-FUNCIONAL-COTIZACIONES.md` mandan siempre sobre los datos de ejemplo que aparezcan en los PNG de mockups.
+- **No inventar el negocio:** las reglas cerradas están en `docs/00-DESCUBRIMIENTO-Y-DECISIONES.md` y en los PDFs oficiales de `docs/anteproyecto/`.
+- **Idioma y tono:** español cotidiano de Costa Rica (`voseo` natural en la interfaz pública), directo, sin paredes de texto ni tecnicismos innecesarios.
 
-Vértice CR es un startup de impresión 3D a largo plazo **y** un registro del aprendizaje del curso de backend. En las etapas iniciales no forzar cada clase o ejercicio a una implementación de negocio; primero conservar el conocimiento, luego decidir qué se aplica.
+## 2. Qué es Vértice CR (3 líneas de negocio integradas)
+1. **Catálogo de piezas 3D bajo pedido:** modelos probados en planta (sin stock inventado; se fabrican al confirmar pedido).
+2. **Impresión 3D personalizada con fotos y/o `.STL/.3MF`:** el cliente describe su problema en lenguaje normal, puede subir `1–4` fotos y/o un archivo `.STL`/`.3MF` (`<= 25 MB`). Toda solicitud sin cotizar queda en `PENDING_QUOTE` (`RECIBIDA`), jamás a precio `₡0`.
+3. **Tienda de filamentos e insumos para impresoras 3D:** filamentos (`PLA`, `PETG`, `ASA`, `ABS`, `TPU`), boquillas, láminas PEI, repuestos y accesorios con inventario real, stock visible y Kardex inmutable.
 
-## Colaboración con Sebastián y MVP académico
+## 3. Reglas obligatorias de diseño y UX
+Consultar `docs/01-IDENTIDAD-Y-REGLAS-UX.md`, `docs/04-ESTANDAR-MOCKUPS-VERTICE-CR.md` y los 18 mockups canónicos en `docs/anteproyecto/mockups/`.
+- **Identidad visual («La Planta»):** fondo `#161618`, superficies mates `#1e1e22` / `#25252b`, acento `#ff6a1f`, tipografía `Chakra Petch` + `Inter`, Hero con onda 3D PS3 (`docs/referencias-la-planta/Ps3HeroWave.tsx`), visor 3D en despiece (`docs/referencias-la-planta/ExplodedStlViewer.tsx` + `assets/models/gripper/*.stl`).
+- **PROHIBIDO** botones que teletransporten hacia abajo con anclas (`#seccion`): usar pestañas en su mismo lugar en pantallas angostas.
+- **PROHIBIDO** textos, opciones de `<select>` o placeholders cortados; usar `CustomSelect` oscuro (`#161820`) con punto `#ff6a1f` y listas cerradas de motivos.
+- **PROHIBIDO** casillas abiertas a texto basura (medidas en `cm`, dinero en `₡`, teléfonos CR de 8 dígitos, cantidades y porcentajes con validación estricta).
+- **PC + celular (`390 px`) real:** menú lateral contraíble en PC (`224 px <-> 68 px`), barra inferior y menú deslizable en móvil, tablas convertidas en tarjetas apiladas.
 
-Sebastián dirige el desarrollo como orquestador de IAs; la programación se realiza esencialmente mediante agentes. Explicar decisiones en español sencillo y producir cambios pequeños, localizados y revisables. Los agentes se responsabilizan de inspeccionar el código y comprobar el resultado; no asumir que Sebastián corregirá manualmente incompatibilidades de estilos o dependencias.
+### Anti-patrones UX explícitamente prohibidos
+- **Cero jerga técnica en UI de cliente (`06`–`09`):** nunca mostrar texto como `NIST SP 800-63B-4`, `WebAuthn FIDO2`, `ARCO`, `JSON`, `pgvector` ni `Protegido por Dante` al usuario final.
+- **Pie de página coherente:** usar `FOOTER-02` completo en `01`–`05`, y pie minimalista de 1 sola línea estilo GitHub en `06`–`09` (nunca meter el footer gigante de tienda en Login, Legal, Mis pedidos o Mi perfil).
+- **Isotipo oficial:** prohibido meter una `V` negra dentro de un recuadro naranja sólido; usar el isotipo naranja oficial (`assets/brand/vertice-isotipo-v-flat.png` / SVG nativo).
+- **Cero rutas técnicas con `/` en botones o dropdowns:** mostrar etiquetas humanas limpias (ej. `Toda la tienda`, nunca `/tienda`).
+- **Cero tarifas de envío dentro de direcciones de Perfil (`09`):** las direcciones guardadas en `user_addresses` no muestran badges de tarifa (`Tarifa GAM`); el costo se calcula en Checkout (`05B`).
+- **Cero pestañas redundantes en `16`–`17`:** si los bloques ya son visibles juntos en pantalla, no duplicar pestañas innecesarias.
 
-Para el proyecto final de backend/hackathon, leer primero `docs/proyecto-final-backend/README.md` y `docs/decisiones/0002-frontend-mvp.md`. El alcance académico y la visión comercial posterior a graduarse tienen decisiones independientes.
-
-Antes de diseñar o revisar cualquier interfaz, leer y seguir `.agents/skills/disenar-vertice/SKILL.md` (concepto "La Planta", patrones prohibidos y ciclo con capturas). Aplica a cualquier modelo (Gemini, GPT, Claude).
-
-Para tareas de interfaz del MVP, consultar `docs/diseno/investigacion-referencias-04.md` y `docs/diseno/componentes-candidatos-mvp.md`. Usar el ID/URL del candidato y preservar su rasgo visual al adaptarlo. No confundir candidatos con decisiones aprobadas ni componentes React con componentes Svelte. Registrar la elección y los pendientes para mantener el objetivo entre tareas.
-
-La propuesta visual en revisión (2026-10-24) está documentada en docs/diseno/direccion-de-arte.md: sistema oscuro de Vértice inspirado en los patrones de N3D Melbourne, con tema claro, Geist, catálogo y motivos propios de capas FDM. No está aprobada hasta que Sebastián revise capturas. No copiar marcas ni recursos; no heredar la identidad de Tienda-de-Impresion3D. Etiquetar imágenes conceptuales y no inventar materiales disponibles por pieza, medidas, existencias, plazos ni precios.
-
-## Antes de editar
-
-1. Leer este archivo.
-2. Leer `docs/aprendizaje/` y la ruta de aprendizaje pertinente si se trata de clases.
-3. Leer la skill `.agents/skills/aprender-vertice/SKILL.md` cuando se trate de aprendizaje.
-4. Solo si se va a desarrollar producto, leer `docs/negocio/` y `docs/decisiones/`; para interfaz, también `docs/diseno/`.
-5. Inspeccionar archivos concretos antes de modificarlos.
-
-## Trabajo con material académico
-
-- Si Sebastián comparte una práctica y dice haberla realizado, registrar **estudiada y practicada según su declaración**. No exigir soluciones locales ni volver a examinarlo.
-- Los PDFs, enunciados y apuntes sirven para documentar conceptos, no para inventar código, capturas, calificaciones o resultados.
-- Distinguir notas de aprendizaje (`docs/aprendizaje/`) de registros de prácticas (`docs/practicas/`) y de código de la aplicación.
-- No generar soluciones de entregas cuando el enunciado prohíba IA.
-- Mantener `.agents/skills/aprender-vertice/references/ruta-backend.md` al día con las clases.
-- No forzar equivalencias con Vértice antes de que haya una necesidad concreta.
-
-## Reglas del negocio, cuando se implemente
-
-- Solo fabricación FDM, con ASA, PLA, PETG, ABS y TPU.
-- El catálogo se fabrica bajo pedido; no asumir stock inmediato de modelos.
-- No prometer plazos, tolerancias ni disponibilidad sin datos aprobados.
-- Una solicitud personalizada sin cotizar permanece `PENDING_QUOTE`, nunca a precio cero.
-- No subir secretos; usar `.env` ignorado y `.env.example` cuando corresponda.
-
-## Forma de trabajar
-
-Entender → inspeccionar → planificar → implementar → verificar → documentar.
-
-- Crear ramas para cambios, sin editar `main` directamente. Para prácticas implementadas usar `practica/NN-nombre`; para documentación, ramas `docs/...`.
-- Cambios pequeños y revisables.
-- Al documentar una clase, crear nota fechada, actualizar índice, glosario y ruta correspondiente.
-- Registrar decisiones relevantes en `docs/decisiones/`, no suponer decisiones de stack pendientes.
-- En autenticación, subida de archivos y pagos, señalar riesgos de seguridad.
-
-## Autoridad
-
-1. Instrucción explícita y actual de Sebastián.
-2. Este archivo.
-3. Documentos vigentes de decisiones y negocio.
-4. Documentación heredada de la entrega académica, que puede estar desactualizada.
-
-Ante un conflicto importante, señalarlo sin normalizarlo.
+## 4. Reglas técnicas, académicas y de seguridad (Prof. Barry Vega)
+Consultar `docs/02-REQUISITOS-OFICIALES-FWD.md` y `docs/SEGURIDAD-Y-HACKATON-VERTICE-CR.md`.
+- **Sequelize ORM obligatorio (bloqueante):** prohibido escribir SQL manual crudo para operaciones CRUD sobre modelos de negocio; usar modelos, asociaciones y transacciones de Sequelize conectados a PostgreSQL (Supabase).
+- **Backend Express en capas:** `server`, `config`, `models`, `controllers`, `routes`, `middlewares`, `services`, `tests`.
+- **Seguridad de sesiones y API:**
+  - Contraseñas con `bcrypt` (>= 10–12 rondas).
+  - Access JWT (15 min) + Refresh Token rotatorio (7 días) en cookies `HttpOnly, Secure, SameSite=Lax` (**cero `localStorage` para JWT**).
+  - Anti-CSRF con Double Submit Cookie (`X-CSRF-Token`) + validación estricta de `Origin`.
+  - Autorización `requierePermiso` (RBAC + validación de propiedad ABAC) devolviendo `401` o `403` real desde backend.
+  - `helmet` con CSP, validación Zod en backend y cero `dangerouslySetInnerHTML`.
+- **Secretos:** nunca leer, imprimir ni subir `.env` ni credenciales reales; mantener `backend/.env.example` limpio.
+- **Flujo Git obligatorio:** `main` (estable) -> `develop` (integración) -> `feature/...` / `fix/...`, con commits claros y Pull Requests. Prohibido `git push --force`.

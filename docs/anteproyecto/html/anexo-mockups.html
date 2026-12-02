@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Anexo de Mockups Oficiales (18 Pantallas PC 1440 px + Móvil 390 px) — Vértice CR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: 338.67mm 190.5mm; margin: 0; }
+    :root {
+      --bg: #0c0d11; --surf: #15171f; --txt: #f5f4f1; --mut: #bcbab4; --dim: #8a8883;
+      --org: #ff6a1f; --blu: #38bdf8; --div: rgba(255,255,255,0.085);
+    }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body { margin: 0; padding: 0; background: #08090c; color: var(--txt); font-family: 'Chakra Petch', 'Segoe UI', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .org { color: var(--org); }
+
+    .slide {
+      width: 338.67mm; height: 190.5mm; padding: 7mm 10mm 6.5mm;
+      background: var(--bg); position: relative; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      page-break-after: always; break-after: page;
+    }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+    .cad {
+      background-image:
+        radial-gradient(640px 360px at 18% 12%, rgba(255,106,31,0.12), transparent 70%),
+        linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
+      background-size: 100% 100%, 12mm 12mm, 12mm 12mm;
+    }
+
+    /* Cover */
+    .cov-top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--div); }
+    .cov-mid { display: grid; grid-template-columns: 1.22fr .98fr; gap: 28px; align-items: center; margin: auto 0; }
+    .cov-logo { display: inline-block; padding: 12px 20px; background: rgba(22,24,32,.9); border: 1px solid var(--div); border-radius: 14px; margin-bottom: 14px; }
+    .cov-logo img { height: 54px; display: block; }
+    .cov-h1 { font-size: 46px; line-height: 1.03; margin: 0 0 12px; }
+    .cov-p { font-size: 14.5px; color: var(--mut); margin: 0 0 18px; line-height: 1.48; }
+    .cov-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+    .cov-stat { background: var(--surf); border: 1px solid var(--div); border-radius: 11px; padding: 10px 12px; }
+    .cov-stat strong { display: block; font-size: 20px; color: var(--org); }
+    .cov-stat span { font-size: 10.5px; color: var(--mut); }
+    .cov-preview { background: var(--surf); border-radius: 16px; padding: 13px; border: 1px solid var(--div); }
+    .cov-preview img { width: 100%; height: 240px; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 10px; }
+    .cov-meta { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; padding-top: 10px; border-top: 1px solid var(--div); font-size: 12px; }
+    .cov-meta span { display: block; font-size: 9.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+
+    /* Index */
+    .idx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 auto; }
+    .idx-item { display: flex; gap: 10px; align-items: center; background: var(--surf); border: 1px solid var(--div); padding: 9px 11px; border-radius: 10px; }
+    .idx-item > span { font-size: 16px; font-weight: 700; min-width: 26px; }
+    .idx-item strong { display: block; font-size: 11.8px; color: var(--txt); }
+    .idx-item small { display: block; font-size: 9.8px; color: var(--mut); margin-top: 1px; }
+
+    /* Screen slides */
+    .s-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 5px; border-bottom: 1px solid var(--div); gap: 12px; flex-shrink: 0; }
+    .s-head-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .s-bar { width: 20px; height: 3.5px; background: var(--org); border-radius: 2px; flex-shrink: 0; }
+    .s-kicker { font-size: 10px; font-weight: 700; color: var(--org); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    .s-title { margin: 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
+    .s-head-r { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .s-logo { height: 17px; display: block; }
+    .badge { padding: 2.5px 8.5px; border-radius: 999px; font-size: 9.5px; font-weight: 700; }
+    .b-orange { background: rgba(255,106,31,.15); color: var(--org); border: 1px solid rgba(255,106,31,.30); }
+    .b-blue { background: rgba(56,189,248,.14); color: var(--blu); border: 1px solid rgba(56,189,248,.28); }
+
+    .img-stage {
+      flex: 1; min-height: 0; margin: 6px 0;
+      display: flex; align-items: center; justify-content: center;
+      background: #08080a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;
+      overflow: hidden; padding: 4px;
+    }
+    .img-stage img {
+      max-width: 100%; max-height: 100%; width: auto; height: auto;
+      object-fit: contain; display: block; border-radius: 8px;
+    }
+
+    .s-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 5px; border-top: 1px solid var(--div); font-size: 9.8px; color: var(--dim); gap: 14px; flex-shrink: 0; }
+    .s-notes { color: var(--mut); }
+  </style>
+</head>
+<body>
+
+  <!-- LÁMINA 01: PORTADA -->
+  <section class="slide cad">
+    <div class="cov-top">
+      <span class="badge b-orange">Anexo Visual Oficial · Anteproyecto Vértice CR</span>
+      <span class="mono" style="font-size:11px; color:var(--mut);">FWD COSTA RICA · 18 PANTALLAS PC 1440 PX + MÓVIL 390 PX</span>
+    </div>
+    <div class="cov-mid">
+      <div>
+        <div class="cov-logo"><img src="../../../assets/brand/vertice-logo-3d.png" alt="Vértice CR" /></div>
+        <h1 class="cov-h1">Anexo de Mockups<br /><span class="org">Vértice CR</span></h1>
+        <p class="cov-p">
+          Diseño completo en alta fidelidad (Retina 2×) de las <strong>18 pantallas oficiales</strong> del sistema —escritorio <span class="mono">1440 px</span>, móvil <span class="mono">390 px</span> y estados internos— bajo la identidad <strong>«La Planta»</strong>, sistema oficial de 39 íconos <strong>Solar Bold Duotone 100 % Mate</strong>, 4 roles RBAC, 8 asistentes de IA (incluyendo <strong>Dante</strong> de seguridad activa), APIs reales de Hacienda CR / PayPal Sandbox y cumplimiento <strong>Ley 8968 + Ley 7472</strong>.
+        </p>
+        <div class="cov-stats">
+          <div class="cov-stat"><strong class="mono">18</strong><span>Pantallas PC + Móvil</span></div>
+          <div class="cov-stat"><strong class="mono">4</strong><span>Roles diferenciados</span></div>
+          <div class="cov-stat"><strong class="mono">8</strong><span>Asistentes IA + Escudo</span></div>
+          <div class="cov-stat"><strong class="mono">39</strong><span>Íconos Solar 100 % Mate</span></div>
+        </div>
+      </div>
+      <div class="cov-preview">
+        <img src="../../../assets/photos/pieza-estuche-beyblade-cerrado.jpg" alt="Impresión real Vértice CR" />
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong style="font-size:12.5px;">Estándar visual aplicado: «La Planta»</strong>
+          <span class="badge b-orange">Chakra Petch + #FF6A1F</span>
+        </div>
+        <p style="font-size:10.5px; color:var(--mut); margin:0; line-height:1.42;">Fotografía real del taller, listas desplegables oscuras, facturas reales de proveedores CR (USD/CRC), soporte .STL/.3MF y trazabilidad OWASP A09.</p>
+      </div>
+    </div>
+    <div class="cov-meta">
+      <div><span>Estudiante</span><strong>Sebastián Flores Miranda</strong></div>
+      <div><span>Grupo / Modalidad</span><strong>Desamparados · Individual</strong></div>
+      <div><span>Profesor</span><strong>Barry Vega</strong></div>
+      <div><span>Entrega Oficial</span><strong>27 de noviembre de 2026</strong></div>
+    </div>
+  </section>
+
+  <!-- LÁMINA 02: ÍNDICE DE LAS 18 PANTALLAS -->
+  <section class="slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">ÍNDICE VISUAL · COBERTURA 100 % SECCIÓN 2.2 FWD</span>
+        <h2 class="s-title">Mapa maestro de las 18 pantallas oficiales (PC 1440 px + Móvil 390 px)</h2>
+      </div>
+      <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+    </header>
+    <div class="idx-grid">
+
+      <div class="idx-item">
+        <span class="mono org">01</span>
+        <div>
+          <strong>Portada Principal</strong>
+          <small>Público / Visitante · RF-05 · <span class="mono">/</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">02</span>
+        <div>
+          <strong>Tienda Unificada (Piezas 3D + Filamentos)</strong>
+          <small>Público / Cliente · RF-06 · RF-08 · <span class="mono">/tienda</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">03</span>
+        <div>
+          <strong>Cotizar Pieza a Medida (Foto + .STL/.3MF)</strong>
+          <small>Cliente · RF-07 · RF-15 · <span class="mono">/cotizar</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">04</span>
+        <div>
+          <strong>Detalle Completo de Producto</strong>
+          <small>Público / Cliente · RF-06 · RF-08 · <span class="mono">/tienda/:slug</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">05</span>
+        <div>
+          <strong>Carrito y Checkout (SINPE Móvil + PayPal)</strong>
+          <small>Cliente · RF-09 · RF-10 · <span class="mono">/checkout</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">06</span>
+        <div>
+          <strong>Acceso, Registro, Passkeys y 2FA</strong>
+          <small>Todos los roles · RF-01 · RF-02 · RF-03 · <span class="mono">/acceso</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">07</span>
+        <div>
+          <strong>Centro Legal, Privacidad y Garantías CR</strong>
+          <small>Público · Ley 8968 · Ley 7472 MEIC · <span class="mono">/privacidad</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">08</span>
+        <div>
+          <strong>Mis Pedidos y Peticiones a Medida</strong>
+          <small>Cliente (ABAC) · RF-04 · RF-11 · <span class="mono">/cuenta/pedidos</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">09</span>
+        <div>
+          <strong>Mi Perfil, Direcciones y Privacidad</strong>
+          <small>Cliente · RF-21 · Ley 8968 · <span class="mono">/cuenta/perfil</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">10</span>
+        <div>
+          <strong>Inicio Operativo, Pedidos y Pagos SINPE</strong>
+          <small>Admin / Taller · RF-12 · RF-13 · <span class="mono">/panel</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">11</span>
+        <div>
+          <strong>Mesa Interna de Cotizaciones a Medida</strong>
+          <small>Admin / Taller · RF-15 · RF-16 · <span class="mono">/panel/cotizaciones</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">12</span>
+        <div>
+          <strong>Catálogo, Inventario y Kardex Real</strong>
+          <small>Admin / Taller · RF-17 · <span class="mono">/panel/catalogo</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">13</span>
+        <div>
+          <strong>Proveedores y Facturas (XML/PDF · USD/CRC)</strong>
+          <small>Admin / Taller · RF-18 · <span class="mono">/panel/proveedores</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">14</span>
+        <div>
+          <strong>Costos, Rentabilidad e IVA Hacienda CR</strong>
+          <small>Solo Admin · RF-19 · <span class="mono">/panel/reportes</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">15</span>
+        <div>
+          <strong>Campañas Meta Ads y Pauta Web</strong>
+          <small>Solo Admin · RF-20 · <span class="mono">/panel/campanas</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">16</span>
+        <div>
+          <strong>IA y Seguridad Activa (8 Asistentes + Dante)</strong>
+          <small>Admin / Auditor · Arquitectura IA · <span class="mono">/panel/agentes</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">17</span>
+        <div>
+          <strong>Configuración del Taller, SINPE y Roles</strong>
+          <small>Solo Admin · RBAC · <span class="mono">/panel/configuracion</span></small>
+        </div>
+      </div>
+
+      <div class="idx-item">
+        <span class="mono org">18</span>
+        <div>
+          <strong>Auditoría Inmutable y Webhooks n8n</strong>
+          <small>Admin / Auditor · OWASP A09 · <span class="mono">/panel/auditoria</span></small>
+        </div>
+      </div>
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Todas las pantallas están respaldadas por su especificación técnica botón por botón en SPEC-FUNCIONAL-MAESTRA-VERTICE-CR.md.</span>
+      <span class="mono">Vértice CR · Lámina 02 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 03: PANTALLA 01 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">01 / 18 · Familia 1 · Tienda Pública</span>
+        <h2 class="s-title">Portada Principal</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/</span>
+        <span class="badge b-orange">Público / Visitante · RF-05</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-01-portada.png" alt="Mockup 01 — Portada Principal" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Doble entrada «Necesito una pieza» y «Tengo impresora», catálogo destacado, transparencia de costos y pie oficial FOOTER-02.</span>
+      <span class="mono">Vértice CR · Lámina 03 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 04: PANTALLA 02 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">02 / 18 · Familia 1 · Tienda Pública</span>
+        <h2 class="s-title">Tienda Unificada (Piezas 3D + Filamentos)</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/tienda</span>
+        <span class="badge b-orange">Público / Cliente · RF-06 · RF-08</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-02-tienda.png" alt="Mockup 02 — Tienda Unificada (Piezas 3D + Filamentos)" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Filtros por uso/polímero/color/precio en colones, stock real en tiempo real y Asesor de Compra 2 clics + IA (Mateo).</span>
+      <span class="mono">Vértice CR · Lámina 04 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 05: PANTALLA 03 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">03 / 18 · Familia 2 · Cotizador</span>
+        <h2 class="s-title">Cotizar Pieza a Medida (Foto + .STL/.3MF)</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/cotizar</span>
+        <span class="badge b-orange">Cliente · RF-07 · RF-15</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-03-cotizar.png" alt="Mockup 03 — Cotizar Pieza a Medida (Foto + .STL/.3MF)" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Subida guiada de 1–4 fotos y archivo 3D opcional (.STL/.3MF ≤ 25 MB) con Sofía (IA cautelosa sin inventar precios).</span>
+      <span class="mono">Vértice CR · Lámina 05 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 06: PANTALLA 04 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">04 / 18 · Familia 1 · Tienda Pública</span>
+        <h2 class="s-title">Detalle Completo de Producto</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/tienda/:slug</span>
+        <span class="badge b-orange">Público / Cliente · RF-06 · RF-08</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-04-producto.png" alt="Mockup 04 — Detalle Completo de Producto" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Galería real, selección de polímero y color, ficha técnica 3D, reseñas de compra verificada y preguntas respondidas.</span>
+      <span class="mono">Vértice CR · Lámina 06 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 07: PANTALLA 05 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">05 / 18 · Familia 1 · Tienda Pública</span>
+        <h2 class="s-title">Carrito y Checkout (SINPE Móvil + PayPal)</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/checkout</span>
+        <span class="badge b-orange">Cliente · RF-09 · RF-10</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-05-checkout.png" alt="Mockup 05 — Carrito y Checkout (SINPE Móvil + PayPal)" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Retiro gratis en Desamparados o Correos de CR, pago con PayPal Sandbox o comprobante SINPE Móvil y consentimiento activo.</span>
+      <span class="mono">Vértice CR · Lámina 07 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 08: PANTALLA 06 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">06 / 18 · Familia 3 · Cuenta y Legal</span>
+        <h2 class="s-title">Acceso, Registro, Passkeys y 2FA</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/acceso</span>
+        <span class="badge b-orange">Todos los roles · RF-01 · RF-02 · RF-03</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-06-acceso-mfa.png" alt="Mockup 06 — Acceso, Registro, Passkeys y 2FA" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Login minimalista estructura GitHub sobre fondo 3D esculpido, Google OAuth, Passkeys, 2FA opcional y compra como invitado.</span>
+      <span class="mono">Vértice CR · Lámina 08 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 09: PANTALLA 07 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">07 / 18 · Familia 3 · Cuenta y Legal</span>
+        <h2 class="s-title">Centro Legal, Privacidad y Garantías CR</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/privacidad</span>
+        <span class="badge b-orange">Público · Ley 8968 · Ley 7472 MEIC</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-07-legal-privacidad.png" alt="Mockup 07 — Centro Legal, Privacidad y Garantías CR" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Formato editorial de columna única (Stripe/Linear/Apple) con tabla de datos, Cookies, derechos ARCO (5 días hábiles) y Garantía 30 días.</span>
+      <span class="mono">Vértice CR · Lámina 09 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 10: PANTALLA 08 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">08 / 18 · Familia 3 · Cuenta y Legal</span>
+        <h2 class="s-title">Mis Pedidos y Peticiones a Medida</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/cuenta/pedidos</span>
+        <span class="badge b-orange">Cliente (ABAC) · RF-04 · RF-11</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-08-mis-pedidos-cotizaciones.png" alt="Mockup 08 — Mis Pedidos y Peticiones a Medida" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Separación clara entre Pedidos de Tienda (guía Correos CR) y Peticiones a Medida (aprobar/pagar, fabricación y .3MF) + PDF estándar.</span>
+      <span class="mono">Vértice CR · Lámina 10 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 11: PANTALLA 09 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">09 / 18 · Familia 3 · Cuenta y Legal</span>
+        <h2 class="s-title">Mi Perfil, Direcciones y Privacidad</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/cuenta/perfil</span>
+        <span class="badge b-orange">Cliente · RF-21 · Ley 8968</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-09-mi-perfil-privacidad.png" alt="Mockup 09 — Mi Perfil, Direcciones y Privacidad" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Libreta de múltiples direcciones CR (+ Agregar), Passkeys, App 2FA con clave manual, sesiones activas y control de datos.</span>
+      <span class="mono">Vértice CR · Lámina 11 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 12: PANTALLA 10 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">10 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Inicio Operativo, Pedidos y Pagos SINPE</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel</span>
+        <span class="badge b-orange">Admin / Taller · RF-12 · RF-13</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-10-inicio-taller.png" alt="Mockup 10 — Inicio Operativo, Pedidos y Pagos SINPE" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Prioridades «Qué atender hoy», validación de comprobantes SINPE con motivos cerrados, producción y alertas de bobinas.</span>
+      <span class="mono">Vértice CR · Lámina 12 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 13: PANTALLA 11 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">11 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Mesa Interna de Cotizaciones a Medida</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/cotizaciones</span>
+        <span class="badge b-orange">Admin / Taller · RF-15 · RF-16</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-11-cotizacion-taller.png" alt="Mockup 11 — Mesa Interna de Cotizaciones a Medida" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Borrador asistido por Tomás, descarga firmada de .STL/.3MF para laminador local, desglose real ₡/$ con Hacienda CR e IVA 13 %.</span>
+      <span class="mono">Vértice CR · Lámina 13 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 14: PANTALLA 12 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">12 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Catálogo, Inventario y Kardex Real</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/catalogo</span>
+        <span class="badge b-orange">Admin / Taller · RF-17</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-12-catalogo-inventario.png" alt="Mockup 12 — Catálogo, Inventario y Kardex Real" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Control de filamentos, piezas 3D, alertas de reposición, ajuste de stock con lista cerrada de 6 motivos y Kardex inmutable.</span>
+      <span class="mono">Vértice CR · Lámina 14 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 15: PANTALLA 13 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">13 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Proveedores y Facturas (XML/PDF · USD/CRC)</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/proveedores</span>
+        <span class="badge b-orange">Admin / Taller · RF-18</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-13-proveedores-facturas.png" alt="Mockup 13 — Proveedores y Facturas (XML/PDF · USD/CRC)" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Orden real de proveedor CR (Pritonic · Nanow SRL) en USD convertida a colones con Hacienda CR, lectura de Elena y gasto vs stock.</span>
+      <span class="mono">Vértice CR · Lámina 15 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 16: PANTALLA 14 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">14 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Costos, Rentabilidad e IVA Hacienda CR</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/reportes</span>
+        <span class="badge b-orange">Solo Admin · RF-19</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-14-costos-reportes.png" alt="Mockup 14 — Costos, Rentabilidad e IVA Hacienda CR" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Margen neto libre de IVA 13 %, histórico cambiario Hacienda CR y diagnóstico de Valeria con confirmación humana en 1 clic.</span>
+      <span class="mono">Vértice CR · Lámina 16 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 17: PANTALLA 15 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">15 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Campañas Meta Ads y Pauta Web</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/campanas</span>
+        <span class="badge b-orange">Solo Admin · RF-20</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-15-campanas.png" alt="Mockup 15 — Campañas Meta Ads y Pauta Web" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Inversión Meta Ads vs visitas y compras en todo el sitio web (atribución UTM), retorno real X× y 4 campos listos redactados por Lucas.</span>
+      <span class="mono">Vértice CR · Lámina 17 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 18: PANTALLA 16 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">16 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">IA y Seguridad Activa (8 Asistentes + Dante)</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/agentes</span>
+        <span class="badge b-orange">Admin / Auditor · Arquitectura IA</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-16-agentes-ia.png" alt="Mockup 16 — IA y Seguridad Activa (8 Asistentes + Dante)" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Operación en vivo de los 8 asistentes, tope de gasto ($15/mes), escudo anti-ataques de Dante con alertas al correo y atención multi-cliente.</span>
+      <span class="mono">Vértice CR · Lámina 18 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 19: PANTALLA 17 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">17 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Configuración del Taller, SINPE y Roles</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/configuracion</span>
+        <span class="badge b-orange">Solo Admin · RBAC</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-17-configuracion.png" alt="Mockup 17 — Configuración del Taller, SINPE y Roles" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Tarifas base ₡/h y ₡/g por polímero, datos SINPE/Correos CR, invitación de equipo por rol (Admin/Taller/Auditor) y correos n8n.</span>
+      <span class="mono">Vértice CR · Lámina 19 / 20</span>
+    </footer>
+  </section>
+
+  <!-- LÁMINA 20: PANTALLA 18 -->
+  <section class="slide screen-slide">
+    <header class="s-head">
+      <div class="s-head-l">
+        <span class="s-bar"></span>
+        <span class="s-kicker">18 / 18 · Familia 4 · Panel Interno</span>
+        <h2 class="s-title">Auditoría Inmutable y Webhooks n8n</h2>
+      </div>
+      <div class="s-head-r">
+        <span class="badge b-blue mono">/panel/auditoria</span>
+        <span class="badge b-orange">Admin / Auditor · OWASP A09</span>
+        <img src="../../../assets/brand/vertice-logo-flat.png" class="s-logo" alt="Vértice" />
+      </div>
+    </header>
+    <div class="img-stage">
+      <img src="../mockups/mockup-18-auditoria.png" alt="Mockup 18 — Auditoría Inmutable y Webhooks n8n" />
+    </div>
+    <footer class="s-foot">
+      <span class="s-notes">Bitácora de solo lectura, comparador Antes vs Después con IP enmascarada, reenvío idempotente de correos/webhooks y exportación CSV.</span>
+      <span class="mono">Vértice CR · Lámina 20 / 20</span>
+    </footer>
+  </section>
+
+</body>
+</html>

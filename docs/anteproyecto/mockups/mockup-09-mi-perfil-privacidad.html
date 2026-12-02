@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mockup 09 — Mi Perfil, Seguridad y Privacidad Vértice CR</title>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    
+    :root {
+      --stage: #08080a;
+      --bg: #121318;
+      --surf: #191b22;
+      --surf-hi: #22252f;
+      --ctrl: #282c38;
+      --ink: #f5f4f1;
+      --ink-2: #c9c7c2;
+      --ink-3: #8c8d96;
+      --orange: #ff6a1f;
+      --pla: #a3e635;
+      --sky: #38bdf8;
+      --amber: #f59e0b;
+      --red: #f87171;
+      --hair: rgba(255, 255, 255, 0.085);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    ::-webkit-scrollbar { display: none; }
+    html, body {
+      width: 1960px; background: var(--stage); color: var(--ink);
+      font-family: 'Chakra Petch', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    .stage {
+      width: 1960px; padding: 34px 52px 42px;
+      background:
+        radial-gradient(960px 520px at 20% 4%, rgba(255, 106, 31, 0.11), transparent 65%),
+        radial-gradient(840px 540px at 84% 58%, rgba(56, 189, 248, 0.06), transparent 68%),
+        #08080a;
+      display: flex; flex-direction: column; gap: 22px;
+    }
+    .studio-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .studio-top-l { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+    .studio-code { font-size: 15px; font-weight: 700; color: var(--orange); white-space: nowrap; }
+    .studio-name { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: -0.01em; white-space: nowrap; }
+    .studio-meta { font-size: 12.5px; color: var(--ink-3); font-weight: 500; white-space: nowrap; }
+    .studio-top-r { display: flex; align-items: center; gap: 14px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; flex-shrink: 0; }
+    .studio-top-r img { height: 22px; display: block; }
+
+    .artboard-row { display: flex; align-items: stretch; justify-content: space-between; gap: 38px; }
+
+    /* DESKTOP 1440 PX */
+    .desktop-frame {
+      position: relative; width: 1440px; background: var(--bg); border-radius: 22px; overflow: hidden;
+      box-shadow: 0 38px 104px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.09);
+      flex-shrink: 0; display: flex; flex-direction: column;
+    }
+    .win-bar {
+      height: 36px; background: #0f1014; border-bottom: 1px solid var(--hair);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 18px; flex-shrink: 0;
+    }
+    .win-dots { display: flex; gap: 7px; }
+    .win-dots span { width: 10px; height: 10px; border-radius: 50%; }
+    .win-dots span:nth-child(1) { background: #ff5f57; }
+    .win-dots span:nth-child(2) { background: #febc2e; }
+    .win-dots span:nth-child(3) { background: #28c840; }
+    .win-url {
+      background: #171921; color: var(--ink-2); font-size: 12px; font-weight: 500;
+      padding: 4px 28px; border-radius: 8px; display: inline-flex; align-items: center; gap: 7px;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+    .win-vp { font-size: 11.5px; color: var(--ink-3); font-weight: 600; }
+
+    /* SHARED NAVBAR OPCION B (IDENTICAL TO 01-05) */
+    .nav {
+      position: relative; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 48px; background: rgba(16, 17, 22, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex-shrink: 0;
+    }
+    .nav-logo { height: 32px; display: block; filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.65)); }
+    .nav-capsule {
+      display: flex; align-items: center; gap: 6px;
+      background: #1d1e25; padding: 4px 6px; border-radius: 999px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+    }
+    .nav-item {
+      position: relative; padding: 7px 19px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; color: var(--ink-2);
+      display: inline-flex; align-items: center; white-space: nowrap;
+    }
+    .nav-item.active { background: #292a34; color: #fff; font-weight: 700; }
+    .nav-item.active::after {
+      content: ''; position: absolute; left: 20px; right: 20px; bottom: 2px;
+      height: 2px; border-radius: 99px; background: var(--orange);
+    }
+    .nav-quote-matte {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 7px 20px; border-radius: 999px; background: var(--orange); color: #161618;
+      font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+    .cart-icon-btn {
+      position: relative; width: 38px; height: 38px; border-radius: 999px;
+      background: var(--surf); color: #f5f4f1;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .cart-badge {
+      position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; border-radius: 50%;
+      background: var(--orange); color: #161618; font-size: 10px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .menu-trigger {
+      display: inline-flex; align-items: center; gap: 9px;
+      background: #23252f; color: #f5f4f1; border: 1px solid rgba(255,255,255,0.08);
+      padding: 5px 14px 5px 6px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    }
+    .menu-trigger.on { border-color: rgba(255, 106, 31, 0.55); background: #29201c; }
+    .avatar-dot {
+      width: 26px; height: 26px; border-radius: 50%; background: #323442; color: #f5f4f1;
+      font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .menu-trigger.on .avatar-dot { background: var(--orange); color: #161618; }
+
+    .page-canvas-wrap { position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .bg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+    .page-inner { position: relative; z-index: 5; flex: 1; display: flex; flex-direction: column; }
+
+    /* MINIMAL UTILITY FOOTER (EXACT GITHUB LOGIN / PROFILE / LEGAL STANDARD — NO MARKETING FOOTER) */
+    .site-footer-min {
+      position: relative; z-index: 5;
+      background: rgba(13, 14, 19, 0.92); padding: 14px 36px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex; align-items: center; justify-content: center; gap: 24px;
+      font-size: 11.5px; color: var(--ink-3); flex-shrink: 0;
+    }
+    .site-footer-min span.active-foot { color: var(--ink); font-weight: 600; }
+
+    /* MOBILE 390 PX */
+    .phone-col { width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 9px; }
+    .col-caption { font-size: 12.5px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; padding: 0 4px; }
+    .col-caption span:last-child { color: var(--orange); font-weight: 700; }
+    .phone-frame {
+      flex: 1; width: 390px; background: #1a1b22; border-radius: 40px; padding: 10px;
+      box-shadow: 0 38px 96px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.13); display: flex; flex-direction: column;
+    }
+    .phone-screen { position: relative; flex: 1; background: var(--bg); border-radius: 31px; overflow: hidden; display: flex; flex-direction: column; }
+    .ph-inner { position: relative; z-index: 6; display: flex; flex-direction: column; flex: 1; }
+    .ph-status { height: 34px; padding: 8px 20px 0; background: rgba(13, 14, 19, 0.94); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; }
+    .ph-island { width: 84px; height: 18px; background: #060608; border-radius: 999px; }
+    .ph-nav {
+      display: flex; align-items: center; justify-content: space-between; padding: 9px 16px;
+      background: rgba(16, 17, 22, 0.94); border-bottom: 1px solid var(--hair);
+    }
+    .ph-nav img { height: 20px; display: block; }
+    .ph-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .ph-dock {
+      margin-top: auto; height: 60px; background: #13141a; display: grid; grid-template-columns: repeat(4, 1fr);
+      align-items: center; padding: 0 6px 4px; border-top: 1px solid var(--hair); flex-shrink: 0;
+    }
+    .dock-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--ink-3); }
+    .dock-item.on { color: var(--orange); font-weight: 700; }
+    .dock-fab { width: 34px; height: 24px; border-radius: 999px; background: var(--orange); display: flex; align-items: center; justify-content: center; }
+
+    /* BUTTONS & BADGES */
+    .btn-pri {
+      height: 38px; padding: 0 16px; border-radius: 10px; background: var(--orange); color: #161618;
+      font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+    }
+    .btn-sec {
+      height: 38px; padding: 0 15px; border-radius: 10px; background: #222530;
+      border: 1px solid rgba(255, 255, 255, 0.12); color: #fff;
+      font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+    }
+    .pill-lime { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(163, 230, 53, 0.13); color: var(--pla); border: 1px solid rgba(163, 230, 53, 0.28); white-space: nowrap; }
+    .pill-sky { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(56, 189, 248, 0.13); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.28); white-space: nowrap; }
+    .pill-amber { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(245, 158, 11, 0.15); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.34); white-space: nowrap; }
+    .pill-orange { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(255, 106, 31, 0.16); color: #ff9c66; border: 1px solid rgba(255, 106, 31, 0.34); white-space: nowrap; }
+    .pill-red { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(248, 113, 113, 0.15); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.32); white-space: nowrap; }
+
+    /* BOTTOM BAND: 3 STATES */
+    .states-head { display: flex; align-items: baseline; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    .states-head h3 { font-size: 14.5px; font-weight: 700; color: #fff; display: inline-flex; align-items: center; gap: 10px; }
+    .pill-idx { font-size: 11px; font-weight: 700; color: var(--orange); background: #231b17; border: 1px solid rgba(255, 106, 31, 0.35); padding: 2px 9px; border-radius: 999px; }
+    .states-head span { font-size: 12px; color: var(--ink-3); }
+    .states-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; align-items: stretch; }
+    .doc-card { position: relative; background: #101218; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 17px; overflow: hidden; display: flex; flex-direction: column; }
+    .doc-card-inner { position: relative; z-index: 4; padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+    .doc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .doc-card-head strong { font-size: 13.8px; color: #fff; }
+    .doc-tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(35, 38, 50, 0.90); color: var(--ink-2); white-space: nowrap; }
+    .m-row { background: rgba(18, 21, 29, 0.90); border: 1px solid var(--hair); border-radius: 9px; padding: 8px 11px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 11.5px; }
+    .m-row strong { color: #fff; display: block; font-size: 12px; }
+    .m-row small { color: var(--ink-3); font-size: 10px; display: block; margin-top: 1px; }
+
+    .bg-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 1; opacity: 0.90; }
+    .doc-card .bg-photo { opacity: 0.45; }
+    .prof-head {
+      padding: 20px 52px 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      border-bottom: 1px solid var(--hair); background: rgba(16, 17, 23, 0.72);
+    }
+    .prof-head h1 { font-size: 25px; color: #fff; }
+    .prof-head p { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+
+    .prof-grid { padding: 18px 52px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; align-items: start; }
+    .col-s { display: flex; flex-direction: column; gap: 15px; }
+
+    .card {
+      background: rgba(18, 20, 27, 0.92); border: 1px solid var(--hair); border-radius: 17px;
+      padding: 16px 18px; display: flex; flex-direction: column; gap: 11px; backdrop-filter: blur(12px);
+    }
+    .card.arco { border-color: rgba(56, 189, 248, 0.28); }
+    .c-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .c-head h2 { font-size: 14.5px; color: #fff; display: inline-flex; align-items: center; gap: 8px; }
+
+    .f-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .f-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+    .fld { display: flex; flex-direction: column; gap: 4px; }
+    .fld label { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+    .inp {
+      height: 36px; border-radius: 9px; background: #101218; border: 1px solid rgba(255,255,255,0.11);
+      padding: 0 11px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; color: #fff; font-weight: 600;
+    }
+    .dd-inp {
+      height: 36px; border-radius: 9px; background: #161820; border: 1px solid rgba(255,255,255,0.14);
+      padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: #fff; font-weight: 600;
+    }
+
+    .sec-row {
+      background: #11131a; border: 1px solid var(--hair); border-radius: 11px;
+      padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .sec-row strong { display: block; font-size: 12.5px; color: #fff; }
+    .sec-row small { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
+    .mini-act {
+      height: 28px; padding: 0 10px; border-radius: 7px; background: #222532;
+      border: 1px solid rgba(255,255,255,0.11); color: #fff; font-size: 11px; font-weight: 700;
+      display: inline-flex; align-items: center; white-space: nowrap;
+    }
+    .mini-act.danger { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.36); color: #fca5a5; }
+
+    .custom-dd-menu {
+      background: #161820; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+      padding: 4px; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72); display: flex; flex-direction: column; gap: 2px;
+    }
+    .dd-opt { padding: 5.5px 9px; border-radius: 7px; font-size: 11px; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; }
+    .dd-opt.sel { background: rgba(255, 106, 31, 0.14); color: #fff; font-weight: 700; }
+    .dd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); }
+
+    .qr-pair { display: flex; align-items: center; gap: 12px; background: #12141c; border: 1px solid var(--hair); border-radius: 10px; padding: 9px 11px; }
+    .ph-card { background: rgba(18, 20, 27, 0.92); border: 1px solid var(--hair); border-radius: 14px; padding: 11px 13px; display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <header class="studio-top">
+      <div class="studio-top-l">
+        <span class="studio-code">09 / 18 · MI PERFIL, SEGURIDAD Y PRIVACIDAD</span>
+        <span class="studio-name">Datos Personales, Dirección de Envío, Passkeys y Privacidad</span>
+        <span class="studio-meta">Estándar GitHub / Linear Account Settings · Cumplimiento Ley 8968 CR · Fondo: Escudo Geométrico</span>
+      </div>
+      <div class="studio-top-r">
+        <span>Solar Bold Duotone 100 % Mate</span>
+        <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-flat.png" alt="Vértice CR" />
+      </div>
+    </header>
+
+    <div class="artboard-row">
+      <!-- DESKTOP 1440 PX -->
+      <div class="desktop-frame">
+        <div class="win-bar">
+          <div class="win-dots"><span></span><span></span><span></span></div>
+          <div class="win-url"><svg width="12" height="12" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M2 16C2 13.1716 2 11.7574 2.87868 10.8787C3.75736 10 5.17157 10 8 10H16C18.8284 10 20.2426 10 21.1213 10.8787C22 11.7574 22 13.1716 22 16C22 18.8284 22 20.2426 21.1213 21.1213C20.2426 22 18.8284 22 16 22H8C5.17157 22 3.75736 22 2.87868 21.1213C2 20.2426 2 18.8284 2 16Z"/><path fill="#eceae4" d="M12 14C13.1046 14 14 14.8954 14 16C14 17.1046 13.1046 18 12 18C10.8954 18 10 17.1046 10 16C10 14.8954 10.8954 14 12 14Z"/><path fill="#eceae4" d="M12 1.25C15.7279 1.25 18.75 4.27208 18.75 8V10.0547C18.3135 10.0221 17.8174 10.0092 17.25 10.0039V8C17.25 5.10051 14.8995 2.75 12 2.75C9.10051 2.75 6.75 5.10051 6.75 8V10.0039C6.18264 10.0092 5.68651 10.0221 5.25 10.0547V8C5.25 4.27208 8.27208 1.25 12 1.25Z"/></svg> verticecr.app/cuenta/perfil</div>
+          <div class="win-vp">Escritorio 1440 px · Cuenta y privacidad</div>
+        </div>
+
+        
+        <header class="nav">
+          <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-3d.png" class="nav-logo" alt="Vértice CR" />
+          <nav class="nav-capsule" aria-label="Navegación principal">
+            <span class="nav-item">Inicio</span>
+            <span class="nav-item">Tienda</span>
+            <span class="nav-quote-matte">Cotizar pieza</span>
+          </nav>
+          <div class="nav-right">
+            <span class="cart-icon-btn" title="Carrito">
+              <svg width="18" height="18" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M7.49968 17.9998C8.32802 17.9998 8.99954 18.6715 8.99968 19.4998C8.99968 20.3282 8.3281 20.9998 7.49968 20.9998C6.67125 20.9998 5.99968 20.3282 5.99968 19.4998C5.99981 18.6715 6.67133 17.9998 7.49968 17.9998Z"/><path fill="#eceae4" d="M16.4997 17.9998C17.328 17.9998 17.9995 18.6715 17.9997 19.4998C17.9997 20.3282 17.3281 20.9998 16.4997 20.9998C15.6712 20.9998 14.9997 20.3282 14.9997 19.4998C14.9998 18.6715 15.6714 17.9998 16.4997 17.9998Z"/><path fill="#eceae4" d="M1.28874 2.76248C1.41989 2.36978 1.84416 2.1579 2.23698 2.28884L2.50163 2.37673C2.51483 2.38113 2.52855 2.38604 2.54167 2.39041C3.16768 2.59905 3.69687 2.77501 4.11296 2.96853C4.55539 3.17435 4.94003 3.42989 5.23112 3.83377C5.522 4.23747 5.64257 4.6822 5.69792 5.16677C5.74999 5.62288 5.7497 6.18133 5.74968 6.84158V9.49978C5.74968 10.9352 5.75164 11.9368 5.85319 12.6922C5.95183 13.4256 6.13225 13.8139 6.40886 14.0906C6.68562 14.3674 7.0745 14.5486 7.80827 14.6472C8.56355 14.7487 9.56457 14.7498 10.9997 14.7498H17.9997C18.4138 14.7498 18.7496 15.0857 18.7497 15.4998C18.7497 15.914 18.4139 16.2498 17.9997 16.2498H10.945C9.57741 16.2498 8.47504 16.2501 7.60808 16.1336C6.70798 16.0126 5.95022 15.7531 5.34831 15.1511C4.74654 14.5493 4.48787 13.7914 4.36686 12.8914C4.25034 12.0245 4.24966 10.9219 4.24968 9.55447V6.88259C4.24968 6.17012 4.24884 5.69855 4.20768 5.33767C4.16868 4.99607 4.10066 4.8306 4.01433 4.71072C3.92794 4.59087 3.7928 4.47392 3.48112 4.32888C3.15172 4.17564 2.70425 4.025 2.028 3.79959L1.76237 3.7117C1.36957 3.58062 1.15778 3.15535 1.28874 2.76248Z"/><path fill="#5f5f6d" d="M5.74609 6C5.75106 6.25912 5.75105 6.53957 5.75104 6.8414L5.75104 9.5C5.75104 10.9354 5.75263 11.9365 5.85419 12.6919C5.86901 12.8021 5.88567 12.9046 5.90424 13H16.0231C16.9825 13 17.4622 13 17.8379 12.7523C18.2136 12.5045 18.4026 12.0636 18.7805 11.1818L19.2091 10.1818C20.0186 8.29294 20.4233 7.34853 19.9787 6.67426C19.5341 6 18.5066 6 16.4516 6H5.74609Z"/></svg>
+              <span class="cart-badge">2</span>
+            </span>
+            <span class="menu-trigger on">
+         <span class="avatar-dot">AM</span>
+         <span>Andrea Mora</span>
+         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;display:block;"><path d="m6 9 6 6 6-6"/></svg>
+       </span>
+          </div>
+        </header>
+
+        <div class="page-canvas-wrap">
+          <img class="bg-photo" src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/bg-perfil-3d.jpg" alt="" />
+          <div class="page-inner">
+            <section class="prof-head">
+              <div>
+                <h1>Mi perfil, seguridad y privacidad</h1>
+                <p>Todo en una vista clara: tus datos de envío en Costa Rica, tus llaves de acceso y el control total de tu información.</p>
+              </div>
+              <span class="btn-pri" style="height:36px; font-size:12px;"><svg width="15" height="15" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#632b0d" d="M9.59236 3.20031C9.34886 3.40782 9.2271 3.51158 9.09706 3.59874C8.79896 3.79854 8.46417 3.93721 8.1121 4.00672C7.95851 4.03705 7.79903 4.04977 7.48008 4.07522L7.48007 4.07523C6.67869 4.13918 6.278 4.17115 5.94371 4.28923C5.17051 4.56233 4.56233 5.17051 4.28923 5.94371C4.17115 6.278 4.13918 6.67869 4.07523 7.48007L4.07522 7.48008C4.04977 7.79903 4.03705 7.95851 4.00672 8.1121C3.93721 8.46417 3.79854 8.79896 3.59874 9.09706C3.51158 9.2271 3.40781 9.34887 3.20028 9.59239L3.20027 9.5924C2.67883 10.2043 2.4181 10.5102 2.26522 10.8301C1.91159 11.57 1.91159 12.43 2.26522 13.1699C2.41811 13.4898 2.67883 13.7957 3.20027 14.4076L3.20031 14.4076C3.4078 14.6511 3.51159 14.7729 3.59874 14.9029C3.79854 15.201 3.93721 15.5358 4.00672 15.8879C4.03705 16.0415 4.04977 16.201 4.07522 16.5199L4.07523 16.5199C4.13918 17.3213 4.17115 17.722 4.28923 18.0563C4.56233 18.8295 5.17051 19.4377 5.94371 19.7108C6.27799 19.8288 6.67867 19.8608 7.48 19.9248L7.48008 19.9248C7.79903 19.9502 7.95851 19.963 8.1121 19.9933C8.46417 20.0628 8.79896 20.2015 9.09706 20.4013C9.22711 20.4884 9.34887 20.5922 9.5924 20.7997C10.2043 21.3212 10.5102 21.5819 10.8301 21.7348C11.57 22.0884 12.43 22.0884 13.1699 21.7348C13.4898 21.5819 13.7957 21.3212 14.4076 20.7997C14.6511 20.5922 14.7729 20.4884 14.9029 20.4013C15.201 20.2015 15.5358 20.0628 15.8879 19.9933C16.0415 19.963 16.201 19.9502 16.5199 19.9248L16.52 19.9248C17.3213 19.8608 17.722 19.8288 18.0563 19.7108C18.8295 19.4377 19.4377 18.8295 19.7108 18.0563C19.8288 17.722 19.8608 17.3213 19.9248 16.52L19.9248 16.5199C19.9502 16.201 19.963 16.0415 19.9933 15.8879C20.0628 15.5358 20.2015 15.201 20.4013 14.9029C20.4884 14.7729 20.5922 14.6511 20.7997 14.4076C21.3212 13.7957 21.5819 13.4898 21.7348 13.1699C22.0884 12.43 22.0884 11.57 21.7348 10.8301C21.5819 10.5102 21.3212 10.2043 20.7997 9.5924C20.5922 9.34887 20.4884 9.22711 20.4013 9.09706C20.2015 8.79896 20.0628 8.46417 19.9933 8.1121C19.963 7.95851 19.9502 7.79903 19.9248 7.48008L19.9248 7.48C19.8608 6.67867 19.8288 6.27799 19.7108 5.94371C19.4377 5.17051 18.8295 4.56233 18.0563 4.28923C17.722 4.17115 17.3213 4.13918 16.5199 4.07523L16.5199 4.07522C16.201 4.04977 16.0415 4.03705 15.8879 4.00672C15.5358 3.93721 15.201 3.79854 14.9029 3.59874C14.7729 3.51158 14.6511 3.40781 14.4076 3.20027C13.7957 2.67883 13.4898 2.41811 13.1699 2.26522C12.43 1.91159 11.57 1.91159 10.8301 2.26522C10.5102 2.4181 10.2043 2.67883 9.5924 3.20027L9.59236 3.20031Z"/><path fill="#161618" d="M16.374 9.86298C16.6919 9.54515 16.6919 9.02984 16.374 8.71201C16.0562 8.39417 15.5409 8.39417 15.2231 8.71201L10.3728 13.5623L8.77802 11.9674C8.46019 11.6496 7.94488 11.6496 7.62705 11.9674C7.30921 12.2853 7.30921 12.8006 7.62705 13.1184L9.79734 15.2887C10.1152 15.6065 10.6305 15.6065 10.9483 15.2887L16.374 9.86298Z"/></svg> Guardar cambios</span>
+            </section>
+
+            <section class="prof-grid">
+              <!-- LEFT: ACCOUNT + COSTA RICA ADDRESS -->
+              <div class="col-s">
+                <article class="card">
+                  <div class="c-head">
+                    <h2><svg width="17" height="17" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><circle cx="12" cy="6" r="4" fill="#ff6a1f"/><ellipse cx="12" cy="17" fill="#9a4318" rx="7" ry="4"/></svg> Datos personales</h2>
+                    <span class="pill-lime">Correo verificado ✓</span>
+                  </div>
+                  <div class="f-grid-2">
+                    <div class="fld"><label>Nombre completo</label><div class="inp"><span>Andrea Mora Solís</span></div></div>
+                    <div class="fld"><label>Teléfono Costa Rica</label><div class="inp"><span>8712-4490</span></div></div>
+                  </div>
+                  <div class="fld"><label>Correo electrónico principal</label><div class="inp"><span>andrea.mora@correo.cr</span><small style="color:var(--pla); font-size:10.5px;">Verificado</small></div></div>
+                </article>
+
+                <article class="card">
+                  <div class="c-head">
+                    <h2><svg width="16" height="16" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#ff6a1f" d="M2.27749 5.24694C2.38823 4.84781 2.80157 4.61402 3.2007 4.72476L4.9044 5.19744C5.82129 5.45183 6.5469 6.15866 6.80003 7.07489L8.95106 14.8609L9.10935 15.4075C9.74249 15.6438 10.2863 16.0866 10.6314 16.6747L10.9414 16.579L19.8115 14.2739C20.2124 14.1697 20.6219 14.4102 20.7261 14.8111C20.8303 15.212 20.5897 15.6214 20.1888 15.7256L11.3515 18.0223L11.0228 18.1238C11.0161 19.3947 10.1392 20.5555 8.81236 20.9003C7.22189 21.3136 5.58709 20.3982 5.16092 18.8556C4.73476 17.313 5.67861 15.7274 7.26908 15.3141C7.3479 15.2936 7.42682 15.2764 7.5057 15.2623L5.35419 7.47433C5.24592 7.08242 4.92897 6.76092 4.50338 6.64284L2.79968 6.17016C2.40054 6.05942 2.16675 5.64608 2.27749 5.24694Z"/><path fill="#9a4318" d="M9.56443 8.73049L10.0789 10.5926C10.5639 12.3481 10.8064 13.2259 11.5194 13.6252C12.2323 14.0244 13.1374 13.7892 14.9474 13.3188L16.8673 12.8199C18.6774 12.3495 19.5824 12.1143 19.9941 11.4227C20.4057 10.7312 20.1632 9.85344 19.6782 8.09788L19.1638 6.2358C18.6788 4.48023 18.4363 3.60244 17.7233 3.20319C17.0103 2.80394 16.1052 3.03915 14.2952 3.50955L12.3753 4.00849C10.5652 4.47889 9.66021 4.71409 9.24856 5.40562C8.83692 6.09714 9.07942 6.97493 9.56443 8.73049Z"/></svg> Mis direcciones de envío (Correos de CR)</h2>
+                    <span class="mini-act" style="background:rgba(255,106,31,0.16); border-color:rgba(255,106,31,0.42); color:#ffb082;">+ Agregar dirección</span>
+                  </div>
+
+                  <div class="sec-row" style="border-color:rgba(255,106,31,0.34); background:rgba(255,106,31,0.05);">
+                    <div>
+                      <strong>Casa <span class="pill-orange" style="margin-left:6px; padding:1px 7px; font-size:9.5px;">Principal</span></strong>
+                      <small>San José, Desamparados, San Miguel (10302) · 150 m norte de la iglesia, portón gris</small>
+                    </div>
+                    <span class="mini-act">Editar</span>
+                  </div>
+
+                  <div class="sec-row">
+                    <div>
+                      <strong>Oficina / Trabajo</strong>
+                      <small>San José, Montes de Oca, San Pedro (11501) · Edificio Plaza Sol, piso 3</small>
+                    </div>
+                    <div style="display:flex; gap:6px;"><span class="mini-act">Hacer principal</span><span class="mini-act">Editar</span><span class="mini-act danger">Quitar</span></div>
+                  </div>
+                </article>
+              </div>
+
+              <!-- RIGHT: SECURITY + CLEAN PRIVACY & ACCOUNT -->
+              <div class="col-s">
+                <article class="card">
+                  <div class="c-head">
+                    <h2><svg width="16" height="16" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#9a4318" fill-rule="evenodd" d="M22 8.29344C22 11.7692 19.1708 14.5869 15.6807 14.5869C15.0439 14.5869 13.5939 14.4405 12.8885 13.8551L12.0067 14.7333C11.4883 15.2496 11.6283 15.4016 11.8589 15.652C11.9551 15.7565 12.0672 15.8781 12.1537 16.0505C12.1537 16.0505 12.8885 17.075 12.1537 18.0995C11.7128 18.6849 10.4783 19.5045 9.06754 18.0995L8.77362 18.3922C8.77362 18.3922 9.65538 19.4167 8.92058 20.4412C8.4797 21.0267 7.30403 21.6121 6.27531 20.5876L5.2466 21.6121C4.54119 22.3146 3.67905 21.9048 3.33616 21.6121L2.45441 20.7339C1.63143 19.9143 2.1115 19.0264 2.45441 18.6849L10.0963 11.0743C10.0963 11.0743 9.3615 9.90338 9.3615 8.29344C9.3615 4.81767 12.1907 2 15.6807 2C19.1708 2 22 4.81767 22 8.29344Z" clip-rule="evenodd"/><path fill="#ff6a1f" d="M17.8853 8.29353C17.8853 9.50601 16.8984 10.4889 15.681 10.4889C14.4635 10.4889 13.4766 9.50601 13.4766 8.29353C13.4766 7.08105 14.4635 6.09814 15.681 6.09814C16.8984 6.09814 17.8853 7.08105 17.8853 8.29353Z"/></svg> Seguridad de acceso</h2>
+                    <span class="pill-lime">Protegida</span>
+                  </div>
+
+                  <div class="sec-row">
+                    <div><strong>Passkey · iPhone 15</strong><small>Último uso hoy 09:10</small></div>
+                    <div style="display:flex; gap:6px;"><span class="mini-act">+ Agregar passkey</span><span class="mini-act">Quitar</span></div>
+                  </div>
+
+                  <div class="sec-row">
+                    <div><strong>Verificación en 2 pasos (App)</strong><small>Google Authenticator · Activa</small></div>
+                    <span class="mini-act">Códigos de respaldo</span>
+                  </div>
+
+                  <div class="sec-row">
+                    <div><strong>Sesiones activas (2 dispositivos)</strong><small>Chrome Windows (Actual) · Safari iPhone</small></div>
+                    <span class="mini-act" style="color:var(--amber); border-color:rgba(245,158,11,0.35);">Cerrar otras</span>
+                  </div>
+                </article>
+
+                <article class="card">
+                  <div class="c-head">
+                    <h2><svg width="16" height="16" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#9a4318" d="M3 10C3 6.22876 3 4.34315 4.17157 3.17157C5.34315 2 7.22876 2 11 2H13C16.7712 2 18.6569 2 19.8284 3.17157C21 4.34315 21 6.22876 21 10V14C21 17.7712 21 19.6569 19.8284 20.8284C18.6569 22 16.7712 22 13 22H11C7.22876 22 5.34315 22 4.17157 20.8284C3 19.6569 3 17.7712 3 14V10Z"/><path fill="#ff6a1f" d="M13 15.25C13.4142 15.25 13.75 15.5858 13.75 16C13.75 16.4142 13.4142 16.75 13 16.75H8C7.58579 16.75 7.25 16.4142 7.25 16C7.25 15.5858 7.58579 15.25 8 15.25H13Z"/><path fill="#ff6a1f" d="M16 11.25C16.4142 11.25 16.75 11.5858 16.75 12C16.75 12.4142 16.4142 12.75 16 12.75H8C7.58579 12.75 7.25 12.4142 7.25 12C7.25 11.5858 7.58579 11.25 8 11.25H16Z"/><path fill="#ff6a1f" d="M16 7.25C16.4142 7.25 16.75 7.58579 16.75 8C16.75 8.41421 16.4142 8.75 16 8.75H8C7.58579 8.75 7.25 8.41421 7.25 8C7.25 7.58579 7.58579 7.25 8 7.25H16Z"/></svg> Privacidad y cuenta</h2>
+                  </div>
+
+                  <div class="sec-row">
+                    <div><strong>Descargar copia de mis datos</strong><small>Perfil, direcciones e historial de compras</small></div>
+                    <span class="mini-act">Solicitar copia</span>
+                  </div>
+
+                  <div class="sec-row" style="border-color:rgba(248,113,113,0.28);">
+                    <div><strong>Eliminar mi cuenta</strong><small>Borra tus datos personales y cierra tu acceso de forma permanente</small></div>
+                    <span class="mini-act danger">Eliminar cuenta</span>
+                  </div>
+                </article>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        
+        <footer class="site-footer-min">
+          <span>© 2026 Vértice CR</span>
+          <span class="">Términos</span>
+          <span class="">Privacidad</span>
+          <span class="">Garantías</span>
+          <span>Cookies</span>
+          <span>Soporte</span>
+        </footer>
+      </div>
+
+      <!-- MOBILE 390 PX -->
+      <div class="phone-col">
+        <div class="col-caption">
+          <span>Móvil 390 px · Mi cuenta</span>
+          <span>Seguridad y privacidad</span>
+        </div>
+        <div class="phone-frame">
+          <div class="phone-screen">
+            <img class="bg-photo" src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/bg-perfil-3d.jpg" alt="" />
+            <div class="ph-inner">
+              <div class="ph-status"><span>9:41</span><div class="ph-island"></div><span>5G</span></div>
+              <div class="ph-nav">
+                <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-3d.png" alt="Vértice" />
+                <span class="cart-icon-btn" style="width:32px; height:32px;"><svg width="15" height="15" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M7.49968 17.9998C8.32802 17.9998 8.99954 18.6715 8.99968 19.4998C8.99968 20.3282 8.3281 20.9998 7.49968 20.9998C6.67125 20.9998 5.99968 20.3282 5.99968 19.4998C5.99981 18.6715 6.67133 17.9998 7.49968 17.9998Z"/><path fill="#eceae4" d="M16.4997 17.9998C17.328 17.9998 17.9995 18.6715 17.9997 19.4998C17.9997 20.3282 17.3281 20.9998 16.4997 20.9998C15.6712 20.9998 14.9997 20.3282 14.9997 19.4998C14.9998 18.6715 15.6714 17.9998 16.4997 17.9998Z"/><path fill="#eceae4" d="M1.28874 2.76248C1.41989 2.36978 1.84416 2.1579 2.23698 2.28884L2.50163 2.37673C2.51483 2.38113 2.52855 2.38604 2.54167 2.39041C3.16768 2.59905 3.69687 2.77501 4.11296 2.96853C4.55539 3.17435 4.94003 3.42989 5.23112 3.83377C5.522 4.23747 5.64257 4.6822 5.69792 5.16677C5.74999 5.62288 5.7497 6.18133 5.74968 6.84158V9.49978C5.74968 10.9352 5.75164 11.9368 5.85319 12.6922C5.95183 13.4256 6.13225 13.8139 6.40886 14.0906C6.68562 14.3674 7.0745 14.5486 7.80827 14.6472C8.56355 14.7487 9.56457 14.7498 10.9997 14.7498H17.9997C18.4138 14.7498 18.7496 15.0857 18.7497 15.4998C18.7497 15.914 18.4139 16.2498 17.9997 16.2498H10.945C9.57741 16.2498 8.47504 16.2501 7.60808 16.1336C6.70798 16.0126 5.95022 15.7531 5.34831 15.1511C4.74654 14.5493 4.48787 13.7914 4.36686 12.8914C4.25034 12.0245 4.24966 10.9219 4.24968 9.55447V6.88259C4.24968 6.17012 4.24884 5.69855 4.20768 5.33767C4.16868 4.99607 4.10066 4.8306 4.01433 4.71072C3.92794 4.59087 3.7928 4.47392 3.48112 4.32888C3.15172 4.17564 2.70425 4.025 2.028 3.79959L1.76237 3.7117C1.36957 3.58062 1.15778 3.15535 1.28874 2.76248Z"/><path fill="#5f5f6d" d="M5.74609 6C5.75106 6.25912 5.75105 6.53957 5.75104 6.8414L5.75104 9.5C5.75104 10.9354 5.75263 11.9365 5.85419 12.6919C5.86901 12.8021 5.88567 12.9046 5.90424 13H16.0231C16.9825 13 17.4622 13 17.8379 12.7523C18.2136 12.5045 18.4026 12.0636 18.7805 11.1818L19.2091 10.1818C20.0186 8.29294 20.4233 7.34853 19.9787 6.67426C19.5341 6 18.5066 6 16.4516 6H5.74609Z"/></svg><span class="cart-badge" style="width:15px; height:15px; font-size:9px;">2</span></span>
+              </div>
+
+              <div class="ph-body">
+                <div style="display:flex; align-items:center; gap:11px;">
+                  <span class="avatar-dot" style="width:38px; height:38px; font-size:14px; background:var(--orange); color:#161618;">AM</span>
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:block;">Andrea Mora Solís</strong>
+                    <span style="font-size:11px; color:var(--ink-3);">andrea.mora@correo.cr</span>
+                  </div>
+                </div>
+
+                <div class="ph-card">
+                  <div style="display:flex; justify-content:space-between;"><strong style="color:#fff;">Direcciones (2 guardadas)</strong><span style="color:var(--orange); font-weight:700;">+ Agregar</span></div>
+                  <span style="color:var(--ink-2);"><b>Casa (Principal):</b> Desamparados, San Miguel</span>
+                  <span style="color:var(--ink-3);"><b>Oficina:</b> Montes de Oca, San Pedro</span>
+                </div>
+
+                <div class="ph-card">
+                  <div style="display:flex; justify-content:space-between;"><strong style="color:#fff;">Seguridad activa</strong><span class="pill-lime">Blindada</span></div>
+                  <span style="color:var(--ink-2);">✓ Passkey Face ID · ✓ App MFA · 2 sesiones</span>
+                </div>
+
+                <div class="ph-card">
+                  <strong style="color:#fff;">Privacidad y cuenta</strong>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:2px;">
+                    <span class="mini-act" style="justify-content:center; height:32px;">Solicitar copia</span>
+                    <span class="mini-act danger" style="justify-content:center; height:32px;">Eliminar cuenta</span>
+                  </div>
+                </div>
+              </div>
+
+              
+              <nav class="ph-dock">
+                <div class="dock-item"><svg width="18" height="18" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C16.714 2 19.0711 2 20.5355 3.46447C22 4.92893 22 7.28595 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22Z"/><path fill="#eceae4" d="M12 5.25C12.4142 5.25 12.75 5.58579 12.75 6V18C12.75 18.4142 12.4142 18.75 12 18.75C11.5858 18.75 11.25 18.4142 11.25 18V6C11.25 5.58579 11.5858 5.25 12 5.25Z"/><path fill="#eceae4" d="M7 8.25C7.41421 8.25 7.75 8.58579 7.75 9V18C7.75 18.4142 7.41421 18.75 7 18.75C6.58579 18.75 6.25 18.4142 6.25 18V9C6.25 8.58579 6.58579 8.25 7 8.25Z"/><path fill="#eceae4" d="M17 12.25C17.4142 12.25 17.75 12.5858 17.75 13V18C17.75 18.4142 17.4142 18.75 17 18.75C16.5858 18.75 16.25 18.4142 16.25 18V13C16.25 12.5858 16.5858 12.25 17 12.25Z"/></svg><span>Inicio</span></div>
+                <div class="dock-item"><svg width="18" height="18" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M7.49968 17.9998C8.32802 17.9998 8.99954 18.6715 8.99968 19.4998C8.99968 20.3282 8.3281 20.9998 7.49968 20.9998C6.67125 20.9998 5.99968 20.3282 5.99968 19.4998C5.99981 18.6715 6.67133 17.9998 7.49968 17.9998Z"/><path fill="#eceae4" d="M16.4997 17.9998C17.328 17.9998 17.9995 18.6715 17.9997 19.4998C17.9997 20.3282 17.3281 20.9998 16.4997 20.9998C15.6712 20.9998 14.9997 20.3282 14.9997 19.4998C14.9998 18.6715 15.6714 17.9998 16.4997 17.9998Z"/><path fill="#eceae4" d="M1.28874 2.76248C1.41989 2.36978 1.84416 2.1579 2.23698 2.28884L2.50163 2.37673C2.51483 2.38113 2.52855 2.38604 2.54167 2.39041C3.16768 2.59905 3.69687 2.77501 4.11296 2.96853C4.55539 3.17435 4.94003 3.42989 5.23112 3.83377C5.522 4.23747 5.64257 4.6822 5.69792 5.16677C5.74999 5.62288 5.7497 6.18133 5.74968 6.84158V9.49978C5.74968 10.9352 5.75164 11.9368 5.85319 12.6922C5.95183 13.4256 6.13225 13.8139 6.40886 14.0906C6.68562 14.3674 7.0745 14.5486 7.80827 14.6472C8.56355 14.7487 9.56457 14.7498 10.9997 14.7498H17.9997C18.4138 14.7498 18.7496 15.0857 18.7497 15.4998C18.7497 15.914 18.4139 16.2498 17.9997 16.2498H10.945C9.57741 16.2498 8.47504 16.2501 7.60808 16.1336C6.70798 16.0126 5.95022 15.7531 5.34831 15.1511C4.74654 14.5493 4.48787 13.7914 4.36686 12.8914C4.25034 12.0245 4.24966 10.9219 4.24968 9.55447V6.88259C4.24968 6.17012 4.24884 5.69855 4.20768 5.33767C4.16868 4.99607 4.10066 4.8306 4.01433 4.71072C3.92794 4.59087 3.7928 4.47392 3.48112 4.32888C3.15172 4.17564 2.70425 4.025 2.028 3.79959L1.76237 3.7117C1.36957 3.58062 1.15778 3.15535 1.28874 2.76248Z"/><path fill="#5f5f6d" d="M5.74609 6C5.75106 6.25912 5.75105 6.53957 5.75104 6.8414L5.75104 9.5C5.75104 10.9354 5.75263 11.9365 5.85419 12.6919C5.86901 12.8021 5.88567 12.9046 5.90424 13H16.0231C16.9825 13 17.4622 13 17.8379 12.7523C18.2136 12.5045 18.4026 12.0636 18.7805 11.1818L19.2091 10.1818C20.0186 8.29294 20.4233 7.34853 19.9787 6.67426C19.5341 6 18.5066 6 16.4516 6H5.74609Z"/></svg><span>Tienda</span></div>
+                <div class="dock-item" style="color:#fff;"><span class="dock-fab"><svg width="15" height="15" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#632b0d" d="M9.77778 21H14.2222C17.3433 21 18.9038 21 20.0248 20.2646C20.51 19.9462 20.9267 19.5371 21.251 19.0607C22 17.9601 22 16.4279 22 13.3636C22 10.2994 22 8.76721 21.251 7.6666C20.9267 7.19014 20.51 6.78104 20.0248 6.46268C19.3044 5.99013 18.4027 5.82123 17.022 5.76086C16.3631 5.76086 15.7959 5.27068 15.6667 4.63636C15.4728 3.68489 14.6219 3 13.6337 3H10.3663C9.37805 3 8.52715 3.68489 8.33333 4.63636C8.20412 5.27068 7.63685 5.76086 6.978 5.76086C5.59733 5.82123 4.69555 5.99013 3.97524 6.46268C3.48995 6.78104 3.07328 7.19014 2.74902 7.6666C2 8.76721 2 10.2994 2 13.3636C2 16.4279 2 17.9601 2.74902 19.0607C3.07328 19.5371 3.48995 19.9462 3.97524 20.2646C5.09624 21 6.65675 21 9.77778 21Z"/><path fill="#161618" d="M17.5562 9.27246C17.096 9.27246 16.7229 9.63877 16.7229 10.0906C16.7229 10.5425 17.096 10.9088 17.5562 10.9088H18.6673C19.1276 10.9088 19.5007 10.5425 19.5007 10.0906C19.5007 9.63877 19.1276 9.27246 18.6673 9.27246H17.5562Z"/><path fill="#161618" fill-rule="evenodd" d="M12.0007 9.27246C9.69946 9.27246 7.83398 11.104 7.83398 13.3634C7.83398 15.6227 9.69946 17.4543 12.0007 17.4543C14.3018 17.4543 16.1673 15.6227 16.1673 13.3634C16.1673 11.104 14.3018 9.27246 12.0007 9.27246ZM12.0007 10.9088C10.6199 10.9088 9.50065 12.0078 9.50065 13.3634C9.50065 14.719 10.6199 15.8179 12.0007 15.8179C13.3814 15.8179 14.5007 14.719 14.5007 13.3634C14.5007 12.0078 13.3814 10.9088 12.0007 10.9088Z" clip-rule="evenodd"/></svg></span><span>Cotizar</span></div>
+                <div class="dock-item on"><svg width="18" height="18" style="flex-shrink:0;display:block;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><circle cx="12" cy="6" r="4" fill="#ff6a1f"/><ellipse cx="12" cy="17" fill="#9a4318" rx="7" ry="4"/></svg><span>Mi cuenta</span></div>
+              </nav>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM BAND: 3 STATES -->
+    <div class="states-head">
+      <h3><span class="pill-idx">ESTADOS INTERNOS</span> Lista oscura de provincias CR, alta de App 2FA y confirmación de borrado</h3>
+      <span>Mismo fondo Escudo Geométrico · Sin menús blancos del navegador y con clave manual de respaldo en 2FA</span>
+    </div>
+
+    <section class="states-grid-3">
+      <article class="doc-card">
+        <img class="bg-photo" src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/bg-perfil-3d.jpg" alt="" />
+        <div class="doc-card-inner">
+          <div class="doc-card-head">
+            <strong>A · Modal «+ Agregar dirección» (Provincia CR)</strong>
+            <span class="doc-tag">Lista oscura</span>
+          </div>
+          <div class="custom-dd-menu">
+            <div class="dd-opt sel"><span>San José</span><span class="dd-dot"></span></div>
+            <div class="dd-opt"><span>Alajuela · Heredia · Cartago</span></div>
+            <div class="dd-opt"><span>Guanacaste · Puntarenas · Limón</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="doc-card">
+        <img class="bg-photo" src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/bg-perfil-3d.jpg" alt="" />
+        <div class="doc-card-inner">
+          <div class="doc-card-head">
+            <strong>B · Activar App 2FA (QR + clave manual)</strong>
+            <span class="pill-orange">Seguridad</span>
+          </div>
+          <div class="qr-pair">
+            <svg width="50" height="50" viewBox="0 0 25 25" style="flex-shrink:0; border-radius:6px; background:#fff; padding:2px;">
+              <path d="M1,1 h7 v7 h-7 z M2,2 v5 h5 v-5 z M3,3 h3 v3 h-3 z M17,1 h7 v7 h-7 z M18,2 v5 h5 v-5 z M19,3 h3 v3 h-3 z M1,17 h7 v7 h-7 z M2,18 v5 h5 v-5 z M3,19 h3 v3 h-3 z" fill="#111"/>
+              <path d="M10,3 h4 v3 h-4 z M11,9 h4 v4 h-4 z M17,11 h5 v3 h-5 z M4,11 h5 v3 h-5 z M10,16 h4 v5 h-4 z M17,17 h5 v5 h-5 z" fill="#111"/>
+            </svg>
+            <div style="font-size:11px; color:var(--ink-2); line-height:1.4;">
+              <strong style="color:#fff; display:block;">Clave manual si falla la cámara:</strong>
+              <code style="color:var(--orange); font-family:monospace; font-size:11.5px; font-weight:700;">JBSW-Y3DP-EHPK-3PXP</code>
+              <span style="display:block; color:var(--ink-3); font-size:10px; margin-top:2px;">+ 8 códigos de recuperación descargables</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="doc-card">
+        <img class="bg-photo" src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/bg-perfil-3d.jpg" alt="" />
+        <div class="doc-card-inner">
+          <div class="doc-card-head">
+            <strong>C · Confirmación de eliminación de cuenta</strong>
+            <span class="pill-red">Irreversible</span>
+          </div>
+          <div class="m-row" style="border-color:rgba(248,113,113,0.34);"><div><strong>Escribí «ELIMINAR» y confirmá tu contraseña</strong><small>Borra tu perfil y archivos; conserva solo facturas requeridas por ley fiscal</small></div><strong style="color:var(--red);">Confirmar</strong></div>
+          <div style="font-size:11px; color:var(--ink-3);">Te enviamos un correo de confirmación cuando se complete la eliminación.</div>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    // Distinct Geometric Background 09: Faceted Biometric Shield Contours
+    function drawShieldBg(canvas, mode) {
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.fillStyle = '#111319';
+      ctx.fillRect(0, 0, W, H);
+
+      const cx = mode === 'card' ? W * 0.85 : W * 0.52;
+      const cy = mode === 'card' ? H * 0.5 : H * 0.52;
+      const rings = mode === 'card' ? 6 : 11;
+
+      for (let i = 1; i <= rings; i++) {
+        const r = i * (mode === 'card' ? 38 : 66);
+        ctx.beginPath();
+        const sides = 8;
+        for (let s = 0; s <= sides; s++) {
+          const a = (Math.PI * 2 / sides) * s + Math.PI / 8;
+          const px = cx + r * Math.cos(a);
+          const py = cy + r * 0.86 * Math.sin(a);
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 106, 31, 0.085)' : 'rgba(255, 255, 255, 0.028)';
+        ctx.lineWidth = i % 3 === 0 ? 1.2 : 1;
+        ctx.stroke();
+      }
+
+      // Precision radial axis hairlines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
+      ctx.beginPath();
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+      ctx.moveTo(0, cy); ctx.lineTo(W, cy);
+      ctx.stroke();
+    }
+    document.querySelectorAll('canvas[data-shield]').forEach(c => drawShieldBg(c, c.dataset.shield));
+  </script>
+</body>
+</html>

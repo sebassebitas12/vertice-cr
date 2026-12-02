@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mockup 02 v3 — Tienda Unificada Vértice CR (Solar Bold Duotone 100 % Mate + Fondo Continuo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --stage: #08080a;
+      --bg: #141417;
+      --surf: #1c1c21;
+      --surf-hi: #24242b;
+      --ctrl: #2a2a34;
+      --ink: #f5f4f1;
+      --ink-2: #c9c7c2;
+      --ink-3: #8d8b87;
+      --orange: #ff6a1f;
+      --pla: #a3e635;
+      --petg: #38bdf8;
+      --asa: #ff6a1f;
+      --abs: #f59e0b;
+      --tpu: #c084fc;
+      --hair: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    ::-webkit-scrollbar { display: none; }
+    html, body {
+      width: 1960px;
+      background: var(--stage);
+      color: var(--ink);
+      font-family: 'Chakra Petch', 'Segoe UI', sans-serif;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .stage {
+      width: 1960px;
+      padding: 44px 56px 56px;
+      background:
+        radial-gradient(980px 580px at 24% 6%, rgba(255, 106, 31, 0.13), transparent 65%),
+        radial-gradient(840px 620px at 84% 58%, rgba(56, 189, 248, 0.07), transparent 68%),
+        #08080a;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .studio-top { display: flex; align-items: center; justify-content: space-between; }
+    .studio-top-l { display: flex; align-items: baseline; gap: 16px; }
+    .studio-code { font-size: 16px; font-weight: 700; color: var(--orange); white-space: nowrap; }
+    .studio-name { font-size: 22px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+    .studio-meta { font-size: 13.5px; color: var(--ink-3); font-weight: 500; }
+    .studio-top-r { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+    .studio-top-r img { height: 22px; }
+
+    .artboard-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 44px; }
+
+    /* ================= DESKTOP 1440 PX ================= */
+    .desktop-frame {
+      position: relative;
+      width: 1440px;
+      background: var(--bg);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 40px 110px rgba(0, 0, 0, 0.84), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .win-bar {
+      height: 38px; background: #101013;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+    }
+    .win-dots { display: flex; gap: 7px; }
+    .win-dots span { width: 10px; height: 10px; border-radius: 50%; }
+    .win-dots span:nth-child(1) { background: #ff5f57; }
+    .win-dots span:nth-child(2) { background: #febc2e; }
+    .win-dots span:nth-child(3) { background: #28c840; }
+    .win-url {
+      background: #19191e; color: var(--ink-2); font-size: 12.5px; font-weight: 500;
+      padding: 5px 34px; border-radius: 8px; display: flex; align-items: center; gap: 7px;
+    }
+    .win-vp { font-size: 12px; color: var(--ink-3); font-weight: 600; }
+
+    /* ================= NAVBAR BLOQUEADO ================= */
+    .nav {
+      position: relative; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 56px;
+      background: rgba(18, 18, 22, 0.88);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .nav-logo { height: 36px; display: block; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.7)); }
+    .nav-capsule {
+      display: flex; align-items: center; gap: 6px;
+      background: #1d1d22; padding: 5px 6px; border-radius: 999px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+    }
+    .nav-item {
+      position: relative; padding: 8px 20px; border-radius: 999px;
+      font-size: 13.5px; font-weight: 600; color: var(--ink-2);
+      display: inline-flex; align-items: center; white-space: nowrap;
+    }
+    .nav-item.active { background: #292932; color: #fff; font-weight: 700; }
+    .nav-item.active::after {
+      content: ''; position: absolute; left: 22px; right: 22px; bottom: 3px;
+      height: 2px; border-radius: 99px; background: var(--orange);
+    }
+    .nav-quote-matte {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 8px 22px; border-radius: 999px;
+      background: var(--orange); color: #161618;
+      font-size: 13.5px; font-weight: 700; white-space: nowrap;
+    }
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+    .cart-icon-btn {
+      position: relative; width: 40px; height: 40px; border-radius: 999px;
+      background: var(--surf); color: #f5f4f1;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .cart-badge {
+      position: absolute; top: -3px; right: -3px; width: 19px; height: 19px; border-radius: 50%;
+      background: var(--orange); color: #161618; font-size: 10.5px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .menu-trigger {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: #25252c; color: #f5f4f1;
+      padding: 6px 15px 6px 7px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    }
+    .avatar-dot {
+      width: 28px; height: 28px; border-radius: 50%; background: #32323c; color: #f5f4f1;
+      font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+
+    /* ================= AMBIENTE DE TIENDA (CONTINUO SIN CORTES) ================= */
+    .store-shell { position: relative; background: var(--bg); overflow: hidden; }
+    .store-atmosphere {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(960px 460px at 18% 6%, rgba(255, 106, 31, 0.085), transparent 70%),
+        radial-gradient(880px 560px at 86% 48%, rgba(56, 189, 248, 0.045), transparent 72%),
+        radial-gradient(920px 520px at 24% 88%, rgba(255, 106, 31, 0.055), transparent 72%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+        radial-gradient(rgba(255, 255, 255, 0.068) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 112px 112px, 112px 112px, 28px 28px;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Cabecera limpia sin caja floja en la derecha */
+    .store-hero {
+      position: relative; z-index: 4;
+      padding: 38px 56px 26px;
+      display: flex; flex-direction: column; gap: 22px;
+    }
+    .kicker { display: flex; align-items: center; gap: 11px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .kicker-bar { width: 30px; height: 3px; background: var(--orange); border-radius: 2px; }
+    .store-hero h1 { font-size: 42px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; color: #fff; margin-top: 8px; }
+    .store-hero h1 span { color: var(--orange); }
+    .store-hero p { font-size: 15.5px; color: var(--ink-2); max-width: 660px; margin-top: 6px; line-height: 1.5; }
+
+    /* Barra de control */
+    .store-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 12px 14px;
+      background: rgba(24, 24, 30, 0.90);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+    }
+    .scope-tabs { display: inline-flex; gap: 4px; background: #141418; padding: 4px; border-radius: 12px; }
+    .scope-tab {
+      padding: 9px 18px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: var(--ink-2);
+      display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    }
+    .scope-tab.on { background: #292934; color: #fff; font-weight: 700; }
+    .scope-tab small { font-size: 11.5px; color: var(--ink-3); font-weight: 600; }
+    .scope-tab.on small { color: var(--orange); }
+
+    .search-sort { display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; }
+    .search-ask-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #141418;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 13px;
+      padding: 5px 5px 5px 14px;
+      flex: 1;
+      max-width: 520px;
+    }
+    .search-ask-group .search-placeholder {
+      flex: 1;
+      font-size: 13.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toolbar-ask-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #252530;
+      border: 1px solid rgba(255, 106, 31, 0.36);
+      color: #fff;
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .toolbar-ask-btn .v-dot {
+      width: 20px; height: 20px; border-radius: 6px;
+      background: #141419; border: 1px solid rgba(255, 106, 31, 0.45);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .toolbar-ask-btn .v-dot img { height: 12px; display: block; }
+    .sort-box {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #141418; border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px; padding: 10px 14px; font-size: 13px; color: var(--ink-2); white-space: nowrap;
+    }
+    .sort-box strong { color: #fff; }
+
+    /* ================= SIDEBAR FILTROS MEJORADOS + GRILLA ================= */
+    .store-main {
+      position: relative; z-index: 4;
+      padding: 8px 56px 56px;
+      display: grid; grid-template-columns: 272px 1fr; gap: 32px; align-items: start;
+    }
+
+    .filters-side {
+      background: rgba(24, 24, 30, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px; padding: 20px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .f-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .f-head strong { font-size: 15px; color: #fff; }
+    .f-clear { font-size: 12px; font-weight: 600; color: var(--orange); }
+
+    .f-group {
+      display: flex; flex-direction: column; gap: 10px;
+      padding-bottom: 15px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .f-group:last-child { border-bottom: none; padding-bottom: 0; }
+    .f-title {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; font-weight: 700; color: #fff; letter-spacing: 0.02em;
+    }
+    .f-title small { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+
+    /* Nuevo: Chips rápidos de Uso / Resistencia (para no técnicos) */
+    .use-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .use-pill {
+      background: #16161b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+      text-align: center;
+    }
+    .use-pill.on {
+      background: rgba(255, 106, 31, 0.14);
+      border-color: rgba(255, 106, 31, 0.45);
+      color: #fff;
+    }
+
+    .f-check-list { display: flex; flex-direction: column; gap: 7px; }
+    .f-check { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink-2); }
+    .f-check-l { display: inline-flex; align-items: center; gap: 9px; }
+    .chk {
+      width: 16px; height: 16px; border-radius: 5px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22); background: #141418;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .chk.on { background: var(--orange); border-color: var(--orange); color: #161618; font-weight: 700; font-size: 11px; }
+    .f-count { font-size: 11.5px; color: var(--ink-3); font-weight: 600; }
+    .poly-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Swatches 5×2 simétricos con selección activa y nombre en el título (sin texto relleno) */
+    .swatch-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; justify-items: center; }
+    .sw-dot {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+    }
+    .sw-dot.on {
+      border-color: #fff;
+      box-shadow: 0 0 0 2.5px var(--orange);
+    }
+
+    /* Slider visual de rango + casillas con unidad ₡ integrada */
+    .range-track {
+      position: relative;
+      height: 5px;
+      background: #272732;
+      border-radius: 99px;
+      margin: 6px 2px 4px;
+    }
+    .range-fill {
+      position: absolute;
+      left: 12%; right: 20%; top: 0; bottom: 0;
+      background: var(--orange);
+      border-radius: 99px;
+    }
+    .range-thumb {
+      position: absolute;
+      top: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #fff; border: 2.5px solid var(--orange);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+    }
+    .price-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .p-inp {
+      background: #141418; border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px; padding: 7px 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; color: #fff; font-weight: 600;
+    }
+    .p-inp small { color: var(--ink-3); font-weight: 700; }
+
+    .f-toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #e8e8ee; font-weight: 600; }
+    .sw-pill { width: 34px; height: 19px; border-radius: 999px; background: #2f2f39; position: relative; }
+    .sw-pill::after { content: ''; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #9a9893; }
+
+    /* Nota discreta de filtros dinámicos (colapsados) */
+    .f-collapsed-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+      padding-top: 2px;
+    }
+
+    .side-custom-box {
+      background: radial-gradient(240px 140px at 90% 10%, rgba(255, 106, 31, 0.16), transparent 72%), #16161b;
+      border: 1px solid rgba(255, 106, 31, 0.22);
+      border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .side-custom-box strong { font-size: 13.5px; color: #fff; }
+    .side-custom-box p { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+    .side-custom-btn {
+      background: var(--ctrl); color: #fff; text-align: center;
+      padding: 8px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+    }
+
+    /* ================= CATÁLOGO 3×3 ================= */
+    .catalog-col { display: flex; flex-direction: column; gap: 18px; }
+    .active-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .active-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .a-chip {
+      background: #23232c; color: #fff; border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .a-chip i { color: var(--ink-3); font-style: normal; }
+    .results-meta { font-size: 13px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+    .results-meta strong { color: #fff; }
+
+    .prod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .p-card {
+      background: rgba(28, 28, 34, 0.94); border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 20px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .p-media { position: relative; height: 204px; background: #121216; overflow: hidden; }
+    .p-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .p-media.spool-stage {
+      background: radial-gradient(circle at 50% 42%, #2b2d36 0%, #191a20 100%);
+      padding: 14px;
+    }
+    .p-media.spool-stage img { border-radius: 12px; filter: brightness(0.88) contrast(1.08); }
+    .p-media::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(20, 20, 25, 0.72) 0%, transparent 45%);
+      pointer-events: none;
+    }
+    .p-badge-l {
+      position: absolute; top: 12px; left: 12px; z-index: 3;
+      background: rgba(16, 16, 20, 0.86); padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; color: #fff; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .p-badge-r {
+      position: absolute; top: 12px; right: 12px; z-index: 3;
+      background: rgba(16, 16, 20, 0.86); padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; color: var(--ink-2);
+    }
+    .p-badge-r.stock { color: var(--pla); }
+    .p-badge-r.low { color: var(--abs); }
+
+    .p-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+    .p-rating-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+    .p-stars { color: #f59e0b; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+    .p-stars span { color: var(--ink-3); font-weight: 600; }
+    .p-swatches { display: inline-flex; gap: 5px; align-items: center; }
+    .p-swatches i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.25); }
+    .p-body h3 { font-size: 16.5px; font-weight: 700; color: #fff; line-height: 1.24; }
+    .p-desc { font-size: 12.5px; color: var(--ink-3); line-height: 1.42; flex: 1; }
+    .p-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .p-price strong { display: block; font-size: 18px; color: #fff; line-height: 1.05; }
+    .p-price.piece strong { color: var(--orange); }
+    .p-price small { font-size: 11.5px; color: var(--ink-3); }
+    .p-btn { background: var(--ctrl); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+
+    .pager {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 13px; color: var(--ink-3);
+    }
+    .pager-btns { display: flex; gap: 6px; }
+    .pg-b {
+      min-width: 34px; height: 34px; padding: 0 11px; border-radius: 9px;
+      background: #1d1d24; color: var(--ink-2);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;
+    }
+    .pg-b.on { background: var(--orange); color: #161618; }
+
+    /* DISPARADOR FLOTANTE PROPIO DE VÉRTICE (ESQUINA INFERIOR DERECHA DEL VIEWPORT) */
+    .floating-advisor-fab {
+      position: absolute;
+      right: 32px;
+      bottom: 432px;
+      z-index: 50;
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      background: #23232c;
+      border: 1.5px solid rgba(255, 106, 31, 0.55);
+      border-radius: 999px;
+      padding: 8px 18px 8px 9px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78), 0 0 0 4px rgba(20, 20, 23, 0.65);
+    }
+    .fab-v-badge {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--orange);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .fab-v-badge img { height: 18px; filter: brightness(0); }
+    .fab-copy strong { display: block; font-size: 13.5px; color: #fff; line-height: 1.1; }
+    .fab-copy span { font-size: 11px; color: var(--ink-2); }
+    .fab-chat-ico {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: #2f2f3b; color: var(--orange);
+      display: flex; align-items: center; justify-content: center;
+      margin-left: 2px;
+    }
+
+    /* ================= FOOTER REAL BLOQUEADO ================= */
+    .site-footer {
+      background: linear-gradient(to bottom, #141417 0%, #0e0e11 100px, #0c0c0f 100%);
+      padding: 52px 56px 28px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .foot-grid {
+      display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 44px;
+      padding-bottom: 28px; border-bottom: 1px solid var(--hair);
+    }
+    .foot-brand img { height: 32px; margin-bottom: 12px; display: block; }
+    .foot-brand p { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; max-width: 330px; }
+    .foot-meta-loc { margin-top: 12px; font-size: 12.5px; color: var(--ink-3); display: flex; flex-direction: column; gap: 4px; }
+    .foot-col h4 { font-size: 13.5px; font-weight: 700; color: #fff; margin-bottom: 12px; }
+    .foot-col ul { list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: var(--ink-2); }
+    .foot-outline-word {
+      font-size: 158px; font-weight: 700; line-height: 0.9; letter-spacing: 0.08em;
+      text-align: center; color: transparent;
+      -webkit-text-stroke: 1.5px rgba(255, 106, 31, 0.24);
+      margin: 12px 0 6px; user-select: none;
+    }
+    .foot-bottom { padding-top: 14px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-3); border-top: 1px solid rgba(255,255,255,0.05); }
+    .foot-pay { display: flex; align-items: center; gap: 18px; color: var(--ink-2); font-weight: 600; }
+
+    /* ================= RIGHT COLUMN: MÓVIL + COMPARATIVA DISPARADOR + ASESOR REDISEÑADO ================= */
+    .phone-col { width: 390px; display: flex; flex-direction: column; gap: 16px; flex-shrink: 0; }
+    .phone-caption { font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; padding: 0 4px; }
+    .phone-frame {
+      width: 390px; background: #1a1a1f; border-radius: 44px; padding: 11px;
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .phone-screen { width: 100%; background: var(--bg); border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+    .ph-status { height: 40px; padding: 10px 22px 0; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .ph-island { width: 92px; height: 22px; background: #060608; border-radius: 999px; }
+    .ph-nav { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; }
+    .ph-nav img { height: 22px; }
+    .ph-nav-r { display: flex; align-items: center; gap: 10px; }
+
+    .ph-body { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 11px; }
+    .ph-body h2 { font-size: 24px; font-weight: 700; color: #fff; }
+    .ph-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #1d1d24; padding: 4px; border-radius: 12px; }
+    .ph-tab { text-align: center; padding: 8px 4px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+    .ph-tab.on { background: #2c2c38; color: #fff; font-weight: 700; }
+
+    .ph-search-row { display: flex; flex-direction: column; gap: 8px; }
+    .ph-search {
+      width: 100%; height: 42px; background: #1c1c22; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 0 12px; display: flex; align-items: center; gap: 9px;
+      font-size: 12.5px; color: var(--ink-3);
+    }
+    .ph-actions-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .ph-ask-btn {
+      height: 40px; padding: 0 12px; background: #23232c;
+      border: 1px solid rgba(255, 106, 31, 0.40); border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap;
+    }
+    .ph-ask-v {
+      width: 20px; height: 20px; border-radius: 6px; background: #141419; border: 1px solid rgba(255, 106, 31, 0.45);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .ph-ask-v img { height: 12px; display: block; }
+    .ph-filter-btn {
+      height: 40px; padding: 0 12px; background: #252530; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap;
+    }
+    .ph-filter-btn i {
+      font-style: normal; background: var(--orange); color: #161618;
+      width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ph-chips { display: flex; gap: 6px; overflow: hidden; }
+    .ph-chip { background: #22222b; padding: 5px 10px; border-radius: 999px; font-size: 11.5px; color: #fff; font-weight: 600; white-space: nowrap; }
+
+    .ph-card { background: #1c1c22; border: 1px solid rgba(255,255,255,0.06); border-radius: 18px; overflow: hidden; }
+    .ph-card-img { position: relative; height: 116px; background: #121216; }
+    .ph-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ph-card-img.spool { background: radial-gradient(circle at 50% 42%, #2b2d36 0%, #191a20 100%); padding: 10px; }
+    .ph-card-img.spool img { border-radius: 10px; filter: brightness(0.88); }
+    .ph-card-b { padding: 11px 14px; display: flex; flex-direction: column; gap: 5px; }
+    .ph-card-b strong { font-size: 15px; color: #fff; }
+    .ph-card-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ink-2); }
+    .ph-card-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); }
+    .ph-card-price { font-size: 16px; font-weight: 700; color: var(--orange); white-space: nowrap; }
+    .ph-card-btn { background: var(--ctrl); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+
+    .ph-dock { height: 68px; background: #16161a; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 8px 6px; border-top: 1px solid var(--hair); }
+    .dock-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
+    .dock-item.on { color: var(--orange); font-weight: 700; }
+    .dock-fab { width: 38px; height: 28px; border-radius: 999px; background: var(--orange); color: #161618; display: flex; align-items: center; justify-content: center; }
+
+    /* Alternativa de disparador junto al buscador (para decidir visualmente entre ambos) */
+    .alt-trigger-card {
+      background: #15151a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .alt-search-demo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #1d1d24;
+      padding: 6px 6px 6px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .alt-search-demo > span:first-of-type { flex: 1; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .alt-ask-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--orange); color: #161618 !important; flex: none !important;
+      padding: 6px 11px; border-radius: 9px;
+      font-size: 11.5px; font-weight: 700; white-space: nowrap;
+    }
+    .alt-ask-pill img { height: 12px; filter: brightness(0); }
+
+    /* ================= ASESOR VÉRTICE REDISEÑADO (ESTILO AMAZON RUFUS / LA PLANTA — CERO BURBUJAS GENÉRICAS) ================= */
+    .advisor-drawer {
+      width: 390px;
+      background: #17171d;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 22px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72);
+    }
+    .adv-top {
+      background: linear-gradient(135deg, rgba(255, 106, 31, 0.14) 0%, rgba(23, 23, 29, 0) 68%), #1c1c23;
+      padding: 15px 17px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .adv-brand { display: flex; align-items: center; gap: 11px; }
+    .adv-logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--orange);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .adv-logo img { height: 17px; filter: brightness(0); }
+    .adv-brand strong { display: block; font-size: 14.5px; color: #fff; line-height: 1.1; }
+    .adv-brand small { font-size: 11.5px; color: var(--ink-2); }
+    .adv-close {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: #262630; color: var(--ink-2);
+      display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700;
+    }
+
+    .adv-prompts {
+      padding: 12px 17px 0;
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .adv-chip {
+      background: #21212a; border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 600; color: var(--ink-2);
+    }
+    .adv-chip.on {
+      background: rgba(255, 106, 31, 0.14); border-color: rgba(255, 106, 31, 0.35); color: #fff;
+    }
+
+    .adv-body {
+      padding: 15px 17px;
+      display: flex; flex-direction: column; gap: 13px;
+    }
+    /* Pregunta como titular limpio con acento lateral (cero burbuja WhatsApp) */
+    .adv-query {
+      border-left: 2.5px solid var(--orange);
+      padding-left: 11px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      line-height: 1.4;
+    }
+    .adv-verdict {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.48;
+    }
+    .adv-verdict strong { color: #fff; }
+
+    /* Comparativa técnica visual (PLA+ vs ASA) */
+    .adv-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .adv-cmp-box {
+      background: #121216;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .adv-cmp-box.win {
+      background: rgba(255, 106, 31, 0.08);
+      border-color: rgba(255, 106, 31, 0.36);
+    }
+    .adv-cmp-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+    .adv-cmp-box span { font-size: 11px; color: var(--ink-3); line-height: 1.35; }
+    .adv-cmp-box.win span { color: var(--ink-2); }
+
+    /* Tarjeta rica de merchandising con foto real (estilo Amazon Rufus) */
+    .adv-product-card {
+      background: #1e1e26;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .adv-pc-top { display: flex; gap: 11px; align-items: center; }
+    .adv-pc-thumb {
+      width: 58px; height: 58px; border-radius: 10px; overflow: hidden;
+      background: #282a34; padding: 4px; flex-shrink: 0;
+    }
+    .adv-pc-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; filter: brightness(0.9); }
+    .adv-pc-info strong { display: block; font-size: 13.5px; color: #fff; }
+    .adv-pc-info span { display: block; font-size: 11.5px; color: var(--pla); font-weight: 600; margin-top: 2px; }
+    .adv-pc-info b { display: block; font-size: 14.5px; color: var(--orange); margin-top: 2px; }
+
+    .adv-pc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .adv-btn-p {
+      background: var(--orange); color: #161618; text-align: center;
+      padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 700;
+    }
+    .adv-btn-s {
+      background: #2b2b36; color: #fff; text-align: center;
+      padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    }
+
+    .adv-input-bar {
+      margin: 0 17px 16px;
+      background: #121216; border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px; padding: 9px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--ink-3);
+    }
+
+    /* ================= RECOMENDADOR VÉRTICE 100 % MATE (SOLAR BOLD DUOTONE) ================= */
+    .rec-mini-shell {
+      width: 390px;
+      background: #191920;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+    }
+    .rm-head {
+      padding: 15px 17px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .rm-head-l { display: flex; align-items: center; gap: 11px; }
+    .rm-v {
+      width: 34px; height: 34px; border-radius: 9px; background: #141419; border: 1px solid rgba(255, 106, 31, 0.45);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .rm-v img { height: 19px; display: block; }
+    .rm-head-l strong { display: block; font-size: 14.5px; color: #fff; line-height: 1.1; }
+    .rm-head-l small { font-size: 11.5px; color: var(--ink-2); }
+    .rm-close { background: #262630; color: var(--ink-2); padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+
+    .rm-steps { padding: 14px 17px; display: flex; flex-direction: column; gap: 12px; }
+    .rm-lbl { font-size: 11.5px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+    .rm-lbl b { color: var(--orange); }
+    .rm-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .rm-tile {
+      background: #21212a; border-radius: 12px; padding: 8px 10px;
+      display: flex; align-items: center; gap: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .rm-tile.on { background: #29211e; border: 1.5px solid var(--orange); }
+    .rm-photo-frame {
+      width: 34px; height: 34px; border-radius: 8px; padding: 2px;
+      background: #141419; border: 1px solid rgba(255, 255, 255, 0.10);
+      flex-shrink: 0;
+    }
+    .rm-tile.on .rm-photo-frame { border: 1.5px solid var(--orange); }
+    .rm-photo-inner { width: 100%; height: 100%; border-radius: 6px; overflow: hidden; background: #141419; }
+    .rm-photo-inner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .rm-photo-inner img.spool-fix { filter: brightness(0.92) contrast(1.04); }
+    .rm-ico {
+      width: 32px; height: 32px; border-radius: 9px;
+      background: #16161c; border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .rm-ico svg { width: 18px; height: 18px; display: block; }
+    .rm-tile.on .rm-ico { background: #1c1613; border: 1px solid rgba(255, 106, 31, 0.55); }
+    .rm-txt strong { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.15; }
+    .rm-tile.on .rm-txt strong { color: #fff; }
+    .rm-txt small { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
+
+    .rm-result {
+      background: #131318;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 14px 17px;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .rm-res-tag { font-size: 11px; font-weight: 700; color: var(--orange); }
+    .rm-res-p { font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+    .rm-res-p strong { color: #fff; }
+    .rm-prod { display: flex; align-items: center; gap: 12px; padding-top: 2px; }
+    .rm-prod-img {
+      width: 66px; height: 58px; border-radius: 10px; overflow: hidden;
+      background: radial-gradient(circle, #2b2d36, #1b1c22); padding: 4px; flex-shrink: 0;
+    }
+    .rm-prod-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; filter: brightness(0.9); display: block; }
+    .rm-prod-info { flex: 1; }
+    .rm-prod-info strong { display: block; font-size: 13.5px; color: #fff; }
+    .rm-prod-info small { display: block; font-size: 11px; color: var(--pla); font-weight: 600; }
+    .rm-prod-info b { display: block; font-size: 15px; color: var(--orange); margin-top: 1px; }
+    .rm-add {
+      background: var(--orange); color: #161618;
+      padding: 7px 13px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+    }
+
+    .rm-foot {
+      padding: 12px 17px;
+      display: flex; align-items: center; gap: 8px;
+      background: #191920;
+    }
+    .rm-inp {
+      flex: 1; background: #121217; border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 999px; padding: 8px 12px; font-size: 11.5px; color: var(--ink-3);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .rm-send {
+      background: var(--ctrl); color: #fff;
+      padding: 8px 13px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <header class="studio-top">
+      <div class="studio-top-l">
+        <span class="studio-code">02 / 18 · FINAL</span>
+        <span class="studio-name">Tienda Unificada — Filtros Pro + Recomendador Vértice (100 % Mate)</span>
+        <span class="studio-meta">Estándar Bambu Lab + Prusament + Baymard · Asesor 2 clics + IA libre</span>
+      </div>
+      <div class="studio-top-r">
+        <span>1440 px + 390 px + Asesor</span>
+        <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-flat.png" alt="Vértice CR" />
+      </div>
+    </header>
+
+    <div class="artboard-row">
+      <!-- ==================== DESKTOP 1440 PX ==================== -->
+      <div class="desktop-frame">
+        <div class="win-bar">
+          <div class="win-dots"><span></span><span></span><span></span></div>
+          <div class="win-url">
+            <svg width="12" height="12" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M2 16C2 13.1716 2 11.7574 2.87868 10.8787C3.75736 10 5.17157 10 8 10H16C18.8284 10 20.2426 10 21.1213 10.8787C22 11.7574 22 13.1716 22 16C22 18.8284 22 20.2426 21.1213 21.1213C20.2426 22 18.8284 22 16 22H8C5.17157 22 3.75736 22 2.87868 21.1213C2 20.2426 2 18.8284 2 16Z"/><path fill="#eceae4" d="M12 14C13.1046 14 14 14.8954 14 16C14 17.1046 13.1046 18 12 18C10.8954 18 10 17.1046 10 16C10 14.8954 10.8954 14 12 14Z"/><path fill="#eceae4" d="M12 1.25C15.7279 1.25 18.75 4.27208 18.75 8V10.0547C18.3135 10.0221 17.8174 10.0092 17.25 10.0039V8C17.25 5.10051 14.8995 2.75 12 2.75C9.10051 2.75 6.75 5.10051 6.75 8V10.0039C6.18264 10.0092 5.68651 10.0221 5.25 10.0547V8C5.25 4.27208 8.27208 1.25 12 1.25Z"/></svg>
+            verticecr.app/tienda
+          </div>
+          <div class="win-vp">Escritorio 1440 px · V3</div>
+        </div>
+
+        <!-- NAVBAR BLOQUEADO -->
+        <header class="nav">
+          <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-3d.png" class="nav-logo" alt="Vértice CR" />
+
+          <nav class="nav-capsule" aria-label="Navegación principal">
+            <span class="nav-item">Inicio</span>
+            <span class="nav-item active">Tienda</span>
+            <span class="nav-quote-matte">Cotizar pieza</span>
+          </nav>
+
+          <div class="nav-right">
+            <span class="cart-icon-btn" title="Carrito">
+              <svg width="19" height="19" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M7.49968 17.9998C8.32802 17.9998 8.99954 18.6715 8.99968 19.4998C8.99968 20.3282 8.3281 20.9998 7.49968 20.9998C6.67125 20.9998 5.99968 20.3282 5.99968 19.4998C5.99981 18.6715 6.67133 17.9998 7.49968 17.9998Z"/><path fill="#eceae4" d="M16.4997 17.9998C17.328 17.9998 17.9995 18.6715 17.9997 19.4998C17.9997 20.3282 17.3281 20.9998 16.4997 20.9998C15.6712 20.9998 14.9997 20.3282 14.9997 19.4998C14.9998 18.6715 15.6714 17.9998 16.4997 17.9998Z"/><path fill="#eceae4" d="M1.28874 2.76248C1.41989 2.36978 1.84416 2.1579 2.23698 2.28884L2.50163 2.37673C2.51483 2.38113 2.52855 2.38604 2.54167 2.39041C3.16768 2.59905 3.69687 2.77501 4.11296 2.96853C4.55539 3.17435 4.94003 3.42989 5.23112 3.83377C5.522 4.23747 5.64257 4.6822 5.69792 5.16677C5.74999 5.62288 5.7497 6.18133 5.74968 6.84158V9.49978C5.74968 10.9352 5.75164 11.9368 5.85319 12.6922C5.95183 13.4256 6.13225 13.8139 6.40886 14.0906C6.68562 14.3674 7.0745 14.5486 7.80827 14.6472C8.56355 14.7487 9.56457 14.7498 10.9997 14.7498H17.9997C18.4138 14.7498 18.7496 15.0857 18.7497 15.4998C18.7497 15.914 18.4139 16.2498 17.9997 16.2498H10.945C9.57741 16.2498 8.47504 16.2501 7.60808 16.1336C6.70798 16.0126 5.95022 15.7531 5.34831 15.1511C4.74654 14.5493 4.48787 13.7914 4.36686 12.8914C4.25034 12.0245 4.24966 10.9219 4.24968 9.55447V6.88259C4.24968 6.17012 4.24884 5.69855 4.20768 5.33767C4.16868 4.99607 4.10066 4.8306 4.01433 4.71072C3.92794 4.59087 3.7928 4.47392 3.48112 4.32888C3.15172 4.17564 2.70425 4.025 2.028 3.79959L1.76237 3.7117C1.36957 3.58062 1.15778 3.15535 1.28874 2.76248Z"/><path fill="#5f5f6d" d="M5.74609 6C5.75106 6.25912 5.75105 6.53957 5.75104 6.8414L5.75104 9.5C5.75104 10.9354 5.75263 11.9365 5.85419 12.6919C5.86901 12.8021 5.88567 12.9046 5.90424 13H16.0231C16.9825 13 17.4622 13 17.8379 12.7523C18.2136 12.5045 18.4026 12.0636 18.7805 11.1818L19.2091 10.1818C20.0186 8.29294 20.4233 7.34853 19.9787 6.67426C19.5341 6 18.5066 6 16.4516 6H5.74609Z"/></svg>
+              <span class="cart-badge">2</span>
+            </span>
+            <span class="menu-trigger">
+              <span class="avatar-dot">SF</span>
+              <span>Mi cuenta</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c9c7c2" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </div>
+        </header>
+
+        <div class="store-shell">
+          <div class="store-atmosphere"></div>
+
+          <!-- CABECERA LIMPIA (SIN BANNER FLOJO ARRIBA) -->
+          <section class="store-hero">
+            <div>
+              <div class="kicker"><span class="kicker-bar"></span><span>Catálogo verificado en planta</span></div>
+              <h1>Tienda <span>Vértice</span></h1>
+              <p>Piezas 3D probadas bajo pedido, filamentos calibrados y repuestos con stock real listo para retiro en Desamparados o envío por Correos de CR.</p>
+            </div>
+
+            <div class="store-toolbar">
+              <div class="scope-tabs">
+                <span class="scope-tab on">Todo <small>110</small></span>
+                <span class="scope-tab">Piezas 3D <small>65</small></span>
+                <span class="scope-tab">Filamentos e insumos <small>45</small></span>
+              </div>
+
+              <div class="search-sort">
+                <div class="search-ask-group">
+                  <svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M20.313 11.157a9.157 9.157 0 1 1-18.313 0a9.157 9.157 0 0 1 18.313 0"/><path fill="#eceae4" d="m17.1 18.122l3.666 3.666a.723.723 0 0 0 1.023-1.022L18.122 17.1a9 9 0 0 1-1.022 1.022"/></svg>
+                  <span class="search-placeholder">Buscar piezas, filamentos o repuestos...</span>
+                  <span class="toolbar-ask-btn">
+                    <span class="v-dot"><img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-isotipo-v-flat.png" alt="V" /></span>
+                    Preguntar al asesor
+                  </span>
+                </div>
+                <div class="sort-box">
+                  <span>Ordenar:</span>
+                  <strong>Más populares</strong>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SIDEBAR CON 3 MEJORAS PRO + GRILLA 3×3 -->
+          <section class="store-main">
+            <aside class="filters-side">
+              <div class="f-head">
+                <strong>Filtros</strong>
+                <span class="f-clear">Limpiar todo</span>
+              </div>
+
+              <!-- Mejora 1: Uso / Resistencia (para no técnicos) -->
+              <div class="f-group">
+                <div class="f-title"><span>Uso o resistencia</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8d8b87" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg></div>
+                <div class="use-grid">
+                  <span class="use-pill">Uso diario</span>
+                  <span class="use-pill">Carga / Golpe</span>
+                  <span class="use-pill">Exterior UV</span>
+                  <span class="use-pill">Flexible</span>
+                </div>
+              </div>
+
+              <div class="f-group">
+                <div class="f-title"><span>Categoría</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8d8b87" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg></div>
+                <div class="f-check-list">
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Coleccionables y gaming</span><span class="f-count">14</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Escritorio y setup</span><span class="f-count">19</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Organización y hogar</span><span class="f-count">18</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Regalos y decoración</span><span class="f-count">14</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Filamentos 1.75 mm</span><span class="f-count">30</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span>Boquillas, PEI y repuestos</span><span class="f-count">15</span></div>
+                </div>
+              </div>
+
+              <div class="f-group">
+                <div class="f-title"><span>Polímero</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8d8b87" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg></div>
+                <div class="f-check-list">
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span><span class="f-count">42</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span><i class="poly-dot" style="background:var(--petg);"></i>PETG</span><span class="f-count">31</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span><i class="poly-dot" style="background:var(--asa);"></i>ASA (Exterior UV)</span><span class="f-count">9</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span><i class="poly-dot" style="background:var(--abs);"></i>ABS+</span><span class="f-count">6</span></div>
+                  <div class="f-check"><span class="f-check-l"><span class="chk"></span><i class="poly-dot" style="background:var(--tpu);"></i>TPU Flexible</span><span class="f-count">7</span></div>
+                </div>
+              </div>
+
+              <!-- Mejora 2: Swatch activo con nombre real (sin texto instructivo de relleno) -->
+              <div class="f-group">
+                <div class="f-title"><span>Color</span><small>Todos</small></div>
+                <div class="swatch-grid">
+                  <span class="sw-dot" style="background:#1c1c20;" title="Negro mate"></span>
+                  <span class="sw-dot" style="background:#e5e5e0;" title="Blanco marfil"></span>
+                  <span class="sw-dot" style="background:#6b7280;" title="Gris industrial"></span>
+                  <span class="sw-dot" style="background:#7c3aed;" title="Morado eléctrico"></span>
+                  <span class="sw-dot" style="background:#2563eb;" title="Azul pacífico"></span>
+                  <span class="sw-dot" style="background:#16a34a;" title="Verde esmeralda"></span>
+                  <span class="sw-dot" style="background:#ff6a1f;" title="Naranja Vértice"></span>
+                  <span class="sw-dot" style="background:#dc2626;" title="Rojo carmesí"></span>
+                  <span class="sw-dot" style="background:#eab308;" title="Amarillo mostaza"></span>
+                  <span class="sw-dot" style="background:#94a3b8;" title="Plata seda"></span>
+                </div>
+              </div>
+
+              <!-- Mejora 3: Slider visual + casillas con unidad ₡ integrada -->
+              <div class="f-group">
+                <div class="f-title"><span>Precio en colones</span></div>
+                <div class="range-track">
+                  <div class="range-fill"></div>
+                  <span class="range-thumb" style="left:12%;"></span>
+                  <span class="range-thumb" style="left:80%;"></span>
+                </div>
+                <div class="price-inputs">
+                  <div class="p-inp"><small>₡</small><span>4 000</span></div>
+                  <div class="p-inp"><small>₡</small><span>25 000</span></div>
+                </div>
+              </div>
+
+              <div class="f-group">
+                <div class="f-toggle-row">
+                  <span>Solo entrega inmediata</span>
+                  <span class="sw-pill"></span>
+                </div>
+              </div>
+
+              <!-- Acordeón colapsado contextual para Filamentos -->
+              <div class="f-group">
+                <div class="f-collapsed-row">
+                  <span>Diámetro y acabado (Filamentos)</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8d8b87" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </div>
+
+              <div class="side-custom-box">
+                <strong>¿Buscás una medida exacta?</strong>
+                <p>Si una pieza no tiene el tamaño que ocupás o necesitás un repuesto nuevo, cotizalo con foto.</p>
+                <span class="side-custom-btn">Ir al cotizador →</span>
+              </div>
+            </aside>
+
+            <!-- CATÁLOGO 3×3 -->
+            <div class="catalog-col">
+              <div class="active-bar">
+                <div class="active-chips">
+                  <span class="a-chip">₡4 000 – ₡25 000 <i>×</i></span>
+                </div>
+                <span class="results-meta">Mostrando <strong>1–9</strong> de <strong>110</strong> productos</span>
+              </div>
+
+              <div class="prod-grid">
+                <article class="p-card">
+                  <div class="p-media">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                    <span class="p-badge-r">Bajo pedido</span>
+                    <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-estuche-beyblade-cerrado.jpg" alt="Estuche Beyblade X 3-Slot" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.9 <span>(24)</span></span>
+                      <span class="p-swatches"><i style="background:#7c3aed;"></i><i style="background:#1c1c20;"></i><i style="background:#ff6a1f;"></i></span>
+                    </div>
+                    <h3>Estuche Beyblade X 3-Slot</h3>
+                    <p class="p-desc">3 cavidades numeradas, bisagras con pasador y broches de ajuste firme.</p>
+                    <div class="p-foot">
+                      <div class="p-price piece"><strong>₡18 500</strong><small>6.5 h · 180 g</small></div>
+                      <span class="p-btn">Ver producto</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--petg);"></i>PETG</span>
+                    <span class="p-badge-r">Bajo pedido</span>
+                    <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-audifonos.webp" alt="Soporte Audífonos Pro" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.8 <span>(19)</span></span>
+                      <span class="p-swatches"><i style="background:#1c1c20;"></i><i style="background:#6b7280;"></i><i style="background:#e5e5e0;"></i></span>
+                    </div>
+                    <h3>Soporte Audífonos Pro</h3>
+                    <p class="p-desc">Base pesada ergonómica con canal posterior oculto para cable de estudio.</p>
+                    <div class="p-foot">
+                      <div class="p-price piece"><strong>₡12 900</strong><small>4.2 h · 145 g</small></div>
+                      <span class="p-btn">Ver producto</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media spool-stage">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                    <span class="p-badge-r stock">14 en stock</span>
+                    <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg" alt="PLA+ Verde Esmeralda 1 kg" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.9 <span>(31)</span></span>
+                      <span class="p-swatches"><i style="background:#16a34a;"></i><i style="background:#1c1c20;"></i><i style="background:#dc2626;"></i></span>
+                    </div>
+                    <h3>PLA+ Verde Esmeralda 1 kg</h3>
+                    <p class="p-desc">1.75 mm · tolerancia ±0.02 mm · impresión estable 205–220 °C.</p>
+                    <div class="p-foot">
+                      <div class="p-price"><strong>₡14 200</strong><small>Envío inmediato</small></div>
+                      <span class="p-btn">+ Carrito</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                    <span class="p-badge-r">Bajo pedido</span>
+                    <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-organizador.webp" alt="Organizador Modular de Setup" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.9 <span>(16)</span></span>
+                      <span class="p-swatches"><i style="background:#1c1c20;"></i><i style="background:#2563eb;"></i><i style="background:#ff6a1f;"></i></span>
+                    </div>
+                    <h3>Organizador Modular de Setup</h3>
+                    <p class="p-desc">Panel vertical para dos controles, audífonos y herramientas de escritorio.</p>
+                    <div class="p-foot">
+                      <div class="p-price piece"><strong>₡11 500</strong><small>4.0 h · 130 g</small></div>
+                      <span class="p-btn">Ver producto</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media spool-stage">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--petg);"></i>PETG</span>
+                    <span class="p-badge-r low">Quedan 2</span>
+                    <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-06.jpg" alt="PETG Azul Pacífico 1 kg" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.8 <span>(12)</span></span>
+                      <span class="p-swatches"><i style="background:#2563eb;"></i><i style="background:#6b7280;"></i></span>
+                    </div>
+                    <h3>PETG Azul Pacífico 1 kg</h3>
+                    <p class="p-desc">Alta tenacidad mecánica para soportes funcionales y piezas sometidas a carga.</p>
+                    <div class="p-foot">
+                      <div class="p-price"><strong>₡15 800</strong><small>Envío inmediato</small></div>
+                      <span class="p-btn">+ Carrito</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media spool-stage">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                    <span class="p-badge-r stock">8 en stock</span>
+                    <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-07.jpg" alt="PLA+ Rojo Carmesí 1 kg" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.9 <span>(18)</span></span>
+                      <span class="p-swatches"><i style="background:#dc2626;"></i><i style="background:#2563eb;"></i><i style="background:#1c1c20;"></i></span>
+                    </div>
+                    <h3>PLA+ Rojo Carmesí 1 kg</h3>
+                    <p class="p-desc">1.75 mm · color vibrante satinado · tolerancia ±0.02 mm · 200–215 °C.</p>
+                    <div class="p-foot">
+                      <div class="p-price"><strong>₡14 500</strong><small>Envío inmediato</small></div>
+                      <span class="p-btn">+ Carrito</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                    <span class="p-badge-r">Bajo pedido</span>
+                    <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-maceta.webp" alt="Maceta Geométrica Mate" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.7 <span>(11)</span></span>
+                      <span class="p-swatches"><i style="background:#4b5563;"></i><i style="background:#e5e5e0;"></i><i style="background:#1c1c20;"></i></span>
+                    </div>
+                    <h3>Maceta Geométrica Mate</h3>
+                    <p class="p-desc">Paredes gruesas impermeabilizadas con bandeja de drenaje integrada.</p>
+                    <div class="p-foot">
+                      <div class="p-price piece"><strong>₡9 200</strong><small>3.2 h · 110 g</small></div>
+                      <span class="p-btn">Ver producto</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media spool-stage">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--petg);"></i>PETG</span>
+                    <span class="p-badge-r stock">11 en stock</span>
+                    <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-04.jpg" alt="PETG Gris Industrial 1 kg" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.9 <span>(22)</span></span>
+                      <span class="p-swatches"><i style="background:#6b7280;"></i><i style="background:#1c1c20;"></i><i style="background:#e5e5e0;"></i></span>
+                    </div>
+                    <h3>PETG Gris Industrial 1 kg</h3>
+                    <p class="p-desc">1.75 mm · resistente a humedad y temperatura moderada · 230–245 °C.</p>
+                    <div class="p-foot">
+                      <div class="p-price"><strong>₡15 800</strong><small>Envío inmediato</small></div>
+                      <span class="p-btn">+ Carrito</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="p-card">
+                  <div class="p-media">
+                    <span class="p-badge-l"><i class="poly-dot" style="background:var(--petg);"></i>PETG</span>
+                    <span class="p-badge-r">Bajo pedido</span>
+                    <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-cables.webp" alt="Organizador Modular de Cables" />
+                  </div>
+                  <div class="p-body">
+                    <div class="p-rating-row">
+                      <span class="p-stars">★ 4.8 <span>(15)</span></span>
+                      <span class="p-swatches"><i style="background:#1c1c20;"></i><i style="background:#16a34a;"></i></span>
+                    </div>
+                    <h3>Organizador Modular de Cables</h3>
+                    <p class="p-desc">Canaleta compacta con ranuras de retención para USB-C, HDMI y cargadores.</p>
+                    <div class="p-foot">
+                      <div class="p-price piece"><strong>₡7 500</strong><small>2.5 h · 65 g</small></div>
+                      <span class="p-btn">Ver producto</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="pager">
+                <span>Página 1 de 13 · Todos los precios incluyen IVA</span>
+                <div class="pager-btns">
+                  <span class="pg-b on">1</span>
+                  <span class="pg-b">2</span>
+                  <span class="pg-b">3</span>
+                  <span class="pg-b">…</span>
+                  <span class="pg-b">13</span>
+                  <span class="pg-b">Siguiente →</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- FOOTER REAL BLOQUEADO -->
+        <footer class="site-footer">
+          <div class="foot-grid">
+            <div class="foot-brand">
+              <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-flat.png" alt="Vértice CR" />
+              <p>Taller costarricense de impresión 3D FDM bajo pedido y tienda de filamentos e insumos con inventario real.</p>
+              <div class="foot-meta-loc">
+                <span>Desamparados, San José · Retiro en taller y envíos por Correos de CR</span>
+                <span>Lunes a sábado · 9:00 a. m. – 6:00 p. m.</span>
+              </div>
+            </div>
+            <div class="foot-col">
+              <h4>Tienda</h4>
+              <ul><li>Piezas 3D</li><li>Filamentos</li><li>Repuestos y camas PEI</li><li>Cotizar pieza a medida</li></ul>
+            </div>
+            <div class="foot-col">
+              <h4>Ayuda y taller</h4>
+              <ul><li>Seguimiento de pedidos</li><li>Envíos y retiro en taller</li><li>Guía de materiales</li><li>Contacto y horarios</li></ul>
+            </div>
+            <div class="foot-col">
+              <h4>Legal</h4>
+              <ul><li>Política de privacidad</li><li>Términos y condiciones</li><li>Garantías y devoluciones</li><li>Accesibilidad</li></ul>
+            </div>
+          </div>
+          <div class="foot-outline-word" aria-hidden="true">VÉRTICE</div>
+          <div class="foot-bottom">
+            <span>© 2026 Vértice CR · Desamparados, Costa Rica</span>
+            <div class="foot-pay"><span>PayPal</span><span>SINPE Móvil</span><span>Correos de CR</span></div>
+          </div>
+        </footer>
+      </div>
+
+      <!-- ==================== COLUMNA DERECHA: MÓVIL + ALTERNATIVA DISPARADOR + ASESOR REDISEÑADO ==================== -->
+      <div class="phone-col">
+        <div class="phone-caption">
+          <span>Adaptación móvil real</span>
+          <span>390 px · Filtros en cajón</span>
+        </div>
+
+        <div class="phone-frame">
+          <div class="phone-screen">
+            <div class="ph-status"><span>9:41</span><div class="ph-island"></div><span>5G</span></div>
+            <div class="ph-nav">
+              <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-logo-3d.png" alt="Vértice" />
+              <div class="ph-nav-r">
+                <span class="cart-icon-btn" style="width:34px; height:34px;">
+                  <svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M7.49968 17.9998C8.32802 17.9998 8.99954 18.6715 8.99968 19.4998C8.99968 20.3282 8.3281 20.9998 7.49968 20.9998C6.67125 20.9998 5.99968 20.3282 5.99968 19.4998C5.99981 18.6715 6.67133 17.9998 7.49968 17.9998Z"/><path fill="#eceae4" d="M16.4997 17.9998C17.328 17.9998 17.9995 18.6715 17.9997 19.4998C17.9997 20.3282 17.3281 20.9998 16.4997 20.9998C15.6712 20.9998 14.9997 20.3282 14.9997 19.4998C14.9998 18.6715 15.6714 17.9998 16.4997 17.9998Z"/><path fill="#eceae4" d="M1.28874 2.76248C1.41989 2.36978 1.84416 2.1579 2.23698 2.28884L2.50163 2.37673C2.51483 2.38113 2.52855 2.38604 2.54167 2.39041C3.16768 2.59905 3.69687 2.77501 4.11296 2.96853C4.55539 3.17435 4.94003 3.42989 5.23112 3.83377C5.522 4.23747 5.64257 4.6822 5.69792 5.16677C5.74999 5.62288 5.7497 6.18133 5.74968 6.84158V9.49978C5.74968 10.9352 5.75164 11.9368 5.85319 12.6922C5.95183 13.4256 6.13225 13.8139 6.40886 14.0906C6.68562 14.3674 7.0745 14.5486 7.80827 14.6472C8.56355 14.7487 9.56457 14.7498 10.9997 14.7498H17.9997C18.4138 14.7498 18.7496 15.0857 18.7497 15.4998C18.7497 15.914 18.4139 16.2498 17.9997 16.2498H10.945C9.57741 16.2498 8.47504 16.2501 7.60808 16.1336C6.70798 16.0126 5.95022 15.7531 5.34831 15.1511C4.74654 14.5493 4.48787 13.7914 4.36686 12.8914C4.25034 12.0245 4.24966 10.9219 4.24968 9.55447V6.88259C4.24968 6.17012 4.24884 5.69855 4.20768 5.33767C4.16868 4.99607 4.10066 4.8306 4.01433 4.71072C3.92794 4.59087 3.7928 4.47392 3.48112 4.32888C3.15172 4.17564 2.70425 4.025 2.028 3.79959L1.76237 3.7117C1.36957 3.58062 1.15778 3.15535 1.28874 2.76248Z"/><path fill="#5f5f6d" d="M5.74609 6C5.75106 6.25912 5.75105 6.53957 5.75104 6.8414L5.75104 9.5C5.75104 10.9354 5.75263 11.9365 5.85419 12.6919C5.86901 12.8021 5.88567 12.9046 5.90424 13H16.0231C16.9825 13 17.4622 13 17.8379 12.7523C18.2136 12.5045 18.4026 12.0636 18.7805 11.1818L19.2091 10.1818C20.0186 8.29294 20.4233 7.34853 19.9787 6.67426C19.5341 6 18.5066 6 16.4516 6H5.74609Z"/></svg>
+                  <span class="cart-badge" style="width:16px; height:16px; font-size:9.5px;">2</span>
+                </span>
+                <span class="menu-trigger" style="padding:4px 10px 4px 5px; gap:6px; font-size:11.5px;">
+                  <span class="avatar-dot" style="width:24px; height:24px; font-size:10px;">SF</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#c9c7c2" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="ph-body">
+              <h2>Tienda</h2>
+              <div class="ph-tabs">
+                <span class="ph-tab on">Todo (110)</span>
+                <span class="ph-tab">Piezas 3D</span>
+                <span class="ph-tab">Filamentos</span>
+              </div>
+
+              <div class="ph-search-row">
+                <div class="ph-search">
+                  <svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M20.313 11.157a9.157 9.157 0 1 1-18.313 0a9.157 9.157 0 0 1 18.313 0"/><path fill="#eceae4" d="m17.1 18.122l3.666 3.666a.723.723 0 0 0 1.023-1.022L18.122 17.1a9 9 0 0 1-1.022 1.022"/></svg>
+                  <span>Buscar en tienda...</span>
+                </div>
+                <div class="ph-actions-row">
+                  <span class="ph-ask-btn">
+                    <span class="ph-ask-v"><img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-isotipo-v-flat.png" alt="V" /></span>
+                    Preguntar al asesor
+                  </span>
+                  <span class="ph-filter-btn">
+                    <svg width="15" height="15" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M9.25 14C10.9069 14 12.25 15.3431 12.25 17C12.25 18.6569 10.9069 20 9.25 20C7.59315 20 6.25 18.6569 6.25 17C6.25 15.3431 7.59315 14 9.25 14Z"/><path fill="#eceae4" d="M14.25 4C12.5931 4 11.25 5.34315 11.25 7C11.25 8.65685 12.5931 10 14.25 10C15.9069 10 17.25 8.65685 17.25 7C17.25 5.34315 15.9069 4 14.25 4Z"/><g fill="#5f5f6d"><path d="M17.1658 7.7085C17.2208 7.48132 17.25 7.24405 17.25 6.99997C17.25 6.72602 17.2133 6.46064 17.1445 6.2085H21.75C22.1642 6.2085 22.5 6.54428 22.5 6.9585C22.5 7.37271 22.1642 7.7085 21.75 7.7085L17.1658 7.7085Z"/><path d="M11.3555 6.2085C11.2867 6.46064 11.25 6.72602 11.25 6.99997C11.25 7.24405 11.2791 7.48132 11.3342 7.7085L1.75 7.7085C1.33579 7.7085 1 7.37271 1 6.9585C1 6.54428 1.33579 6.2085 1.75 6.2085H11.3555Z"/><path d="M6.35551 16.2085H1.75C1.33579 16.2085 1 16.5443 1 16.9585C1 17.3727 1.33579 17.7085 1.75 17.7085H6.33416C6.27915 17.4813 6.25 17.2441 6.25 17C6.25 16.726 6.28672 16.4606 6.35551 16.2085Z"/><path d="M12.1658 17.7085H21.75C22.1642 17.7085 22.5 17.3727 22.5 16.9585C22.5 16.5443 22.1642 16.2085 21.75 16.2085H12.1445C12.2133 16.4606 12.25 16.726 12.25 17C12.25 17.2441 12.2209 17.4813 12.1658 17.7085Z"/></g></svg>
+                    Filtros <i>1</i>
+                  </span>
+                </div>
+              </div>
+
+              <div class="ph-chips">
+                <span class="ph-chip">₡4 000 – ₡25 000 ×</span>
+                <span class="ph-chip" style="background:transparent; color:var(--orange);">Limpiar</span>
+              </div>
+
+              <div class="ph-card">
+                <div class="ph-card-img">
+                  <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                  <span class="p-badge-r">Bajo pedido</span>
+                  <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-estuche-beyblade-cerrado.jpg" alt="Estuche Beyblade X" />
+                </div>
+                <div class="ph-card-b">
+                  <div class="ph-card-meta"><span class="p-stars">★ 4.9 <span>(24)</span></span><span>6.5 h · 180 g</span></div>
+                  <strong>Estuche Beyblade X 3-Slot</strong>
+                  <div class="ph-card-foot">
+                    <span class="ph-card-price">₡18 500</span>
+                    <span class="ph-card-btn">Ver producto</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ph-card">
+                <div class="ph-card-img spool">
+                  <span class="p-badge-l"><i class="poly-dot" style="background:var(--pla);"></i>PLA+</span>
+                  <span class="p-badge-r stock">14 en stock</span>
+                  <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg" alt="PLA+ Verde Esmeralda" />
+                </div>
+                <div class="ph-card-b">
+                  <div class="ph-card-meta"><span class="p-stars">★ 4.9 <span>(31)</span></span><span>1.75 mm · 1 kg</span></div>
+                  <strong>PLA+ Verde Esmeralda 1 kg</strong>
+                  <div class="ph-card-foot">
+                    <span class="ph-card-price" style="color:#fff;">₡14 200</span>
+                    <span class="ph-card-btn">+ Carrito</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <nav class="ph-dock">
+              <div class="dock-item">
+                <svg width="20" height="20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M2 12.2039C2 9.91549 2 8.77128 2.5192 7.82274C3.0384 6.87421 3.98695 6.28551 5.88403 5.10813L7.88403 3.86687C9.88939 2.62229 10.8921 2 12 2C13.1079 2 14.1106 2.62229 16.116 3.86687L18.116 5.10812C20.0131 6.28551 20.9616 6.87421 21.4808 7.82274C22 8.77128 22 9.91549 22 12.2039V13.725C22 17.6258 22 19.5763 20.8284 20.7881C19.6569 22 17.7712 22 14 22H10C6.22876 22 4.34315 22 3.17157 20.7881C2 19.5763 2 17.6258 2 13.725V12.2039Z"/><path fill="#eceae4" d="M11.25 18C11.25 18.4142 11.5858 18.75 12 18.75C12.4142 18.75 12.75 18.4142 12.75 18V15C12.75 14.5858 12.4142 14.25 12 14.25C11.5858 14.25 11.25 14.5858 11.25 15V18Z"/></svg>
+                <span>Inicio</span>
+              </div>
+              <div class="dock-item on">
+                <svg width="20" height="20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#9a4318" fill-rule="evenodd" d="M5.73204 12C4.84126 12 4.05323 11.6239 3.5 11.0329V14C3.5 17.7712 3.5 19.6568 4.67157 20.8284C5.61466 21.7715 7.02043 21.9554 9.5 21.9913H14.5C16.9796 21.9554 18.3853 21.7715 19.3284 20.8284C20.5 19.6568 20.5 17.7712 20.5 14V11.034C19.9468 11.6244 19.1592 12 18.269 12C16.6973 12 15.3814 10.8091 15.225 9.24523L15.152 8.51733C15.3385 10.382 13.8742 12 12.0003 12C10.139 12 8.6819 10.4038 8.84499 8.55511L8.77598 9.24523C8.6196 10.8091 7.30367 12 5.73204 12ZM14.5 18.5V21.9913H9.5V18.5C9.5 17.5654 9.5 17.0981 9.70096 16.75C9.83261 16.522 10.022 16.3326 10.25 16.201C10.5981 16 11.0654 16 12 16C12.9346 16 13.4019 16 13.75 16.201C13.978 16.3326 14.1674 16.522 14.299 16.75C14.5 17.0981 14.5 17.5654 14.5 18.5Z" clip-rule="evenodd"/><path fill="#ff6a1f" d="M11.9994 16C12.9338 16 13.4014 16.0003 13.7494 16.2012C13.9774 16.3328 14.1676 16.522 14.2992 16.75C14.5001 17.0981 14.4994 17.5655 14.4994 18.5V21.9912H9.49941V18.5C9.49941 17.5654 9.49966 17.0981 9.70058 16.75C9.83216 16.5221 10.0215 16.3328 10.2494 16.2012C10.5974 16.0002 11.0651 16 11.9994 16Z"/><path fill="#ff6a1f" d="M15.1518 8.51758C15.3381 10.3821 13.8733 12 11.9994 12C10.1256 11.9999 8.6617 10.3821 8.84804 8.51758L9.49941 2H14.4994L15.1518 8.51758Z"/><g fill="#9a4318"><path d="M8.7753 9.24512C8.61891 10.8089 7.30298 12 5.73135 12C3.80114 11.9997 2.35377 10.2336 2.73233 8.34082L3.32998 5.35156C3.50801 4.46144 3.5973 4.01611 3.77823 3.65527C4.1597 2.89483 4.84641 2.33137 5.6669 2.10645C6.05619 1.99981 6.51023 2 7.41787 2H9.49991L8.7753 9.24512Z"/><path d="M16.5819 2C17.49 2 17.9445 1.9997 18.3339 2.10645C19.1543 2.33142 19.8402 2.89491 20.2216 3.65527C20.4025 4.01613 20.4918 4.46135 20.6698 5.35156L21.2685 8.34082C21.647 10.2337 20.1988 11.9999 18.2685 12C16.6968 12 15.3809 10.8089 15.2245 9.24512L14.4999 2H16.5819Z"/></g><g fill="#9a4318"><path d="M8.7753 9.24512C8.61891 10.8089 7.30298 12 5.73135 12C3.80114 11.9997 2.35377 10.2336 2.73233 8.34082L3.32998 5.35156C3.50801 4.46144 3.5973 4.01611 3.77823 3.65527C4.1597 2.89483 4.84641 2.33137 5.6669 2.10645C6.05619 1.99981 6.51023 2 7.41787 2H9.49991L8.7753 9.24512Z"/><path d="M16.5819 2C17.49 2 17.9445 1.9997 18.3339 2.10645C19.1543 2.33142 19.8402 2.89491 20.2216 3.65527C20.4025 4.01613 20.4918 4.46135 20.6698 5.35156L21.2685 8.34082C21.647 10.2337 20.1988 11.9999 18.2685 12C16.6968 12 15.3809 10.8089 15.2245 9.24512L14.4999 2H16.5819Z"/></g></svg>
+                <span>Tienda</span>
+              </div>
+              <div class="dock-item" style="color:#fff;">
+                <span class="dock-fab">
+                  <svg width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#632b0d" d="M9.77778 21H14.2222C17.3433 21 18.9038 21 20.0248 20.2646C20.51 19.9462 20.9267 19.5371 21.251 19.0607C22 17.9601 22 16.4279 22 13.3636C22 10.2994 22 8.76721 21.251 7.6666C20.9267 7.19014 20.51 6.78104 20.0248 6.46268C19.3044 5.99013 18.4027 5.82123 17.022 5.76086C16.3631 5.76086 15.7959 5.27068 15.6667 4.63636C15.4728 3.68489 14.6219 3 13.6337 3H10.3663C9.37805 3 8.52715 3.68489 8.33333 4.63636C8.20412 5.27068 7.63685 5.76086 6.978 5.76086C5.59733 5.82123 4.69555 5.99013 3.97524 6.46268C3.48995 6.78104 3.07328 7.19014 2.74902 7.6666C2 8.76721 2 10.2994 2 13.3636C2 16.4279 2 17.9601 2.74902 19.0607C3.07328 19.5371 3.48995 19.9462 3.97524 20.2646C5.09624 21 6.65675 21 9.77778 21Z"/><path fill="#161618" d="M17.5562 9.27246C17.096 9.27246 16.7229 9.63877 16.7229 10.0906C16.7229 10.5425 17.096 10.9088 17.5562 10.9088H18.6673C19.1276 10.9088 19.5007 10.5425 19.5007 10.0906C19.5007 9.63877 19.1276 9.27246 18.6673 9.27246H17.5562Z"/><path fill="#161618" fill-rule="evenodd" d="M12.0007 9.27246C9.69946 9.27246 7.83398 11.104 7.83398 13.3634C7.83398 15.6227 9.69946 17.4543 12.0007 17.4543C14.3018 17.4543 16.1673 15.6227 16.1673 13.3634C16.1673 11.104 14.3018 9.27246 12.0007 9.27246ZM12.0007 10.9088C10.6199 10.9088 9.50065 12.0078 9.50065 13.3634C9.50065 14.719 10.6199 15.8179 12.0007 15.8179C13.3814 15.8179 14.5007 14.719 14.5007 13.3634C14.5007 12.0078 13.3814 10.9088 12.0007 10.9088Z" clip-rule="evenodd"/></svg>
+                </span>
+                <span>Cotizar</span>
+              </div>
+              <div class="dock-item">
+                <svg width="20" height="20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><circle cx="12" cy="6" r="4" fill="#eceae4"/><ellipse cx="12" cy="17" fill="#5f5f6d" rx="7" ry="4"/></svg>
+                <span>Mi cuenta</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+
+        <!-- RECOMENDADOR VÉRTICE 100 % MATE (FOTOS REALES + SOLAR BOLD DUOTONE) -->
+        <div class="phone-caption" style="margin-top: 8px;">
+          <span>Asesor de compra (Se abre desde el buscador)</span>
+          <span style="color:var(--orange);">2 clics + IA libre</span>
+        </div>
+        <aside class="rec-mini-shell">
+          <div class="rm-head">
+            <div class="rm-head-l">
+              <span class="rm-v"><img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/brand/vertice-isotipo-v-flat.png" alt="V" /></span>
+              <div>
+                <strong>Asesor de compra Vértice</strong>
+                <small>2 pasos rápidos o escribí tu caso</small>
+              </div>
+            </div>
+            <span class="rm-close">Cerrar ×</span>
+          </div>
+
+          <div class="rm-steps">
+            <div>
+              <div class="rm-lbl"><b>01</b> ¿Qué estás buscando?</div>
+              <div class="rm-g2">
+                <div class="rm-tile">
+                  <div class="rm-photo-frame">
+                    <div class="rm-photo-inner">
+                      <img src="file:///C:/Documentos/vertice-cr-base/VerticeCR-Definitivo/assets/photos/pieza-estuche-beyblade-cerrado.jpg" alt="Pieza 3D" />
+                    </div>
+                  </div>
+                  <div class="rm-txt"><strong>Pieza 3D</strong><small>Catálogo o a medida</small></div>
+                </div>
+                <div class="rm-tile on">
+                  <div class="rm-photo-frame">
+                    <div class="rm-photo-inner">
+                      <img class="spool-fix" src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-01.jpg" alt="Filamento" />
+                    </div>
+                  </div>
+                  <div class="rm-txt"><strong>Filamento</strong><small>Stock real 1.75 mm</small></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="rm-lbl"><b>02</b> ¿Dónde se va a usar?</div>
+              <div class="rm-g2">
+                <div class="rm-tile">
+                  <div class="rm-ico"><svg width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#eceae4" d="M16.5332 18H6.88633C6.82438 18 6.7934 18 6.76531 17.9996C6.76021 17.9995 6.7551 17.9995 6.75 17.9994V18.9995V20C6.75 20.4143 6.41421 20.75 6 20.75C5.58579 20.75 5.25 20.4143 5.25 20V17.6756C4.42121 17.3138 3.76073 16.6712 3.44197 15.8594C3.43268 15.8357 3.42288 15.8095 3.4033 15.757L2.10028 12.2643C1.68469 11.1504 2.61268 10 3.92689 10C4.7372 10 5.46079 10.4533 5.73699 11.1339L6.83511 13.84C6.93505 14.0863 6.98502 14.2094 7.05744 14.3101C7.22656 14.5452 7.49217 14.7116 7.79716 14.7735C7.92777 14.8 8.07437 14.8 8.36757 14.8H15.3467C15.9158 14.8 16.2004 14.8 16.4383 14.7019C16.5683 14.6484 16.6864 14.5744 16.787 14.4835C16.9713 14.317 17.0683 14.078 17.2623 13.6L18.263 11.1339C18.5392 10.4533 19.2628 10 20.0731 10C21.3873 10 22.3153 11.1504 21.8997 12.2643L20.7803 15.2649C20.5852 15.7879 20.4876 16.0494 20.3588 16.2717C20.0008 16.8892 19.4328 17.3776 18.75 17.6755V20C18.75 20.4143 18.4142 20.75 18 20.75C17.5858 20.75 17.25 20.4143 17.25 20V17.9954C17.0633 18 16.8352 18 16.5332 18Z"/><path fill="#5f5f6d" d="M13.2357 3.5H10.7643C9.66323 3.49999 8.78836 3.49998 8.10305 3.58773C7.39835 3.67797 6.81875 3.86871 6.35812 4.3074C5.89405 4.74937 5.68912 5.31102 5.59278 5.99349C5.49998 6.65087 5.49999 7.48809 5.5 8.5327V10.7282C5.59733 10.8514 5.67753 10.9874 5.73699 11.1339L6.83511 13.84C6.93505 14.0863 6.98502 14.2094 7.05744 14.3101C7.22656 14.5452 7.49217 14.7116 7.79716 14.7735C7.92777 14.8 8.07437 14.8 8.36757 14.8H15.3467C15.9158 14.8 16.2004 14.8 16.4383 14.7019C16.5683 14.6484 16.6864 14.5744 16.787 14.4835C16.9713 14.317 17.0683 14.078 17.2623 13.6L18.263 11.1339C18.3225 10.9874 18.4027 10.8514 18.5 10.7282V8.53275C18.5 7.48811 18.5 6.65088 18.4072 5.99349C18.3109 5.31102 18.1059 4.74937 17.6419 4.3074C17.1813 3.86871 16.6017 3.67797 15.897 3.58773C15.2116 3.49998 14.3368 3.49999 13.2357 3.5Z"/></svg></div>
+                  <div class="rm-txt"><strong>Interior</strong><small>Escritorio</small></div>
+                </div>
+                <div class="rm-tile on">
+                  <div class="rm-ico"><svg width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#ff6a1f" d="M17 12C17 14.7614 14.7614 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C14.7614 7 17 9.23858 17 12Z"/><path fill="#ff6a1f" fill-rule="evenodd" d="M12 1.25C12.4142 1.25 12.75 1.58579 12.75 2V4C12.75 4.41421 12.4142 4.75 12 4.75C11.5858 4.75 11.25 4.41421 11.25 4V2C11.25 1.58579 11.5858 1.25 12 1.25ZM1.25 12C1.25 11.5858 1.58579 11.25 2 11.25H4C4.41421 11.25 4.75 11.5858 4.75 12C4.75 12.4142 4.41421 12.75 4 12.75H2C1.58579 12.75 1.25 12.4142 1.25 12ZM19.25 12C19.25 11.5858 19.5858 11.25 20 11.25H22C22.4142 11.25 22.75 11.5858 22.75 12C22.75 12.4142 22.4142 12.75 22 12.75H20C19.5858 12.75 19.25 12.4142 19.25 12ZM12 19.25C12.4142 19.25 12.75 19.5858 12.75 20V22C12.75 22.4142 12.4142 22.75 12 22.75C11.5858 22.75 11.25 22.4142 11.25 22V20C11.25 19.5858 11.5858 19.25 12 19.25Z" clip-rule="evenodd"/><g fill="#9a4318"><path d="M3.66919 3.7156C3.94869 3.4099 4.42309 3.38867 4.72879 3.66817L6.95081 5.69975C7.25651 5.97925 7.27774 6.45365 6.99824 6.75935C6.71874 7.06505 6.24434 7.08629 5.93865 6.80679L3.71663 4.7752C3.41093 4.4957 3.38969 4.0213 3.66919 3.7156Z"/><path d="M20.3319 3.7156C20.6114 4.0213 20.5902 4.4957 20.2845 4.7752L18.0624 6.80679C17.7567 7.08629 17.2823 7.06505 17.0028 6.75935C16.7233 6.45365 16.7446 5.97925 17.0503 5.69975L19.2723 3.66817C19.578 3.38867 20.0524 3.4099 20.3319 3.7156Z"/><path d="M17.0261 17.0247C17.319 16.7318 17.7938 16.7319 18.0867 17.0248L20.3087 19.2471C20.6016 19.54 20.6016 20.0148 20.3087 20.3077C20.0158 20.6006 19.5409 20.6006 19.248 20.3076L17.026 18.0854C16.7331 17.7924 16.7332 17.3176 17.0261 17.0247Z"/><path d="M6.97521 17.0249C7.2681 17.3177 7.2681 17.7926 6.97521 18.0855L4.75299 20.3077C4.46009 20.6006 3.98522 20.6006 3.69233 20.3077C3.39943 20.0148 3.39943 19.54 3.69233 19.2471L5.91455 17.0248C6.20744 16.732 6.68232 16.732 6.97521 17.0249Z"/></g></svg></div>
+                  <div class="rm-txt"><strong>Sol / Carro</strong><small>Calor y UV</small></div>
+                </div>
+                <div class="rm-tile">
+                  <div class="rm-ico"><svg width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#5f5f6d" d="M3.37752 5.08241C3 5.62028 3 7.21907 3 10.4167V11.9914C3 17.6294 7.23896 20.3655 9.89856 21.5273C10.62 21.8424 10.9807 22 12 22C13.0193 22 13.38 21.8424 14.1014 21.5273C16.761 20.3655 21 17.6294 21 11.9914V10.4167C21 7.21907 21 5.62028 20.6225 5.08241C20.245 4.54454 18.7417 4.02996 15.7351 3.00079L15.1623 2.80472C13.595 2.26824 12.8114 2 12 2C11.1886 2 10.405 2.26824 8.83772 2.80472L8.26491 3.00079C5.25832 4.02996 3.75503 4.54454 3.37752 5.08241Z"/><path fill="#eceae4" d="M15.0595 10.4995C15.3353 10.1905 15.3085 9.71643 14.9995 9.44055C14.6905 9.16468 14.2164 9.19152 13.9406 9.5005L10.9286 12.8739L10.0595 11.9005C9.78359 11.5915 9.30947 11.5647 9.0005 11.8406C8.69152 12.1164 8.66468 12.5905 8.94055 12.8995L10.3691 14.4995C10.5114 14.6589 10.7149 14.75 10.9286 14.75C11.1422 14.75 11.3457 14.6589 11.488 14.4995L15.0595 10.4995Z"/></svg></div>
+                  <div class="rm-txt"><strong>Carga / Golpe</strong><small>Mecánico</small></div>
+                </div>
+                <div class="rm-tile">
+                  <div class="rm-ico"><svg width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true"><path fill="#464652" d="M19.0215 10.3145C21.0073 11.1088 22 11.5065 22 12C22 12.4935 21.0073 12.8912 19.0215 13.6855L18.2334 14L19.0215 14.3145C21.0073 15.1088 22 15.5065 22 16C22 16.4935 21.0073 16.8912 19.0215 17.6855L16.2129 18.8086C14.227 19.6029 13.2339 20 12 20C10.7661 20 9.773 19.6029 7.78711 18.8086L4.97852 17.6855C2.9927 16.8912 2 16.4935 2 16C2 15.5065 2.9927 15.1088 4.97852 14.3145L5.76562 14L4.97852 13.6855C2.9927 12.8912 2 12.4935 2 12C2 11.5065 2.9927 11.1088 4.97852 10.3145L5.7666 10L7.78711 10.8086C9.773 11.6029 10.7661 12 12 12C13.2339 12 14.227 11.6029 16.2129 10.8086L18.2334 10L19.0215 10.3145Z"/><path fill="#737384" d="M19.0215 10.3145C21.0073 11.1088 22 11.5065 22 12C22 12.4935 21.0073 12.8912 19.0215 13.6855L16.2129 14.8086C14.227 15.6029 13.2339 16 12 16C10.7661 16 9.773 15.6029 7.78711 14.8086L4.97852 13.6855C2.9927 12.8912 2 12.4935 2 12C2 11.5065 2.9927 11.1088 4.97852 10.3145L5.7666 10L7.78711 10.8086C9.773 11.6029 10.7661 12 12 12C13.2339 12 14.227 11.6029 16.2129 10.8086L18.2334 10L19.0215 10.3145Z"/><path fill="#eceae4" d="M12 4C13.2339 4 14.227 4.39705 16.2129 5.19141L19.0215 6.31445C21.0073 7.10878 22 7.50646 22 8C22 8.49354 21.0073 8.89122 19.0215 9.68555L16.2129 10.8086C14.227 11.6029 13.2339 12 12 12C10.7661 12 9.773 11.6029 7.78711 10.8086L4.97852 9.68555C2.9927 8.89122 2 8.49354 2 8C2 7.50646 2.9927 7.10878 4.97852 6.31445L7.78711 5.19141C9.773 4.39705 10.7661 4 12 4Z"/></svg></div>
+                  <div class="rm-txt"><strong>Flexible</strong><small>Empaques</small></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rm-result">
+            <span class="rm-res-tag">Recomendado · ASA Exterior UV (hasta 95 °C)</span>
+            <p class="rm-res-p">Evitá PLA+ dentro del carro porque el calor lo dobla desde 55 °C. Con <strong>ASA</strong> mantiene rigidez bajo sol directo.</p>
+            <div class="rm-prod">
+              <div class="rm-prod-img">
+                <img src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/supply-02.jpg" alt="ASA Exterior UV 1 kg" />
+              </div>
+              <div class="rm-prod-info">
+                <strong>ASA Exterior UV 1 kg</strong>
+                <small>6 disponibles hoy</small>
+                <b>₡18 900</b>
+              </div>
+              <span class="rm-add">+ Carrito</span>
+            </div>
+          </div>
+
+          <div class="rm-foot">
+            <div class="rm-inp">Ej: «Busco un regalo» o «¿ASA sin cabina?»</div>
+            <span class="rm-send">Preguntar</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
