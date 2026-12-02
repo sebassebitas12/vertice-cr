@@ -1,12 +1,17 @@
 const path = require('path');
+const crypto = require('crypto');
 const dotenv = require('dotenv');
 
 const envPath = path.resolve(__dirname, '../../.env');
 dotenv.config({ path: envPath });
 
 const nodeEnv = process.env.NODE_ENV || 'development';
+const isTest = nodeEnv === 'test';
 const port = Number.parseInt(process.env.PORT || '4000', 10);
 const databaseUrl = process.env.DATABASE_URL || '';
+const jwtAccessSecret = process.env.JWT_ACCESS_SECRET || '';
+const jwtRefreshSecret = process.env.JWT_REFRESH_SECRET || '';
+const mfaEncryptionKey = process.env.MFA_ENCRYPTION_KEY || '';
 
 if (!databaseUrl) {
   throw new Error(
@@ -14,16 +19,42 @@ if (!databaseUrl) {
   );
 }
 
-const frontendOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
+if (!jwtAccessSecret || !jwtRefreshSecret || !mfaEncryptionKey) {
+  throw new Error(
+    'Faltan secretos de seguridad (JWT_ACCESS_SECRET, JWT_REFRESH_SECRET o MFA_ENCRYPTION_KEY) en backend/.env.'
+  );
+}
+
+const csrfSecret =
+  process.env.CSRF_SECRET ||
+  crypto
+    .createHmac('sha256', jwtRefreshSecret)
+    .update('vertice-cr-csrf')
+    .digest('hex');
+
+const frontendOrigins = (
+  process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173'
+)
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
 module.exports = {
   nodeEnv,
+  isTest,
   port,
   databaseUrl,
   frontendOrigins,
   supabaseUrl: process.env.SUPABASE_URL || '',
   dbLogging: process.env.DB_LOGGING === 'true',
+  jwtAccessSecret,
+  jwtRefreshSecret,
+  mfaEncryptionKey,
+  csrfSecret,
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  googleRedirectUri:
+    process.env.GOOGLE_REDIRECT_URI ||
+    'http://localhost:4000/api/v1/auth/google/callback',
+  cookieSecure: nodeEnv === 'production',
 };
