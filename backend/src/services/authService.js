@@ -504,6 +504,112 @@ async function getProfile(userId) {
   );
 }
 
+async function updateProfile({ userId, fullName, phoneCr, ip = null }) {
+  const user = await User.findByPk(userId, {
+    include: [
+      {
+        model: Role,
+        as: 'roles',
+        attributes: ['code'],
+        through: { attributes: [] },
+      },
+    ],
+  });
+
+  if (!user || !user.is_active) {
+    throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
+  }
+
+  const before = { fullName: user.full_name, phoneCr: user.phone_cr || null };
+  await user.update({
+    ...(fullName !== undefined ? { full_name: fullName.trim() } : {}),
+    ...(phoneCr !== undefined ? { phone_cr: phoneCr || null } : {}),
+  });
+
+  const roles = (user.roles || []).map((r) => r.code);
+  await recordAudit({
+    eventCode: 'PROFILE_UPDATED',
+    entityType: 'users',
+    entityId: user.id,
+    actorId: user.id,
+    actorRole: roles[0] || 'cliente',
+    ip,
+    beforeData: before,
+    afterData: { fullName: user.full_name, phoneCr: user.phone_cr || null },
+  });
+
+  return sanitizeUser(user, roles);
+}
+
+async function listActiveSessions({ userId, currentRawRefreshToken = null }) {
+  const currentHash = currentRawRefreshToken
+    ? sha256Hex(currentRawRefreshToken)
+    : null;
+
+  const rows = await RefreshToken.findAll({
+    where: {
+      user_id: userId,
+      revoked_at: null,
+      expires_at: { [Op.gt]: new Date() },
+    },
+    order: [['created_at', 'DESC']],
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    userAgent: r.user_agent || 'Navegador desconocido',
+    ipMasked: r.ip_masked || '•••',
+    isCurrent: Boolean(currentHash && r.token_hash === currentHash),
+    createdAt: r.created_at,
+    expiresAt: r.expires_at,
+  }));
+}
+
+async function changePassword({
+  userId,
+  currentPassword,
+  newPassword,
+  currentRawRefreshToken = null,
+  ip = null,
+}) {
+  const user = await User.findByPk(userId);
+  if (!user || !user.is_active || !user.password_hash) {
+    throw new AppError('Cuenta no disponible para cambio de clave', 400, 'INVALID_ACCOUNT');
+  }
+
+  const matches = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!matches) {
+    throw new AppError('La contraseña actual no coincide', 401, 'INVALID_PASSWORD');
+  }
+
+  validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled));
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  const currentHash = currentRawRefreshToken
+    ? sha256Hex(currentRawRefreshToken)
+    : null;
+
+  await sequelize.transaction(async (transaction) => {
+    await user.update({ password_hash: newHash }, { transaction });
+
+    const where = { user_id: user.id, revoked_at: null };
+    if (currentHash) {
+      where.token_hash = { [Op.ne]: currentHash };
+    }
+    await RefreshToken.update({ revoked_at: new Date() }, { where, transaction });
+
+    await recordAudit({
+      eventCode: 'AUTH_PASSWORD_CHANGED',
+      entityType: 'users',
+      entityId: user.id,
+      actorId: user.id,
+      ip,
+      transaction,
+    });
+  });
+
+  return { ok: true };
+}
+
 module.exports = {
   register,
   login,
@@ -514,4 +620,7 @@ module.exports = {
   requestPasswordReset,
   confirmPasswordReset,
   getProfile,
+  updateProfile,
+  listActiveSessions,
+  changePassword,
 };

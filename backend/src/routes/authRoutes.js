@@ -49,12 +49,18 @@ const resetConfirmSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+
 router.use(authRateLimiter);
 
 router.get('/csrf', authController.getCsrf);
 router.get('/google/start', authController.googleStart);
 router.get('/google/callback', authController.googleCallback);
 router.get('/me', authenticate, authController.getMe);
+router.get('/sessions', authenticate, authController.listSessions);
 
 router.post(
   '/register',
@@ -106,6 +112,13 @@ router.post(
   csrfProtection,
   validateBody(resetConfirmSchema),
   authController.confirmPasswordReset
+);
+router.post(
+  '/change-password',
+  csrfProtection,
+  authenticate,
+  validateBody(changePasswordSchema),
+  authController.changePassword
 );
 
 module.exports = router;

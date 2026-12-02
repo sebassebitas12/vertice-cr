@@ -371,6 +371,35 @@ async function getMe(req, res, next) {
   }
 }
 
+async function listSessions(req, res, next) {
+  try {
+    const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
+    const sessions = await authService.listActiveSessions({
+      userId: req.user.id,
+      currentRawRefreshToken: rawRefreshToken,
+    });
+    res.status(200).json({ items: sessions });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function changePassword(req, res, next) {
+  try {
+    const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
+    const result = await authService.changePassword({
+      userId: req.user.id,
+      currentPassword: req.body.currentPassword,
+      newPassword: req.body.newPassword,
+      currentRawRefreshToken: rawRefreshToken,
+      ip: req.ip,
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getCsrf,
   register,
@@ -386,4 +415,6 @@ module.exports = {
   googleStart,
   googleCallback,
   getMe,
+  listSessions,
+  changePassword,
 };

@@ -6,7 +6,10 @@ const {
   requierePermiso,
 } = require('../middlewares/authMiddleware');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
-const { validateBody } = require('../middlewares/validateMiddleware');
+const {
+  validateBody,
+  validateUuidParam,
+} = require('../middlewares/validateMiddleware');
 
 const router = express.Router();
 
@@ -56,6 +59,19 @@ const createSupplySchema = z.object({
   imageUrl: z.string().trim().url().optional().nullable(),
 });
 
+const updateSupplySchema = z
+  .object({
+    name: z.string().trim().min(2).max(140).optional(),
+    costCrc: z.coerce.number().min(0).optional(),
+    priceCrc: z.coerce.number().min(0).optional(),
+    minStock: z.coerce.number().int().min(0).optional(),
+    colorName: z.string().trim().max(60).optional().nullable(),
+    imageUrl: z.string().trim().url().optional().nullable(),
+    isActive: z.boolean().optional(),
+    stockQty: z.any().optional(),
+    stock_qty: z.any().optional(),
+  });
+
 const createProductSchema = z.object({
   slug: z.string().trim().min(2).max(120),
   sku: z.string().trim().max(40).optional().nullable(),
@@ -72,6 +88,8 @@ const createProductSchema = z.object({
   isFeatured: z.boolean().optional(),
   isPublished: z.boolean().optional(),
 });
+
+const updateProductSchema = createProductSchema.partial();
 
 const togglePublishSchema = z.object({
   isPublished: z.boolean(),
@@ -93,48 +111,81 @@ const movementSchema = z.object({
   notes: z.string().trim().max(400).optional().nullable(),
 });
 
+const moderateQuestionSchema = z.object({
+  answerText: z.string().trim().min(3).max(1200),
+  isPublished: z.boolean().optional().default(true),
+});
+
 router.use(authenticate, requierePermiso(['taller', 'admin']));
 
 // Dashboard y Pedidos (Pantalla 10)
 router.get('/dashboard/summary', adminController.getDashboardSummary);
 router.get('/orders', adminController.listOrders);
+router.get('/orders/:id', validateUuidParam('id'), adminController.getOrderDetail);
+router.get(
+  '/orders/:id/invoice.pdf',
+  validateUuidParam('id'),
+  adminController.downloadOrderInvoicePdf
+);
 router.patch(
   '/orders/:id/status',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(advanceOrderSchema),
   adminController.advanceOrderStatus
 );
-router.post('/payments/:id/verify', csrfProtection, adminController.verifyPayment);
+router.get(
+  '/payments/:id/proof',
+  validateUuidParam('id'),
+  adminController.downloadPaymentProof
+);
+router.post(
+  '/payments/:id/verify',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.verifyPayment
+);
 router.post(
   '/payments/:id/reject',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(rejectReasonSchema),
   adminController.rejectPayment
 );
 
 // Cotizaciones (Pantalla 11)
 router.get('/quotes', adminController.listQuotes);
-router.get('/quotes/:id', adminController.getQuote);
+router.get('/quotes/:id', validateUuidParam('id'), adminController.getQuote);
+router.get(
+  '/quotes/:id/attachments/:attachmentId',
+  validateUuidParam('id'),
+  validateUuidParam('attachmentId'),
+  adminController.downloadQuoteAttachment
+);
 router.post(
   '/quotes/:id/draft',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(quoteCalcSchema),
   adminController.saveQuoteDraft
 );
 router.post(
   '/quotes/:id/send',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(quoteCalcSchema),
   adminController.sendQuote
 );
 router.post(
   '/quotes/:id/new-version',
   csrfProtection,
+  validateUuidParam('id'),
   adminController.newQuoteVersion
 );
 router.post(
   '/quotes/:id/reject',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(rejectReasonSchema),
   adminController.rejectQuote
 );
@@ -147,8 +198,15 @@ router.post(
   validateBody(createSupplySchema),
   adminController.createSupply
 );
-router.patch('/supplies/:id', csrfProtection, adminController.updateSupply);
+router.patch(
+  '/supplies/:id',
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(updateSupplySchema),
+  adminController.updateSupply
+);
 
+router.get('/products', adminController.listProducts);
 router.post(
   '/products',
   csrfProtection,
@@ -156,18 +214,37 @@ router.post(
   adminController.createProduct
 );
 router.patch(
+  '/products/:id',
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(updateProductSchema),
+  adminController.updateProduct
+);
+router.patch(
   '/products/:id/publish',
   csrfProtection,
+  validateUuidParam('id'),
   validateBody(togglePublishSchema),
   adminController.toggleProductPublish
 );
 
 router.get('/inventory/movements', adminController.listKardex);
+router.get('/inventory/movements/export.csv', adminController.exportKardexCsv);
 router.post(
   '/inventory/movements',
   csrfProtection,
   validateBody(movementSchema),
   adminController.recordMovement
+);
+
+// Moderación Q&A
+router.get('/questions', adminController.listQuestions);
+router.patch(
+  '/questions/:id',
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(moderateQuestionSchema),
+  adminController.moderateQuestion
 );
 
 // Hacienda CR (tasa y contribuyentes)

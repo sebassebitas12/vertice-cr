@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const orderService = require('../services/orderService');
+const quoteService = require('../services/quoteService');
 const { AppError } = require('../utils/errors');
 
 const checkoutSchema = z.object({
@@ -105,7 +106,33 @@ async function capturePayPal(req, res, next) {
   }
 }
 
+async function getPayableQuote(req, res, next) {
+  try {
+    const data = await quoteService.getPayableQuoteByCode(
+      req.params.code,
+      req.user.id
+    );
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function validateCoupon(req, res, next) {
+  try {
+    const result = await orderService.validateCheckoutCoupon(
+      req.body.couponCode,
+      req.body.subtotalCrc
+    );
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createOrder,
   capturePayPal,
+  getPayableQuote,
+  validateCoupon,
 };

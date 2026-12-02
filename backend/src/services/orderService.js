@@ -398,6 +398,13 @@ async function createCheckoutOrder({
     if (!campaign) {
       throw new AppError('Cupón inválido o inactivo', 400, 'INVALID_COUPON');
     }
+    const now = new Date();
+    if (
+      (campaign.starts_at && new Date(campaign.starts_at) > now) ||
+      (campaign.ends_at && new Date(campaign.ends_at) < now)
+    ) {
+      throw new AppError('Este cupón no está vigente en la fecha actual', 400, 'COUPON_EXPIRED');
+    }
     if (campaign.max_uses && campaign.uses_count >= campaign.max_uses) {
       throw new AppError('Este cupón alcanzó su límite de usos', 400, 'COUPON_EXHAUSTED');
     }
@@ -789,6 +796,15 @@ async function getDashboardSummary({ range = '7d' } = {}) {
     })),
     productionQueueCount: activeProductionOrders.length,
     readyDeliveriesCount: readyOrders.length,
+    productionBreakdown: {
+      paid: activeProductionOrders.filter((o) => o.status === 'PAGADO').length,
+      printing: activeProductionOrders.filter((o) => o.status === 'EN_PRODUCCION').length,
+      ready: readyOrders.length,
+    },
+    todayDeliveries: {
+      pickup: readyOrders.filter((o) => o.delivery_method === 'RETIRO_TALLER').length,
+      correos: readyOrders.filter((o) => o.delivery_method === 'CORREOS_CR').length,
+    },
   };
 }
 
@@ -999,6 +1015,69 @@ async function advanceOrderStatus({
   });
 }
 
+async function getAdminOrderDetail(orderId) {
+  const order = await Order.findByPk(orderId, {
+    include: [
+      { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
+      { model: OrderItem, as: 'items' },
+      { model: Payment, as: 'payments' },
+    ],
+  });
+  if (!order) {
+    throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+  }
+  return order;
+}
+
+async function getPaymentProofDownload(paymentId) {
+  const payment = await Payment.findByPk(paymentId);
+  if (!payment || !payment.proof_url) {
+    throw new AppError('Comprobante no encontrado', 404, 'PROOF_NOT_FOUND');
+  }
+  const buffer = await storageService.readPrivateFile(payment.proof_url);
+  const ext = String(payment.proof_url).split('.').pop().toLowerCase();
+  const mimeMap = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    pdf: 'application/pdf',
+  };
+  return {
+    buffer,
+    mimeType: mimeMap[ext] || 'application/octet-stream',
+    filename: `comprobante-${payment.id}.${ext || 'bin'}`,
+  };
+}
+
+async function validateCheckoutCoupon(code, subtotalCrc = 0) {
+  const cleanCoupon = String(code || '').trim().toUpperCase();
+  const campaign = await Campaign.findOne({
+    where: { coupon_code: cleanCoupon, status: 'APPROVED' },
+  });
+  if (!campaign) {
+    throw new AppError('Cupón inválido o inactivo', 400, 'INVALID_COUPON');
+  }
+  const now = new Date();
+  if (
+    (campaign.starts_at && new Date(campaign.starts_at) > now) ||
+    (campaign.ends_at && new Date(campaign.ends_at) < now)
+  ) {
+    throw new AppError('Este cupón no está vigente en la fecha actual', 400, 'COUPON_EXPIRED');
+  }
+  if (campaign.max_uses && campaign.uses_count >= campaign.max_uses) {
+    throw new AppError('Este cupón alcanzó su límite de usos', 400, 'COUPON_EXHAUSTED');
+  }
+  const discountPct = Number(campaign.discount_pct || 0);
+  const discountCrc = Math.round((Number(subtotalCrc || 0) * discountPct) / 100);
+  return {
+    valid: true,
+    couponCode: cleanCoupon,
+    discountPct,
+    discountCrc,
+  };
+}
+
 module.exports = {
   SINPE_REJECTION_REASONS,
   formatOrder,
@@ -1009,6 +1088,9 @@ module.exports = {
   getMyOrderDetail,
   getDashboardSummary,
   listAdminOrders,
+  getAdminOrderDetail,
+  getPaymentProofDownload,
+  validateCheckoutCoupon,
   verifySinpePayment,
   rejectSinpePayment,
   advanceOrderStatus,

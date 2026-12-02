@@ -1,6 +1,9 @@
 const addressService = require('../services/addressService');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
+const authService = require('../services/authService');
+const privacyService = require('../services/privacyService');
+const { clearAuthCookies } = require('../services/tokenService');
 const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 async function listAddresses(req, res, next) {
@@ -159,6 +162,51 @@ async function downloadQuoteAttachment(req, res, next) {
   }
 }
 
+async function updateProfile(req, res, next) {
+  try {
+    const user = await authService.updateProfile({
+      userId: req.user.id,
+      fullName: req.body.fullName,
+      phoneCr: req.body.phoneCr,
+      ip: req.ip,
+    });
+    res.status(200).json({ user });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportPrivacyData(req, res, next) {
+  try {
+    const data = await privacyService.exportMyData({
+      userId: req.user.id,
+      ip: req.ip,
+    });
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="vertice-cr-mis-datos.json"'
+    );
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function requestPrivacyDeletion(req, res, next) {
+  try {
+    const result = await privacyService.requestAccountDeletion({
+      userId: req.user.id,
+      confirmationText: req.body.confirmationText,
+      currentPassword: req.body.currentPassword || null,
+      ip: req.ip,
+    });
+    clearAuthCookies(res);
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listAddresses,
   createAddress,
@@ -173,4 +221,7 @@ module.exports = {
   getQuote,
   rejectQuote,
   downloadQuoteAttachment,
+  updateProfile,
+  exportPrivacyData,
+  requestPrivacyDeletion,
 };
