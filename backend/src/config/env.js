@@ -39,6 +39,14 @@ const frontendOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+if (nodeEnv === 'development') {
+  for (const devOrigin of ['http://localhost:5174', 'http://127.0.0.1:5174']) {
+    if (!frontendOrigins.includes(devOrigin)) {
+      frontendOrigins.push(devOrigin);
+    }
+  }
+}
+
 module.exports = {
   nodeEnv,
   isTest,
@@ -61,5 +69,10 @@ module.exports = {
   googleRedirectUri:
     process.env.GOOGLE_REDIRECT_URI ||
     'http://localhost:4000/api/v1/auth/google/callback',
+  deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  aiAdvisorMonthlyBudgetUsd: Number(
+    process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15
+  ),
   cookieSecure: nodeEnv === 'production',
 };

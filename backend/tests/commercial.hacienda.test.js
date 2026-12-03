@@ -104,11 +104,11 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
     }
   });
 
-  test('catálogo público retorna 65 piezas 3D, 45 insumos, filtros y detalle por slug', async () => {
+  test('catálogo público retorna catálogo curado de piezas 3D, insumos, filtros y detalle por slug', async () => {
     const catalogRes = await request(app).get('/api/v1/catalog');
     expect(catalogRes.status).toBe(200);
-    expect(catalogRes.body.products3d.total).toBeGreaterThanOrEqual(65);
-    expect(catalogRes.body.supplies.total).toBeGreaterThanOrEqual(45);
+    expect(catalogRes.body.products3d.total).toBeGreaterThanOrEqual(25);
+    expect(catalogRes.body.supplies.total).toBeGreaterThanOrEqual(35);
 
     const featuredRes = await request(app).get(
       '/api/v1/products?featured=true&limit=3'

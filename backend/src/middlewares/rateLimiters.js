@@ -27,4 +27,18 @@ const apiRateLimiter = rateLimit({
   },
 });
 
-module.exports = { authRateLimiter, apiRateLimiter };
+const aiAdvisorRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isTest ? 200 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'AI_RATE_LIMIT_EXCEEDED',
+      message:
+        'Alcanzaste el límite de consultas al asesor (20 cada 15 min). Intentá de nuevo en unos minutos.',
+    },
+  },
+});
+
+module.exports = { authRateLimiter, apiRateLimiter, aiAdvisorRateLimiter };
