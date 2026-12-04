@@ -1,0 +1,1724 @@
+{
+  "version": "2026.12.03-6perfiles",
+  "generatedAt": "2026-12-03T19:58:54.095Z",
+  "rules": {
+    "minPhotosPerItem": 3,
+    "forbidImageGenApi": true,
+    "visualAuditRequired": true
+  },
+  "counts": {
+    "products3d": 42,
+    "supplies": 23
+  },
+  "products3d": [
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-002",
+      "slug": "maceta-geometrica-lowpoly",
+      "name": "Maceta Geométrica Facetada Low-Poly",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PLA+",
+      "base_price_crc": 8500,
+      "unit_cost_crc": 3600,
+      "est_hours": 3.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": true,
+      "description": "Maceta geométrica facetada impresa en PLA+ mate con drenaje integrado. Ideal como regalo para mamá, abuela, novia, cumpleaños o detalle del Día de la Madre para suculentas y plantas de interior.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/59537811d326a/images/1000X1000-low-poly-pot.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/59537811d326a/images/1000X1000-photo-2.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/59537811d326a/images/1000X1000-photo-1.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-040",
+      "slug": "maceta-autorriego-suculentas-mediana",
+      "name": "Maceta Autorriego Bicolor con Boquilla Lateral",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PETG",
+      "base_price_crc": 11900,
+      "unit_cost_crc": 4900,
+      "est_hours": 4.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 4,
+      "is_featured": true,
+      "description": "Maceta inteligente con depósito de autorriego y boquilla lateral de recarga impresa en PETG resistente al agua. Regalo práctico y moderno para amantes de las plantas, mamá, abuela o decoración de cocina y balcón.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/593c476f968aa/images/1000X1000-20170610-134914-2.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/593c476f968aa/images/1000X1000-20170610-133328-2.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/593c476f968aa/images/1000X1000-20170610-144817-2.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-032",
+      "slug": "florero-espiral-voronoi-decorativo",
+      "name": "Florero Escultural Espiral Modo Vaso 20 cm",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PLA+",
+      "base_price_crc": 12500,
+      "unit_cost_crc": 5100,
+      "est_hours": 4.2,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": true,
+      "description": "Florero decorativo de geometría espiral de 20 cm con acabado sedoso. Perfecto para centro de mesa, regalo de aniversario, San Valentín, Día de la Madre o decoración minimalista del hogar.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/florero-espiral-voronoi-decorativo/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-071",
+      "slug": "florero-escultural-bicromatico-3d",
+      "name": "Florero Escultural Bicromático Texturizado",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PLA+",
+      "base_price_crc": 13800,
+      "unit_cost_crc": 5600,
+      "est_hours": 4.8,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Jarrón arquitectónico con relieve acanalado impreso en dos tonos para flores secas o decoración de sala. Excelente obsequio para Navidad, inauguraciones de casa, pareja o familia.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5968b3d62fe07/images/1000X1000-img-7807-2.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5968b3d62fe07/images/1000X1000-img-7172.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5968b3d62fe07/images/1000X1000-img-7168.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-072",
+      "slug": "lampara-escritorio-escultural-luz-calida",
+      "name": "Lámpara de Escritorio Escultural 3D Luz Cálida",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PLA+",
+      "base_price_crc": 19500,
+      "unit_cost_crc": 8200,
+      "est_hours": 6.5,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": true,
+      "description": "Pantalla y base escultural impresa en 3D diseñada para bombillo LED frío o cálido de bajo consumo. Detalle inolvidable para regalo de novia, novio, cumpleaños, Navidad o mesita de noche.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/61f056a1504c5/images/1000X1000-front.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/61f056a1504c5/images/1000X1000-lon-front.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/61f056a1504c5/images/1000X1000-front-upper.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P1_REGALOS_HOGAR",
+      "sku": "P3D-073",
+      "slug": "figura-gato-bicolor-lowpoly-ensamblable",
+      "name": "Figura Gato Bicolor Ensamblable Low-Poly",
+      "category": "Hogar y Decoración",
+      "default_polymer": "PLA+",
+      "base_price_crc": 7900,
+      "unit_cost_crc": 3100,
+      "est_hours": 2.8,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": false,
+      "description": "Escultura minimalista de gato en dos colores encastrables sin pegamento. Regalo tierno y accesible para amante de mascotas, amigo secreto, pareja, San Valentín o escritorio.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5be4ad9c0cf04/images/1000X1000-20180915-160333-hdr.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5be4ad9c0cf04/images/1000X1000-20180915-160255-hdr.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5be4ad9c0cf04/images/1000X1000-20180915-160310-hdr.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-074",
+      "slug": "soporte-pared-casco-moto-bicicleta",
+      "name": "Soporte de Pared para Casco de Moto o Bicicleta",
+      "category": "Ciclismo, Auto y Acción",
+      "default_polymer": "PETG",
+      "base_price_crc": 10900,
+      "unit_cost_crc": 4400,
+      "est_hours": 3.8,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": true,
+      "description": "Gancho estructural reforzado en PETG para colgar casco de moto o bicicleta sin maltratar el forro interno, con gancho inferior para llaves o chaqueta. Ideal para cochera, entrada o regalo para motociclista y papá.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6177de0420d04/images/1000X1000-img-1680.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6177de0420d04/images/1000X1000-img-1681.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6177de0420d04/images/1000X1000-img-1679.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-009",
+      "slug": "adaptador-portavasos-consola-auto-asa",
+      "name": "Basurero Compacto para Portavasos de Auto (ASA)",
+      "category": "Ciclismo, Auto y Acción",
+      "default_polymer": "ASA",
+      "base_price_crc": 12900,
+      "unit_cost_crc": 5300,
+      "est_hours": 4.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 4,
+      "is_featured": false,
+      "description": "Contenedor compacto con tapa abatible para el portavasos del carro, fabricado en ASA resistente al sol y al calor interior del vehículo (hasta 95 °C) sin deformarse en el clima de Costa Rica.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/596898d824671/images/1000X1000-img-7181.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/596898d824671/images/1000X1000-img-7180.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/596898d824671/images/1000X1000-img-7182.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-075",
+      "slug": "portavasos-ventilacion-auto-asa",
+      "name": "Portavasos para Rejilla de Auto Termorresistente (ASA)",
+      "category": "Ciclismo, Auto y Acción",
+      "default_polymer": "ASA",
+      "base_price_crc": 9800,
+      "unit_cost_crc": 4100,
+      "est_hours": 3.2,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Portavasos desmontable para consola o ventilación de vehículo impreso en ASA resistente a rayos UV y altas temperaturas en cabina cerrada. Repuesto práctico para autos sin soporte de bebidas.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58d3a9e0ecef7/images/1000X1000-20170322-070958-1.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58d3a9e0ecef7/images/1000X1000-20170322-071005.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58d3a9e0ecef7/images/1000X1000-wide.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-039",
+      "slug": "luz-trasera-mount-sillin-bicicleta",
+      "name": "Soporte Desmontable Manubrio para Luz de Bicicleta (ASA)",
+      "category": "Ciclismo, Auto y Acción",
+      "default_polymer": "ASA",
+      "base_price_crc": 7500,
+      "unit_cost_crc": 2900,
+      "est_hours": 2.2,
+      "stock_mode": "STOCK",
+      "stock_qty": 7,
+      "is_featured": false,
+      "description": "Abrazadera corrediza desmontable para luz delantera o trasera de bicicleta impresa en ASA resistente a lluvia, barro y sol directo. Ajuste firme para ciclismo urbano y MTB.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f690473af7a3/images/1000X1000-bike-light-slide-mount-assembled-complete-large.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f690473af7a3/images/1000X1000-bike-light-slide-mount-parts-complete-large.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f690473af7a3/images/1000X1000-bike-light-slide-mount-2-large.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-058",
+      "slug": "soporte-manubrio-ciclocomputador-petg",
+      "name": "Mount Manubrio Bicicleta para Cámara de Acción (ASA)",
+      "category": "Ciclismo, Auto y Acción",
+      "default_polymer": "ASA",
+      "base_price_crc": 8900,
+      "unit_cost_crc": 3500,
+      "est_hours": 2.6,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Soporte rígido de manubrio compatible con cámaras de acción tipo GoPro, impreso en ASA con alta resistencia a vibraciones y sol. Ideal para rutas de ciclismo y moto.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579f9cc312ecc/images/1000X1000-bfcb9a8140177b4054074301eb5b0dabffd648e6.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579f9cc312ecc/images/1000X1000-26eca68d4b8eb7fdfe000e78db863187c5def47d.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579f9cc312ecc/images/1000X1000-e7783f9e852f687b39bdebfd60f07d77e3a7f20d.JPG"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-048",
+      "slug": "rack-llaves-allen-metricas-m15-m10",
+      "name": "Soporte Modular de Pared para Llaves Allen",
+      "category": "Organización y Taller",
+      "default_polymer": "PETG",
+      "base_price_crc": 7200,
+      "unit_cost_crc": 2800,
+      "est_hours": 2.4,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": false,
+      "description": "Organizador modular en PETG para mantener ordenado el juego completo de llaves hexagonales Allen en el banco de trabajo o panel de herramientas.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d8c70620737e/images/1000X1000-p1066343.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d8c70620737e/images/1000X1000-p1066344.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d8c70620737e/images/1000X1000-p1066338.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-035",
+      "slug": "gavetero-tornillos-m2-m5-6-cajones",
+      "name": "Gavetero Hexagonal Apilable Modular (The HIVE)",
+      "category": "Organización y Taller",
+      "default_polymer": "PETG",
+      "base_price_crc": 14500,
+      "unit_cost_crc": 6100,
+      "est_hours": 5.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 4,
+      "is_featured": true,
+      "description": "Sistema modular de gavetas hexagonales apilables con acople cola de milano para tornillería M2-M5, tuercas, componentes electrónicos, boquillas o piezas pequeñas de taller.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5924cabfa99d9/images/1000X1000-the-hive-assembly-v15.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5924cabfa99d9/images/1000X1000-1-2.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5924cabfa99d9/images/1000X1000-3-2.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-004",
+      "slug": "organizador-modular-taller",
+      "name": "Organizador Vertical de Brochas y Herramientas de Banco",
+      "category": "Organización y Taller",
+      "default_polymer": "PETG",
+      "base_price_crc": 9500,
+      "unit_cost_crc": 3900,
+      "est_hours": 3.4,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Base escalonada en PETG para ordenar destornilladores de precisión, pinceles, pinzas, limas y herramientas de modelismo o taller mecánico.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ea013e0b4b3e/images/1000X1000-img-0215.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ea013e0b4b3e/images/1000X1000-img-0214.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ea013e0b4b3e/images/1000X1000-img-0218.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-076",
+      "slug": "soporte-pared-calibrador-vernier-taller",
+      "name": "Soporte de Pared para Calibrador Vernier (Taller)",
+      "category": "Organización y Taller",
+      "default_polymer": "PETG",
+      "base_price_crc": 6200,
+      "unit_cost_crc": 2400,
+      "est_hours": 1.9,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": false,
+      "description": "Gancho dedicado para proteger y tener siempre a mano el pie de rey o calibrador digital en tablero perforado o pared de taller de manufactura.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/594e041110e18/images/1000X1000-img-6606.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/594e041110e18/images/1000X1000-img-6607.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/594e041110e18/images/1000X1000-img-6664.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P3_TECNICO_TALLER_VEHICULO",
+      "sku": "P3D-036",
+      "slug": "guia-cable-porton-corredizo-asa",
+      "name": "Engranaje Mecánico de Repuesto Reforzado (PETG / ASA)",
+      "category": "Repuestos y Soluciones Funcionales",
+      "default_polymer": "ASA",
+      "base_price_crc": 6800,
+      "unit_cost_crc": 2600,
+      "est_hours": 1.8,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Engranaje de repuesto impreso con relleno estructural de alta densidad en PETG o ASA para electrodomésticos, portones, mecanismos de taller y proyectos de robótica. También cotizable a medida exacta.",
+      "photos": [
+        {
+          "type": "file",
+          "src": "C:/Documentos/vertice-cr-base/assets/photos/pieza-engranaje-repuesto.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/2909/13924531130_16cc933e86_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/2931/14111530634_a108750509_b.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-001",
+      "slug": "estuche-beyblade-x-3-slots",
+      "name": "Estuche Beyblade X 3-Slot Bicolor",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 13500,
+      "unit_cost_crc": 5600,
+      "est_hours": 4.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": true,
+      "description": "Caja protectora rígida con 3 compartimentos a medida para tops Beyblade X, cierre firme y acabado bicolor. Ideal para torneos, coleccionistas y regalo gamer.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/04-uso.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-012",
+      "slug": "base-exhibicion-control-ps5-dualsense",
+      "name": "Base Mano Rock para Controles PS5 / Xbox",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 11500,
+      "unit_cost_crc": 4700,
+      "est_hours": 4.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": true,
+      "description": "Soporte escultural en forma de mano rockera impreso en PLA+ para exhibir controles DualSense PS5 o Xbox Series en tu setup gamer. Regalo llamativo para gamers y streamers.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/655242588d5039.20428682/images/1000X1000-dscf3389.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/655242588d5039.20428682/images/1000X1000-dscf3395.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/655242588d5039.20428682/images/1000X1000-dscf3401.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-055",
+      "slug": "soporte-doble-controles-xbox-series",
+      "name": "Estación Modular Doble Controles + Audífonos",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 15900,
+      "unit_cost_crc": 6600,
+      "est_hours": 5.4,
+      "stock_mode": "STOCK",
+      "stock_qty": 4,
+      "is_featured": false,
+      "description": "Torre de escritorio todo en uno para sostener dos controles de consola y unos audífonos gamer con base estable y paso limpio para cable de carga.",
+      "photos": [
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/organizador-modular/01.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/organizador-modular/02.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/organizador-modular/03.webp"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-041",
+      "slug": "mini-stand-switch-oled-ventilado",
+      "name": "Base Ajustable Ventilada Nintendo Switch",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 8900,
+      "unit_cost_crc": 3600,
+      "est_hours": 2.9,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": false,
+      "description": "Soporte inclinable impreso en 3D con espacio inferior para cable USB-C y rejillas de ventilación para jugar en modo sobremesa con Nintendo Switch o Switch OLED.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cc88c7e3d90/images/1000X1000-img-5470.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cc88c7e3d90/images/1000X1000-img-5469.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cc88c7e3d90/images/1000X1000-img-5471.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-077",
+      "slug": "soporte-pared-control-pro-gaming",
+      "name": "Soporte de Pared para Control Pro Gaming",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PETG",
+      "base_price_crc": 5900,
+      "unit_cost_crc": 2300,
+      "est_hours": 1.7,
+      "stock_mode": "STOCK",
+      "stock_qty": 8,
+      "is_featured": false,
+      "description": "Montaje minimalista de pared en PETG para colgar tu control Switch Pro, Xbox o PlayStation junto al monitor o televisor y liberar espacio en el escritorio.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cabad912e23/images/1000X1000-img-20170315-200320.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cabad912e23/images/1000X1000-switchstand.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/58cabad912e23/images/1000X1000-img-20170315-200308.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-078",
+      "slug": "cubo-fidget-articulado-print-in-place",
+      "name": "Cubo Fidget Infinito Articulado Print-in-Place",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 5500,
+      "unit_cost_crc": 2100,
+      "est_hours": 1.6,
+      "stock_mode": "STOCK",
+      "stock_qty": 10,
+      "is_featured": false,
+      "description": "Cubo infinito articulado impreso en una sola pieza sin ensamblaje. Gadget antiestrés ideal para escritorio, estudio, amigo secreto, niños y regalo económico.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fd3d0929c1/images/1000X1000-495b1926117c50f3307ce91381bf59df40e63763.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fd3d0929c1/images/1000X1000-b3b8dd6e215f940f30fa46f1fbe356ecce933bcc.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fd3d0929c1/images/1000X1000-f8117c611447efeb4f18e23cf013c30de913eb95.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-070",
+      "slug": "pulpo-articulado-flexi-print-in-place",
+      "name": "Pulpo Articulado Flexi Print-in-Place",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 6500,
+      "unit_cost_crc": 2500,
+      "est_hours": 2.3,
+      "stock_mode": "STOCK",
+      "stock_qty": 8,
+      "is_featured": false,
+      "description": "Figura flexible de pulpo con tentáculos articulados impresa en una sola pieza. Favorito para regalos divertidos, escritorio gamer, cumpleaños infantiles y coleccionistas.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/7344/9564774340_bfe2d5e844_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/5460/9564731252_538d1671da_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/8201/8242596353_67f53ac389_b.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-005",
+      "slug": "soporte-audifonos-ergonomico",
+      "name": "Soporte de Audífonos de Escritorio Pro",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PLA+",
+      "base_price_crc": 9900,
+      "unit_cost_crc": 4100,
+      "est_hours": 3.4,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": false,
+      "description": "Base ergonómica curva que protege la diadema de audífonos gamer o de estudio, evitando deformaciones y ordenando tu escritorio.",
+      "photos": [
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/soporte-audifonos/01.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/soporte-audifonos/02.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/soporte-audifonos/03.webp"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-067",
+      "slug": "placa-escritorio-personalizada-bicolor",
+      "name": "Placa de Escritorio Personalizada Bicolor (PyME / Oficina)",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PLA+",
+      "base_price_crc": 9500,
+      "unit_cost_crc": 3800,
+      "est_hours": 2.8,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Rótulo de escritorio con nombre, puesto o marca en relieve bicolor ideal para consultorios, recepciones, PyMEs, oficinas corporativas y regalos ejecutivos.",
+      "photos": [
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/placa-escritorio/01.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/placa-escritorio/02.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/placa-escritorio/03.webp"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-052",
+      "slug": "soporte-celular-magsafe-angulo-45",
+      "name": "Soporte Plegable de Escritorio para Celular",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PLA+",
+      "base_price_crc": 5900,
+      "unit_cost_crc": 2300,
+      "est_hours": 1.8,
+      "stock_mode": "STOCK",
+      "stock_qty": 9,
+      "is_featured": false,
+      "description": "Atril compacto de escritorio para videollamadas, caja de cobro SINPE o estudio, compatible con cualquier teléfono en vertical u horizontal.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/612648cabc469/images/1000X1000-a4.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/612648cabc469/images/1000X1000-a3.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/612648cabc469/images/1000X1000-a5.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-079",
+      "slug": "atril-articulado-planetario-tablet-celular",
+      "name": "Atril Articulado Planetario para Tablet o Celular",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 11800,
+      "unit_cost_crc": 4800,
+      "est_hours": 4.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 4,
+      "is_featured": false,
+      "description": "Soporte con engranajes planetarios de ángulo regulable para tablet, iPad, punto de venta PyME o monitor secundario. Estabilidad total en PETG.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6288f7e91050d/images/1000X1000-a09.JPG"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6288f7e91050d/images/1000X1000-a16.JPG"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/6288f7e91050d/images/1000X1000-a06.JPG"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-080",
+      "slug": "brazo-articulado-modular-celular-camara",
+      "name": "Brazo Articulado Modular para Celular / Cámara",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 13900,
+      "unit_cost_crc": 5800,
+      "est_hours": 4.9,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Sistema de montaje modular articulado para grabar contenido, reuniones, toma cenital de productos de emprendimiento o monitoreo de impresora 3D.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/590f9d045b404/images/1000X1000-apc-0010a-1.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/590f9d045b404/images/1000X1000-apc-0015a-1.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/590f9d045b404/images/1000X1000-apc-0014a-1.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-081",
+      "slug": "mini-stand-llavero-celular-pack-x3",
+      "name": "Mini Stand Llavero para Celular (Pack x3 Corporativo)",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 6500,
+      "unit_cost_crc": 2400,
+      "est_hours": 2.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 12,
+      "is_featured": false,
+      "description": "Pack de 3 llaveros funcionales que se convierten en soporte de bolsillo para celular. Muy cotizado para regalías corporativas, ferias PyME, eventos y recordatorios.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fdba67a1ad/images/1000X1000-0af7cf2ccaff7bdf1ac0f831d450434da36445a5.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fdba67a1ad/images/1000X1000-f7cc7b9704c8251a55cc3526df8edb1d9fe8a5a9.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/579fdba67a1ad/images/1000X1000-680683a55aa63347cb749642c272e014d462b67a.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-026",
+      "slug": "elevador-laptop-ventilado-15",
+      "name": "Elevador Ergonómico Ventilado para Laptop",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 12400,
+      "unit_cost_crc": 5100,
+      "est_hours": 4.4,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Base ergonómica inclinada impresa en PETG resistente que mejora la postura y el flujo de aire de laptops de 13 a 16 pulgadas en oficina, teletrabajo o universidad.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5a886f6ac9fa9/images/1000X1000-img-20180217-092854.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5a886f6ac9fa9/images/1000X1000-img-20180217-092837.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5a886f6ac9fa9/images/1000X1000-img-20180217-092906.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P5_PYME_OFICINA",
+      "sku": "P3D-003",
+      "slug": "organizador-cables-escritorio",
+      "name": "Organizador Modular de Cables de Escritorio (Set x3)",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 6900,
+      "unit_cost_crc": 2700,
+      "est_hours": 2,
+      "stock_mode": "STOCK",
+      "stock_qty": 10,
+      "is_featured": false,
+      "description": "Clips prensacables modulares para borde de escritorio que mantienen cargadores USB-C, HDMI y audio ordenados sin caerse detrás de la mesa.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/organizador-cables-escritorio/03-detalle.jpg"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/clip-cables-klamma/02.webp"
+        },
+        {
+          "type": "file",
+          "src": "C:/Documentos/Vertice-pruebas-backup/experimentos/stack-mvp/frontend/public/images/products/clip-cables-klamma/03.webp"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P6_ESTUDIANTE_ELECTRONICA",
+      "sku": "P3D-021",
+      "slug": "carcasa-raspberry-pi-5-ventilador",
+      "name": "Carcasa Raspberry Pi 5 con Montaje Ventilador",
+      "category": "Electrónica y Makers",
+      "default_polymer": "PETG",
+      "base_price_crc": 10500,
+      "unit_cost_crc": 4200,
+      "est_hours": 2.6,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": true,
+      "description": "Gabinete ventilado con patrón panal en PETG para Raspberry Pi 5, acceso limpio a puertos USB/HDMI/GPIO y soporte interno para ventilador activo.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/carcasa-raspberry-pi-5-ventilador/02-vista.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P6_ESTUDIANTE_ELECTRONICA",
+      "sku": "P3D-018",
+      "slug": "caja-proyecto-iot-intemperie-asa",
+      "name": "Carcasa Abatible Ventilada para Raspberry Pi / IoT",
+      "category": "Electrónica y Makers",
+      "default_polymer": "PETG",
+      "base_price_crc": 11200,
+      "unit_cost_crc": 4600,
+      "est_hours": 3.3,
+      "stock_mode": "ON_DEMAND",
+      "stock_qty": 0,
+      "is_featured": false,
+      "description": "Caja protectora con bisagra abatible impresa en PETG para prototipos IoT, Raspberry Pi 3B+/4 y proyectos universitarios de electrónica e ingeniería.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ec153bc2b6de/images/1000X1000-img-20200514-204308.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ec153bc2b6de/images/1000X1000-img-20200514-204407.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ec153bc2b6de/images/1000X1000-img-20200514-204325.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P6_ESTUDIANTE_ELECTRONICA",
+      "sku": "P3D-020",
+      "slug": "carcasa-arduino-uno-tapa-acrilico",
+      "name": "Carcasa Protectora Arduino Uno R3",
+      "category": "Electrónica y Makers",
+      "default_polymer": "PETG",
+      "base_price_crc": 7500,
+      "unit_cost_crc": 3000,
+      "est_hours": 2.3,
+      "stock_mode": "STOCK",
+      "stock_qty": 8,
+      "is_featured": false,
+      "description": "Estuche rígido con aperturas exactas para puerto USB, alimentación, botón reset y pines del Arduino Uno R3. Indispensable para laboratorios de universidad, colegios técnicos y robótica.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f662d087d162/images/1000X1000-arduino-uno-r3.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f662d087d162/images/1000X1000-carcasa-arduino-uno.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5f662d087d162/images/1000X1000-img-20200919-121559783.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P6_ESTUDIANTE_ELECTRONICA",
+      "sku": "P3D-082",
+      "slug": "carcasa-compacta-arduino-nano-petg",
+      "name": "Carcasa Compacta para Arduino Nano (PETG)",
+      "category": "Electrónica y Makers",
+      "default_polymer": "PETG",
+      "base_price_crc": 5200,
+      "unit_cost_crc": 1900,
+      "est_hours": 1.4,
+      "stock_mode": "STOCK",
+      "stock_qty": 10,
+      "is_featured": false,
+      "description": "Protector compacto a presión para placa Arduino Nano con salida USB y pines ordenados para robots seguidores de línea, sensores y maquetas electrónicas.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ffdf33e357d0/images/1000X1000-img-20210112-101136449.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ffdf33e357d0/images/1000X1000-img-20210112-100954069.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ffdf33e357d0/images/1000X1000-img-20210112-101051642.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P6_ESTUDIANTE_ELECTRONICA",
+      "sku": "P3D-037",
+      "slug": "guia-soldadura-tercera-mano-pinzas",
+      "name": "Dispensador Mecánico de Estaño para Soldadura",
+      "category": "Electrónica y Makers",
+      "default_polymer": "PETG",
+      "base_price_crc": 9800,
+      "unit_cost_crc": 4000,
+      "est_hours": 3.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 5,
+      "is_featured": false,
+      "description": "Dispensador con manivela impreso en PETG para dosificar rollo de estaño de forma limpia y precisa en banco de soldadura electrónica y reparación de tarjetas.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d6401fd23d76/images/1000X1000-parts-angle-update.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d6401fd23d76/images/1000X1000-parts-topdown.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5d6401fd23d76/images/1000X1000-head-thumb.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-083",
+      "slug": "soporte-anti-sag-gpu-tarjeta-grafica",
+      "name": "Soporte Anti-Sag para Tarjeta Gráfica GPU (PETG / ABS)",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PETG",
+      "base_price_crc": 6500,
+      "unit_cost_crc": 2400,
+      "est_hours": 1.9,
+      "stock_mode": "STOCK",
+      "stock_qty": 8,
+      "is_featured": true,
+      "description": "Pilar soporte anti-sag impreso en PETG/ABS resistente al calor interno del gabinete PC para evitar que tarjetas gráficas RTX o Radeon pesadas doblen el puerto PCIe. Personalizable en altura y color.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c530ff85cd62/images/1000X1000-3e5787f0055532d000f792835083cc6a80baf28c.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c530ff85cd62/images/1000X1000-7f9cc6650b60e7d6be5b9deda29e1a1526e6d7a3.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c530ff85cd62/images/1000X1000-62da02be52ec2627015a79f20f440b1054e36896.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-084",
+      "slug": "soporte-pared-headset-audifonos-gamer",
+      "name": "Soporte de Pared para Headset / Audífonos Gamer",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 6200,
+      "unit_cost_crc": 2300,
+      "est_hours": 1.8,
+      "stock_mode": "STOCK",
+      "stock_qty": 10,
+      "is_featured": true,
+      "description": "Montaje minimalista de pared con curva ancha que protege la diadema de headsets gamer o audífonos de estudio sin ocupar espacio en el escritorio.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/60a16d341bec0/images/1000X1000-whatsapp-image-2021-05-16-at-19-06-24-1.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/60a16d341bec0/images/1000X1000-whatsapp-image-2021-05-16-at-19-06-23-3.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/60a16d341bec0/images/1000X1000-whatsapp-image-2021-05-16-at-19-06-23-1.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-085",
+      "slug": "gancho-bajo-escritorio-headset-gamer",
+      "name": "Gancho Bajo Escritorio para Headset Gamer y Cables",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 5900,
+      "unit_cost_crc": 2200,
+      "est_hours": 1.7,
+      "stock_mode": "STOCK",
+      "stock_qty": 9,
+      "is_featured": false,
+      "description": "Soporte estructural de bajo perfil en PETG que se instala debajo del escritorio para colgar audífonos gamer y el cable enrollado manteniendo el setup limpio.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c175bb6de551/images/1000X1000-f72c3f540c2fd2f86bfd1b39184b19d4-preview-featured.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c175bb6de551/images/1000X1000-9d24b461d6eb395559c8917c9dfab2db-preview-featured.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5c175bb6de551/images/1000X1000-7e28318bda8fc26a55df1d524977c9fb-preview-featured.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-086",
+      "slug": "mouse-bungee-flexible-setup-pc-gamer",
+      "name": "Mouse Bungee Flexible Anti-Arrastre para PC Gamer",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PETG",
+      "base_price_crc": 6800,
+      "unit_cost_crc": 2600,
+      "est_hours": 2.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 7,
+      "is_featured": false,
+      "description": "Brazo elástico elevacable impreso en PETG para mouse gamer con cable, elimina el roce contra el borde del escritorio en juegos competitivos FPS.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ad17ced5f691/images/1000X1000-dsc6361.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ad17ced5f691/images/1000X1000-dsc6364.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5ad17ced5f691/images/1000X1000-dsc6356.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-087",
+      "slug": "peines-cables-sleeved-pc-gamer-set-x6",
+      "name": "Peines Organizadores de Cables Sleeved PC (Set x6)",
+      "category": "Escritorio y Setup",
+      "default_polymer": "PETG",
+      "base_price_crc": 5400,
+      "unit_cost_crc": 1900,
+      "est_hours": 1.5,
+      "stock_mode": "STOCK",
+      "stock_qty": 12,
+      "is_featured": false,
+      "description": "Juego de 6 peines organizadores para cables mallados de fuente de poder 24-pin y GPU 8-pin, ideal para modding y cable management profesional en PC gamer.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5bf9c382da7ba/images/1000X1000-img-20181127-120254.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5bf9c382da7ba/images/1000X1000-img-20181127-120204.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5bf9c382da7ba/images/1000X1000-img-20181127-120149.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "profile": "P4_GAMER_SETUP",
+      "sku": "P3D-088",
+      "slug": "bloque-organizador-cartuchos-nintendo-switch",
+      "name": "Bloque Retro Organizador de Cartuchos Nintendo Switch y MicroSD",
+      "category": "Coleccionables y Gaming",
+      "default_polymer": "PLA+",
+      "base_price_crc": 8900,
+      "unit_cost_crc": 3500,
+      "est_hours": 3.1,
+      "stock_mode": "STOCK",
+      "stock_qty": 6,
+      "is_featured": false,
+      "description": "Caja coleccionable inspirada en bloque retro con ranuras precisas para guardar cartuchos de Nintendo Switch y tarjetas microSD. Excelente regalo gamer.",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5b4791e8a543b/images/1000X1000-e7ca8448-70c2-46ba-9b7c-4e4bdd263ed7.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5b4791e8a543b/images/1000X1000-f3171a46-62ce-488b-9cd9-b2dd8130a1f9.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://assets.myminifactory.com/object-images/5b4791e8a543b/images/1000X1000-d1d70200-91fc-4408-ad80-ec7c71201602.jpg"
+        }
+      ]
+    }
+  ],
+  "supplies": [
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLA-BLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETG-BLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-ABS-BLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-ASA-BLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-TPU-BLK-500G",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLACF-BLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640983874.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blk-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLA-GRY-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETG-GRY-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-ASA-GRY-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETGCF-GRY-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLA-SLK-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLA-WHT-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETG-WHT-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-ABS-WHT-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/02-vista.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-ASA-WHT-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/02-vista.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/03-detalle.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETG-CLR-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-TPU-CLR-500G",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/03-detalle.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-wht-1kg/01-principal.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v11.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PLA-BLU-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-PETG-BLU-1KG",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "FIL-TPU-BLU-500G",
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg/960px-Split_filament_spool_holder_for_MakerBot_Replicator_3D_printer_-_8640984986.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg/960px-Universal_stand-alone_filament_spool_holder_%28Fully_3D-printable%29_v04.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "REP-HOTEND-MK8",
+      "upsert": {
+        "name": "Kit Hotend y Boquilla de Latón 0.4 mm para Impresora FDM",
+        "supply_type": "BOQUILLA",
+        "polymer": null,
+        "color_name": "Latón / Aluminio",
+        "diameter_mm": 0.4,
+        "cost_crc": 4800,
+        "price_crc": 8900,
+        "stock_qty": 11,
+        "min_stock": 3
+      },
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Hotend.jpg/960px-Hotend.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://upload.wikimedia.org/wikipedia/commons/d/de/J-Head_Nozzle.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Extruder_Build%2C_Part_Two_%28Hot_End%29_%285797084659%29.jpg/960px-Extruder_Build%2C_Part_Two_%28Hot_End%29_%285797084659%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "REP-CORREA-GT2",
+      "upsert": {
+        "name": "Correa Dentada GT2 6 mm (2 metros) + 2 Poleas Aluminio",
+        "supply_type": "REPUESTO",
+        "polymer": null,
+        "color_name": "Negro / Aluminio",
+        "diameter_mm": null,
+        "cost_crc": 3400,
+        "price_crc": 5900,
+        "stock_qty": 14,
+        "min_stock": 3
+      },
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/8373/8452807185_68366f824d_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/8390/8453911432_d5c6023be3_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/8509/8453809190_e4b06d1d50_b.jpg"
+        }
+      ]
+    },
+    {
+      "status": "APPROVED",
+      "sku": "REP-NEMA17-42MM",
+      "upsert": {
+        "name": "Motor Paso a Paso NEMA 17 (42×40 mm) + Polea GT2 para Impresora 3D",
+        "supply_type": "REPUESTO",
+        "polymer": null,
+        "color_name": "Negro / Acero",
+        "diameter_mm": null,
+        "cost_crc": 6800,
+        "price_crc": 11900,
+        "stock_qty": 9,
+        "min_stock": 2
+      },
+      "photos": [
+        {
+          "type": "url",
+          "src": "https://live.staticflickr.com/8511/8452796683_fdd4141672_b.jpg"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Nema_17_Stepper_Motor.jpg/960px-Nema_17_Stepper_Motor.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        },
+        {
+          "type": "url",
+          "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Arduino_UNO_compatible_board%2C_CNC_shield_stepper_motor_controller%2C_and_a_NEMA_17_stepper_motor.jpg/960px-Arduino_UNO_compatible_board%2C_CNC_shield_stepper_motor_controller%2C_and_a_NEMA_17_stepper_motor.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        }
+      ]
+    }
+  ]
+}

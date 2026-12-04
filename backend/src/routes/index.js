@@ -5,6 +5,7 @@ const meRoutes = require('./meRoutes');
 const quoteRoutes = require('./quoteRoutes');
 const checkoutRoutes = require('./checkoutRoutes');
 const adminRoutes = require('./adminRoutes');
+const aiRoutes = require('./aiRoutes');
 const { authenticate, requierePermiso } = require('../middlewares/authMiddleware');
 const authService = require('../services/authService');
 
@@ -73,5 +74,6 @@ router.use('/me', meRoutes);
 router.use('/quotes', quoteRoutes);
 router.use('/checkout', checkoutRoutes);
 router.use('/admin', adminRoutes);
+router.use('/ai', aiRoutes);
 
 module.exports = router;

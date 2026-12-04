@@ -105,3 +105,11 @@ Cada módulo se prueba antes de pasar al siguiente:
 - Con el Hito 1 andando, definimos entre:
   - **Opción híbrida recomendada:** Frontend en **Vercel** (HTTPS fijo automático desde `main`) + BD/Storage en **Supabase** + Backend en **Render** (URL HTTPS fija sin depender de corte eléctrico/router en casa) + **n8n** en PC de casa (con Cloudflare Tunnel) o en la nube.
   - **Opción PC de casa como server con Cloudflare Tunnel:** viable para n8n o pruebas pesadas, evaluando si conviene comprar un dominio barato (`~US$2–5/año`) para tener subdominio HTTPS fijo en lugar de `trycloudflare.com` temporal.
+
+---
+
+## 7. Pendientes anotados para pulir luego
+
+- **Pasarela PayPal Sandbox (`05B` Checkout):** revisar y probar a fondo el flujo de pago con PayPal Sandbox cuando se tenga acceso a la cuenta/clave PayPal Sandbox.
+- **Reseñas verificadas y Preguntas y Respuestas (`04` Detalle):** probar y cerrar ambos flujos después de terminar de validar el login, la separación de sesiones por cuenta y el perfil de administrador (`admin` / `taller`).
+- **Catálogo Pro (fotos reales >= 3 c/u):** completado (`42` piezas 3D + `23` insumos reales verificados en Supabase Storage vía `syncCatalogPro.js`).

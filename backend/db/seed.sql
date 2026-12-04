@@ -834,8 +834,8 @@ VALUES
     14500.00,
     9,
     3,
-    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.png',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.png","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/02-vista.jpg"]'::jsonb,
+    'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.jpg',
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-prp-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -891,7 +891,7 @@ VALUES
     8,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/03-detalle.png"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-blu-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -905,7 +905,7 @@ VALUES
     2,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-grn-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -919,7 +919,7 @@ VALUES
     7,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-red-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -933,7 +933,7 @@ VALUES
     6,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-yel-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -947,7 +947,7 @@ VALUES
     5,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-pla-slk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -961,7 +961,7 @@ VALUES
     11,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-gry-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -989,7 +989,7 @@ VALUES
     7,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-clr-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1003,7 +1003,7 @@ VALUES
     6,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-blu-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1031,7 +1031,7 @@ VALUES
     9,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-wht-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1045,7 +1045,7 @@ VALUES
     5,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-red-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1059,7 +1059,7 @@ VALUES
     4,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petg-oli-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1073,7 +1073,7 @@ VALUES
     6,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-blk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1087,7 +1087,7 @@ VALUES
     4,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-wht-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1101,7 +1101,7 @@ VALUES
     2,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-asa-gry-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1115,7 +1115,7 @@ VALUES
     8,
     3,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-blk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1129,7 +1129,7 @@ VALUES
     5,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-wht-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1143,7 +1143,7 @@ VALUES
     4,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-abs-org-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1157,7 +1157,7 @@ VALUES
     5,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blk-500g/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1171,7 +1171,7 @@ VALUES
     4,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-clr-500g/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1185,7 +1185,7 @@ VALUES
     1,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-blu-500g/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1199,7 +1199,7 @@ VALUES
     3,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-tpu-red-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1213,7 +1213,7 @@ VALUES
     5,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-placf-blk-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
@@ -1227,7 +1227,7 @@ VALUES
     4,
     2,
     'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/01-principal.jpg',
-    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/02-vista.jpg"]'::jsonb,
+    '["https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/01-principal.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/02-vista.jpg","https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/supplies/fil-petgcf-gry-1kg/03-detalle.jpg"]'::jsonb,
     true
   ),
   (
