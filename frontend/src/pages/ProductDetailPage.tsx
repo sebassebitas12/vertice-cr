@@ -480,22 +480,65 @@ function ProductDetailContent({
         <span className="font-medium text-[var(--text-primary)]">{title}</span>
       </nav>
 
-      {/* BLOQUE PRINCIPAL EQUILIBRADO: GALERÍA 4:3 + CAJA COMPACTA DE COMPRA */}
+      {/* BLOQUE PRINCIPAL EQUILIBRADO: GALERÍA ALINEADA + CAJA COMPACTA DE COMPRA */}
       <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
-        {/* Izquierda (7 cols): Galería proporcionada + 3 garantías con tarifas reales */}
+        {/* Izquierda (7 cols): Foto principal a todo el ancho + miniaturas horizontales + 3 garantías al ras */}
         <div className="lg:col-span-7 space-y-3.5">
-          <div className="flex flex-col-reverse gap-3 sm:flex-row">
-            {gallery.length > 1 && (
-              <div className="flex gap-2.5 overflow-x-auto sm:w-18 sm:flex-col shrink-0">
+          <div className="relative w-full overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] aspect-[16/10]">
+            {activePhoto && (
+              <img
+                src={activePhoto}
+                alt={title}
+                onClick={() => setLightboxOpen(true)}
+                className="h-full w-full cursor-zoom-in object-cover"
+              />
+            )}
+            <span className="absolute left-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+              {activeProduct
+                ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
+                  ? `${selectedPolymer} · ${activeProduct.stockQty} ${isEs ? 'en stock' : 'in stock'}`
+                  : `${selectedPolymer} · ${isEs ? 'Bajo pedido' : 'Made to order'}`
+                : activeSupply?.polymer ?? activeSupply?.supplyType}
+            </span>
+
+            {activeSupply && stockQty !== null && (
+              <span
+                className={`absolute right-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold backdrop-blur-sm ${
+                  lowStock ? 'text-amber-300' : 'text-emerald-300'
+                }`}
+              >
+                {stockQty <= 0
+                  ? isEs
+                    ? 'Agotado'
+                    : 'Out of stock'
+                  : lowStock
+                  ? `${isEs ? 'Quedan' : 'Left'} ${stockQty}`
+                  : `${stockQty} ${isEs ? 'en stock' : 'in stock'}`}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-black/80 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm hover:bg-[var(--accent)] transition cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>{isEs ? 'Ampliar' : 'Zoom'}</span>
+            </button>
+          </div>
+
+          {gallery.length > 1 && (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex gap-2.5 overflow-x-auto py-0.5">
                 {gallery.map((url, idx) => (
                   <button
                     key={url}
                     type="button"
                     onClick={() => setActiveImageIdx(idx)}
-                    className={`relative aspect-square w-16 sm:w-18 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-surface)] transition cursor-pointer ${
+                    className={`relative h-16 w-22 shrink-0 overflow-hidden rounded-xl border bg-[var(--bg-surface)] transition cursor-pointer ${
                       idx === activeImageIdx
-                        ? 'ring-2 ring-[var(--accent)] opacity-100'
-                        : 'opacity-65 hover:opacity-100'
+                        ? 'border-[var(--accent)] ring-1 ring-[var(--accent)] opacity-100'
+                        : 'border-[var(--hairline)] opacity-65 hover:opacity-100'
                     }`}
                   >
                     <img
@@ -506,78 +549,39 @@ function ProductDetailContent({
                   </button>
                 ))}
               </div>
-            )}
-
-            <div className="relative flex-1 overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] aspect-[4/3]">
-              {activePhoto && (
-                <img
-                  src={activePhoto}
-                  alt={title}
-                  className="h-full w-full object-cover"
-                />
-              )}
-              <span className="absolute left-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">
-                {activeProduct
-                  ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
-                    ? `${selectedPolymer} · ${activeProduct.stockQty} ${isEs ? 'en stock' : 'in stock'}`
-                    : `${selectedPolymer} · ${isEs ? 'Bajo pedido' : 'Made to order'}`
-                  : activeSupply?.polymer ?? activeSupply?.supplyType}
+              <span className="hidden shrink-0 text-[11px] text-[var(--text-muted)] sm:inline">
+                {activeImageIdx + 1} / {gallery.length} · {isEs ? 'Clic en la foto para ampliar' : 'Click photo to zoom'}
               </span>
-
-              {activeSupply && stockQty !== null && (
-                <span
-                  className={`absolute right-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold backdrop-blur-sm ${
-                    lowStock ? 'text-amber-300' : 'text-emerald-300'
-                  }`}
-                >
-                  {stockQty <= 0
-                    ? isEs
-                      ? 'Agotado'
-                      : 'Out of stock'
-                    : lowStock
-                    ? `${isEs ? 'Quedan' : 'Left'} ${stockQty}`
-                    : `${stockQty} ${isEs ? 'en stock' : 'in stock'}`}
-                </span>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-black/80 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm hover:bg-[var(--accent)] transition cursor-pointer"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span>{isEs ? 'Ampliar' : 'Zoom'}</span>
-              </button>
             </div>
-          </div>
+          )}
 
-          {/* 3 garantías claras sin duplicarlas en la caja derecha */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
+          {/* 3 garantías alineadas exactamente al mismo ancho de la foto principal */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <div>
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                   Retiro gratis · ₡0
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Desamparados, San José</p>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">Desamparados, SJ</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <Truck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <div>
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  Envío CR · desde ₡2 800
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  Envío desde ₡2 800
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Correos de Costa Rica</p>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">Correos de CR</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <div>
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  PayPal y SINPE Móvil
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  SINPE y PayPal
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Garantía real 1 a 1</p>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">Garantía real 1 a 1</p>
               </div>
             </div>
           </div>

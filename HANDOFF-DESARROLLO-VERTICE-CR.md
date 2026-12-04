@@ -110,5 +110,6 @@ Cada módulo se prueba antes de pasar al siguiente:
 
 ## 7. Pendientes anotados para pulir luego
 
-- **Pasarela PayPal Sandbox (`05B` Checkout):** revisar y mejorar el flujo/experiencia de pago con PayPal Sandbox (integración oficial de botones/popup o captura fluida) después de cerrar el bloque actual.
-- **Catálogo Pro (fotos reales ≥ 3 c/u):** ejecutar [docs/PLAN-CATALOGO-PRO.md](docs/PLAN-CATALOGO-PRO.md) con `MYMINIFACTORY_API_KEY` y marcado visual `APPROVED`/`REJECTED`.
+- **Pasarela PayPal Sandbox (`05B` Checkout):** revisar y probar a fondo el flujo de pago con PayPal Sandbox cuando se tenga acceso a la cuenta/clave PayPal Sandbox.
+- **Reseñas verificadas y Preguntas y Respuestas (`04` Detalle):** probar y cerrar ambos flujos después de terminar de validar el login, la separación de sesiones por cuenta y el perfil de administrador (`admin` / `taller`).
+- **Catálogo Pro (fotos reales >= 3 c/u):** completado (`42` piezas 3D + `23` insumos reales verificados en Supabase Storage vía `syncCatalogPro.js`).
