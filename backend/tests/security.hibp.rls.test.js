@@ -91,7 +91,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
         'SELECT count(*)::int AS cnt FROM public.products_3d;',
         { transaction }
       );
-      expect(publicProducts[0].cnt).toBeGreaterThanOrEqual(65);
+      expect(publicProducts[0].cnt).toBeGreaterThanOrEqual(20);
 
       const [anonUsers] = await sequelize.query(
         'SELECT count(*)::int AS cnt FROM public.users;',

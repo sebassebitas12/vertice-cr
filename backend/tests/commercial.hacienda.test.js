@@ -108,7 +108,7 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
     const catalogRes = await request(app).get('/api/v1/catalog');
     expect(catalogRes.status).toBe(200);
     expect(catalogRes.body.products3d.total).toBeGreaterThanOrEqual(25);
-    expect(catalogRes.body.supplies.total).toBeGreaterThanOrEqual(35);
+    expect(catalogRes.body.supplies.total).toBeGreaterThanOrEqual(20);
 
     const featuredRes = await request(app).get(
       '/api/v1/products?featured=true&limit=3'

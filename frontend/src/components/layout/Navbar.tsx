@@ -24,9 +24,10 @@ import { getInitials } from '../../utils/format';
 export default function Navbar() {
   const { pathname } = useLocation();
   const { user, signOut } = useAuth();
-  const { totalCount } = useCart();
+  const { totalCount, openDrawer } = useCart();
   const {
     theme,
+    resolvedTheme,
     locale,
     fontScale,
     reducedMotion,
@@ -95,7 +96,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[color:var(--bg-canvas)]/82">
+      <header className="sticky top-0 z-40 w-full border-b border-[var(--hairline)] backdrop-blur-md bg-[color:var(--bg-canvas)]/88">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link
             to="/"
@@ -104,7 +105,7 @@ export default function Navbar() {
             aria-label="Vértice CR Inicio"
           >
             <img
-              src="/brand/vertice-logo-flat.png"
+              src={resolvedTheme === 'light' ? '/brand/vertice-logo-light.png' : '/brand/vertice-logo-flat.png'}
               alt="Vértice CR"
               className="h-8 w-auto object-contain"
             />
@@ -113,7 +114,7 @@ export default function Navbar() {
           {/* Cápsula central mate solo en PC */}
           <nav
             aria-label="Navegación principal"
-            className="hidden md:flex items-center gap-1 rounded-full bg-[var(--bg-surface)] p-1"
+            className="hidden md:flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 shadow-xs"
           >
             <Link to="/" onClick={closeMenus} className={navLinkClass(pathname === '/')}>
               {labels.home}
@@ -144,11 +145,14 @@ export default function Navbar() {
 
           {/* Derecha: Carrito + Preferencias + Iniciar sesión (invitado) o Cuenta (logueado) */}
           <div className="relative flex items-center gap-2" ref={rightAreaRef}>
-            <Link
-              to="/carrito"
-              onClick={closeMenus}
-              aria-label="Ver carrito"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
+            <button
+              type="button"
+              onClick={() => {
+                closeMenus();
+                openDrawer();
+              }}
+              aria-label="Abrir carrito"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
             >
               <ShoppingCart className="h-4 w-4" />
               {totalCount > 0 && (
@@ -156,7 +160,7 @@ export default function Navbar() {
                   {totalCount > 99 ? '99+' : totalCount}
                 </span>
               )}
-            </Link>
+            </button>
 
             <button
               type="button"
@@ -167,7 +171,7 @@ export default function Navbar() {
               aria-expanded={prefsOpen}
               aria-label={labels.prefsTitle}
               title={labels.prefsTitle}
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition cursor-pointer ${
+              className={`flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hairline)] transition cursor-pointer ${
                 prefsOpen || voiceMode
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
@@ -185,7 +189,7 @@ export default function Navbar() {
                 }}
                 aria-expanded={accountOpen}
                 aria-label={labels.account}
-                className="flex items-center gap-2 rounded-full bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                className="flex items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent)]">
                   {getInitials(user.fullName)}
@@ -212,7 +216,7 @@ export default function Navbar() {
 
             {/* Desplegable de Preferencias y Accesibilidad */}
             {prefsOpen && (
-              <div className="absolute right-0 top-13 z-50 w-76 max-w-[calc(100vw-2rem)] rounded-2xl bg-[var(--bg-dropdown)] p-4 shadow-[var(--shadow-soft)]">
+              <div className="absolute right-0 top-13 z-50 w-76 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] p-4 shadow-[var(--shadow-soft)]">
                 <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {labels.prefsTitle}
                 </p>
@@ -361,7 +365,7 @@ export default function Navbar() {
 
             {/* Desplegable de Cuenta SOLO cuando hay sesión activa */}
             {user && accountOpen && (
-              <div className="absolute right-0 top-13 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-[var(--bg-dropdown)] p-3.5 shadow-[var(--shadow-soft)]">
+              <div className="absolute right-0 top-13 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] p-3.5 shadow-[var(--shadow-soft)]">
                 <div className="pb-3 mb-2 border-b border-[var(--hairline)] px-1">
                   <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
                     {user.fullName}

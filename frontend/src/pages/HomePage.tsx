@@ -388,8 +388,8 @@ export default function HomePage() {
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
               {isEs
-                ? '65 diseños probados en tolerancias, resistencia y acabado. Si pedís tal cual va directo al carrito; si ocupás cambios de medida pasa a cotización humana.'
-                : '65 workshop-tested designs. Standard orders go straight to cart; custom sizing goes through human quote review.'}
+                ? `${products.length || 28} diseños probados en tolerancias, resistencia y acabado. Si pedís tal cual va directo al carrito; si ocupás cambios de medida pasa a cotización humana.`
+                : `${products.length || 28} workshop-tested designs. Standard orders go straight to cart; custom sizing goes through human quote review.`}
             </p>
           </div>
           <Link
@@ -622,10 +622,10 @@ export default function HomePage() {
                 key={poly.key}
                 type="button"
                 onClick={() => setSelectedPolymer((prev) => (prev === poly.key ? null : poly.key))}
-                className={`rounded-2xl p-4 text-center transition cursor-pointer ${
+                className={`rounded-2xl border p-4 text-center transition cursor-pointer ${
                   active
-                    ? 'bg-[var(--bg-surface-hover)] ring-1 ring-[var(--accent)]'
-                    : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]'
+                    ? 'border-[var(--accent)] bg-[var(--bg-surface-hover)] ring-1 ring-[var(--accent)]'
+                    : 'border-[var(--hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]'
                 }`}
               >
                 <p className="font-display text-lg font-bold text-[var(--accent)]">{poly.key}</p>

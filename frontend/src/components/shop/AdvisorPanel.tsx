@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Layers, Send, Sparkles, X } from 'lucide-react';
 import { askShopAdvisor } from '../../api/catalogApi';
@@ -22,6 +22,7 @@ interface AdvisorPanelProps {
   selectedCategory: string | null;
   selectedPolymer: string | null;
   searchText: string;
+  autoAskPrompt?: { text: string; seq: number } | null;
   polymerCards: PolymerGuideItem[];
   onSelectPolymer: (polymer: string) => void;
   onApplyFilters: (filters: AdvisorSuggestedFilters) => void;
@@ -31,16 +32,20 @@ interface AdvisorPanelProps {
 type AdvisorTab = 'ask' | 'compare';
 
 const QUICK_PROMPTS_ES = [
-  'Portavasos para el carro al sol',
-  'Filamento PETG en stock',
-  'Soporte resistente para escritorio',
+  'Regalo para mi mamá o novia',
+  'Soporte para casco de moto o carro al sol',
+  'Filamentos PETG y boquillas en stock',
+  'Organizador gamer o setup de oficina PyME',
+  'Carcasas Arduino / Raspberry Pi para la U',
   '¿Cuánto cuesta el envío o retiro?',
 ];
 
 const QUICK_PROMPTS_EN = [
-  'Car cup holder resistant to direct sun',
-  'PETG filament in stock',
-  'Sturdy desk mount',
+  'Gift ideas for mom or partner',
+  'Motorcycle helmet rack or sun-proof car gear',
+  'PETG filaments and nozzles in stock',
+  'Gaming controller stand or PyME office desk',
+  'Arduino / Raspberry Pi cases for university',
   'Shipping cost and Desamparados pickup',
 ];
 
@@ -50,16 +55,20 @@ export default function AdvisorPanel({
   selectedCategory,
   selectedPolymer,
   searchText,
+  autoAskPrompt,
   polymerCards,
   onSelectPolymer,
   onApplyFilters,
   onClose,
 }: AdvisorPanelProps) {
   const [innerTab, setInnerTab] = useState<AdvisorTab>('ask');
-  const [question, setQuestion] = useState(() => (searchText.trim() ? searchText.trim() : ''));
+  const [question, setQuestion] = useState(() =>
+    autoAskPrompt?.text?.trim() || (searchText.trim() ? searchText.trim() : '')
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AdvisorResponse | null>(null);
+  const lastAutoSeqRef = useRef<number>(0);
 
   const runAdvisor = async (promptText: string) => {
     const clean = promptText.trim();
@@ -105,6 +114,15 @@ export default function AdvisorPanel({
     e.preventDefault();
     void runAdvisor(question);
   };
+
+  useEffect(() => {
+    if (autoAskPrompt && autoAskPrompt.seq !== lastAutoSeqRef.current && autoAskPrompt.text.trim().length >= 3) {
+      lastAutoSeqRef.current = autoAskPrompt.seq;
+      setInnerTab('ask');
+      void runAdvisor(autoAskPrompt.text.trim());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAskPrompt?.seq]);
 
   const quickPrompts = isEs ? QUICK_PROMPTS_ES : QUICK_PROMPTS_EN;
 

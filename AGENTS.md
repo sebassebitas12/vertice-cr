@@ -40,3 +40,6 @@ Consultar `docs/02-REQUISITOS-OFICIALES-FWD.md` y `docs/SEGURIDAD-Y-HACKATON-VER
   - `helmet` con CSP, validación Zod en backend y cero `dangerouslySetInnerHTML`.
 - **Secretos:** nunca leer, imprimir ni subir `.env` ni credenciales reales; mantener `backend/.env.example` limpio.
 - **Flujo Git obligatorio:** `main` (estable) -> `develop` (integración) -> `feature/...` / `fix/...`, con commits claros y Pull Requests. Prohibido `git push --force`.
+- **Modelos de IA siempre en `.env`:** prohibido quemar nombres de modelo LLM en código JS; leer siempre desde `DEEPSEEK_MODEL` (vigente: `deepseek-flash`) y `GEMINI_MODEL` (ej. `gemini-2.5-flash`) en `backend/src/config/env.js`, verificando vigencia en documentación oficial.
+- **Imágenes del catálogo (prohibido usar APIs de generación):** nunca usar `GEMINI_API_KEY` ni otra API para generar fotos de productos. Toda imagen de catálogo debe ser real, revisada visualmente y marcada como aprobada antes de subirla a Supabase (ver skill `curacion-catalogo-3d`).
+- **Validar APIs externas antes de diseñar scripts:** probar siempre `HTTP 200` y ausencia de bloqueo Cloudflare anti-bot (`403`) antes de proponer o programar un integrador; nunca intentar evadir retos anti-bot.

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
+import CartDrawer from './components/shop/CartDrawer';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import VoiceReaderOverlay from './components/ui/VoiceReaderOverlay';
 import { AuthProvider } from './context/AuthContext';
@@ -13,6 +14,12 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const ShopPage = lazy(() => import('./pages/ShopPage'));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
 const QuotePage = lazy(() => import('./pages/QuotePage'));
+const CartPage = lazy(() => import('./pages/CartPage'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
+const MyOrdersPage = lazy(() => import('./pages/MyOrdersPage'));
+const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -66,66 +73,17 @@ function AppShell() {
                 element={<ProductDetailPage key="mode-supply" mode="supply" />}
               />
               <Route path="/cotizar" element={<QuotePage />} />
-              <Route
-                path="/carrito"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Carrito de compras"
-                    description="Resumen de piezas e insumos elegidos con ajuste de cantidades y pase a pago. Se arma en el Bloque 3."
-                  />
-                }
-              />
-              <Route
-                path="/checkout"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Finalizar compra"
-                    description="Pago con PayPal o SINPE Móvil, direcciones de envío en Costa Rica y generación de factura. Se arma en el Bloque 3."
-                  />
-                }
-              />
-              <Route
-                path="/acceso"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Acceso y registro"
-                    description="Inicio de sesión seguro con contraseña, Google o verificación en dos pasos. Se arma en el Bloque 3."
-                  />
-                }
-              />
-              <Route
-                path="/mis-pedidos"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Mis pedidos y cotizaciones"
-                    description="Seguimiento de pedidos, aprobación de presupuestos de taller y descarga de factura PDF. Se arma en el Bloque 3."
-                  />
-                }
-              />
-              <Route
-                path="/mi-perfil"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Mi perfil y privacidad"
-                    description="Gestión de datos personales, direcciones de envío y exportación o eliminación de cuenta. Se arma en el Bloque 3."
-                  />
-                }
-              />
-              <Route
-                path="/legal"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 3"
-                    title="Información legal y garantías"
-                    description="Política de privacidad, términos de servicio y garantías de impresión en Costa Rica. Se arma en el Bloque 3."
-                  />
-                }
-              />
+              <Route path="/carrito" element={<CartPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/acceso" element={<AuthPage />} />
+              <Route path="/mis-pedidos" element={<MyOrdersPage />} />
+              <Route path="/cuenta/pedidos" element={<MyOrdersPage />} />
+              <Route path="/mi-perfil" element={<MyProfilePage />} />
+              <Route path="/cuenta/perfil" element={<MyProfilePage />} />
+              <Route path="/legal" element={<LegalPage />} />
+              <Route path="/privacidad" element={<LegalPage />} />
+              <Route path="/terminos" element={<LegalPage />} />
+              <Route path="/garantias" element={<LegalPage />} />
               <Route
                 path="/taller"
                 element={
@@ -151,6 +109,7 @@ function AppShell() {
         </ErrorBoundary>
       </div>
       <Footer />
+      <CartDrawer />
       <VoiceReaderOverlay />
       <CartToast />
     </div>

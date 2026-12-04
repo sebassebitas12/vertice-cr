@@ -54,6 +54,7 @@ const FRAGMENT_SHADER = `
   uniform vec3 uColorPrimary;
   uniform vec3 uColorEdge;
   uniform float uOpacity;
+  uniform float uLightMode;
   varying vec3 vNormal;
   varying vec3 vViewPos;
   varying vec2 vUv;
@@ -64,18 +65,19 @@ const FRAGMENT_SHADER = `
     vec3 V = normalize(vViewPos);
 
     float ndotv = abs(dot(N, V));
-    float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.15);
+    float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), mix(2.15, 1.45, uLightMode));
 
     float edgeDist = abs(vUv.y - 0.5) * 2.0;
-    float softRibbonMask = smoothstep(1.0, 0.18, edgeDist);
-    float silkCrest = smoothstep(0.62, 0.96, edgeDist) * smoothstep(1.0, 0.88, edgeDist);
-    float internalFold = pow(clamp(vFold, 0.0, 1.0), 1.6) * 0.65;
+    float softRibbonMask = smoothstep(1.0, 0.15, edgeDist);
+    float silkCrest = smoothstep(0.55, 0.95, edgeDist) * smoothstep(1.0, 0.86, edgeDist);
+    float internalFold = pow(clamp(vFold, 0.0, 1.0), 1.35) * mix(0.65, 1.05, uLightMode);
+    float bodyFill = mix(0.0, 0.28, uLightMode) * softRibbonMask;
 
-    float intensity = (fresnel * 0.85 + silkCrest * 1.15 + internalFold * 0.75) * softRibbonMask;
-    float horizFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+    float intensity = (bodyFill + fresnel * 0.95 + silkCrest * 1.25 + internalFold * 0.85) * softRibbonMask;
+    float horizFade = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
 
-    vec3 col = mix(uColorPrimary, uColorEdge, clamp(fresnel * 0.75 + silkCrest * 0.9, 0.0, 1.0));
-    float alpha = clamp(intensity * uOpacity * horizFade, 0.0, 0.92);
+    vec3 col = mix(uColorPrimary, uColorEdge, clamp(fresnel * 0.72 + silkCrest * 0.88, 0.0, 1.0));
+    float alpha = clamp(intensity * uOpacity * horizFade, 0.0, 0.94);
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -114,12 +116,19 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
 
     const ribbonGeo = new THREE.PlaneGeometry(11.5, 1.75, 220, 64);
 
-    const layersConfig = [
-      { layer: 0.0, primary: new THREE.Color('#ff6a1f'), edge: new THREE.Color('#ffd0b0'), opacity: 0.78 },
-      { layer: 1.1, primary: new THREE.Color('#e05510'), edge: new THREE.Color('#fff2e6'), opacity: 0.62 },
-      { layer: 2.3, primary: new THREE.Color('#ff7b36'), edge: new THREE.Color('#ffffff'), opacity: 0.52 },
-      { layer: 3.4, primary: new THREE.Color('#9e8c82'), edge: new THREE.Color('#fff8f2'), opacity: 0.36 },
-    ];
+    const layersConfig = lightMode
+      ? [
+          { layer: 0.0, primary: new THREE.Color('#2c2d34'), edge: new THREE.Color('#e55812'), opacity: 0.42 },
+          { layer: 1.1, primary: new THREE.Color('#e55812'), edge: new THREE.Color('#ff8847'), opacity: 0.72 },
+          { layer: 2.3, primary: new THREE.Color('#b8420a'), edge: new THREE.Color('#ff6a1f'), opacity: 0.58 },
+          { layer: 3.4, primary: new THREE.Color('#52525b'), edge: new THREE.Color('#27272a'), opacity: 0.34 },
+        ]
+      : [
+          { layer: 0.0, primary: new THREE.Color('#ff6a1f'), edge: new THREE.Color('#ffd0b0'), opacity: 0.78 },
+          { layer: 1.1, primary: new THREE.Color('#e05510'), edge: new THREE.Color('#fff2e6'), opacity: 0.62 },
+          { layer: 2.3, primary: new THREE.Color('#ff7b36'), edge: new THREE.Color('#ffffff'), opacity: 0.52 },
+          { layer: 3.4, primary: new THREE.Color('#9e8c82'), edge: new THREE.Color('#fff8f2'), opacity: 0.36 },
+        ];
 
     const materials: THREE.ShaderMaterial[] = [];
     layersConfig.forEach((cfg) => {
@@ -135,7 +144,8 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
           uLayer: { value: cfg.layer },
           uColorPrimary: { value: cfg.primary },
           uColorEdge: { value: cfg.edge },
-          uOpacity: { value: lightMode ? cfg.opacity * 0.45 : cfg.opacity },
+          uOpacity: { value: cfg.opacity },
+          uLightMode: { value: lightMode ? 1.0 : 0.0 },
         },
       });
       scene.add(new THREE.Mesh(ribbonGeo, mat));
@@ -157,11 +167,11 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
     particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
 
     const particleMat = new THREE.PointsMaterial({
-      color: 0xffb38a,
+      color: lightMode ? 0xe55812 : 0xffb38a,
       size: 0.045,
       transparent: true,
-      opacity: lightMode ? 0.25 : 0.55,
-      blending: THREE.AdditiveBlending,
+      opacity: lightMode ? 0.35 : 0.55,
+      blending: lightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
     });
 
@@ -219,7 +229,7 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
   }, [reducedMotion, lightMode]);
 
   const bgGradient = lightMode
-    ? 'radial-gradient(ellipse 80% 60% at 70% 42%, rgba(255, 106, 31, 0.12) 0%, rgba(244, 243, 240, 0.72) 55%, var(--bg-canvas) 100%)'
+    ? 'radial-gradient(ellipse 85% 70% at 72% 40%, rgba(229, 88, 18, 0.16) 0%, rgba(214, 210, 202, 0.72) 52%, #e3e0d8 100%)'
     : 'radial-gradient(ellipse 85% 65% at 68% 46%, rgba(255, 106, 31, 0.14) 0%, rgba(32, 22, 18, 0.45) 48%, var(--bg-canvas) 100%)';
 
   return (

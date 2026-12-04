@@ -45,7 +45,7 @@ export default function CustomSelect({
         aria-label={ariaLabel}
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#161820] px-3.5 py-2.5 text-left text-sm text-[var(--text-primary)] transition hover:bg-[#1d202b] cursor-pointer"
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] px-3.5 py-2.5 text-left text-sm text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
       >
         <span className="truncate">{current ? current.label : placeholder}</span>
         <ChevronDown
@@ -58,7 +58,7 @@ export default function CustomSelect({
       {open && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 z-40 mt-1.5 max-h-60 overflow-auto rounded-xl bg-[#161820] p-1.5 shadow-[var(--shadow-soft)]"
+          className="absolute left-0 right-0 z-40 mt-1.5 max-h-60 overflow-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] p-1.5 shadow-[var(--shadow-soft)]"
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -72,13 +72,13 @@ export default function CustomSelect({
                   }}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition cursor-pointer ${
                     active
-                      ? 'bg-[#222532] font-medium text-white'
-                      : 'text-zinc-300 hover:bg-[#1d202a] hover:text-white'
+                      ? 'bg-[var(--bg-surface-hover)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
-                      active ? 'bg-[#ff6a1f]' : 'bg-zinc-600'
+                      active ? 'bg-[var(--accent)]' : 'bg-[var(--text-muted)]/40'
                     }`}
                   />
                   <span className="truncate">{opt.label}</span>

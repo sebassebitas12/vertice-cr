@@ -122,24 +122,31 @@ const PRICE_PRESETS = [
 ] as const;
 
 const QUICK_SEARCH_CHIPS = [
-  'Portavasos',
-  'Raspberry Pi',
+  'Soporte GPU',
+  'Headset pared',
+  'Casco moto',
   'Filamento PETG',
-  'Beyblade',
-  'Escritorio',
-  'Boquilla',
-  'Exterior ASA',
+  'Control PS5',
+  'Arduino',
+  'Taller',
 ];
 
 const SYNONYMS: Record<string, string[]> = {
-  carro: ['auto', 'vehiculo'],
-  auto: ['carro', 'vehiculo'],
+  carro: ['auto', 'vehiculo', 'portavasos', 'basurero'],
+  auto: ['carro', 'vehiculo', 'portavasos', 'basurero'],
+  moto: ['casco', 'gopro'],
+  bici: ['bicicleta', 'casco', 'luz', 'gopro'],
   cel: ['celular', 'telefono', 'movil'],
   celular: ['telefono', 'movil'],
   compu: ['laptop', 'portatil'],
-  laptop: ['portatil'],
-  control: ['mando', 'dualsense'],
-  mando: ['control'],
+  laptop: ['portatil', 'elevador'],
+  control: ['mando', 'dualsense', 'ps5', 'xbox', 'switch'],
+  mando: ['control', 'ps5', 'xbox'],
+  gpu: ['grafica', 'tarjeta', 'anti-sag', 'rtx', 'radeon'],
+  grafica: ['gpu', 'tarjeta', 'anti-sag'],
+  headset: ['audifonos'],
+  audifonos: ['headset'],
+  mouse: ['bungee'],
   rollo: ['filamento', 'bobina', 'carrete'],
   carrete: ['filamento', 'bobina'],
   posavasos: ['portavasos'],
@@ -326,6 +333,18 @@ export default function ShopPage() {
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false);
+  const [advisorAutoPrompt, setAdvisorAutoPrompt] = useState<{ text: string; seq: number } | null>(
+    null
+  );
+
+  const askAdvisorWithQuery = (rawPrompt: string) => {
+    const clean = rawPrompt.trim();
+    setSearchFocused(false);
+    setMaterialGuideOpen(true);
+    if (clean.length >= 3) {
+      setAdvisorAutoPrompt((prev) => ({ text: clean, seq: (prev?.seq ?? 0) + 1 }));
+    }
+  };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -370,7 +389,8 @@ export default function ShopPage() {
 
   const unified = useMemo<UnifiedItem[]>(() => {
     const mappedProducts: UnifiedItem[] = products.map((p) => {
-      const rawHay = `${p.name} ${p.description} ${p.category} ${p.defaultPolymer} ${p.slug} ${p.sku ?? ''}`;
+      // Búsqueda léxica directa por nombre, categoría, material y SKU; consultas conversacionales van al Asesor Vértice
+      const rawHay = `${p.name} ${p.category} ${p.defaultPolymer} ${p.slug} ${p.sku ?? ''}`;
       const isReadyStock = p.stockMode === 'STOCK' && p.stockQty > 0;
       return {
         uid: `P:${p.id}`,
@@ -1157,8 +1177,8 @@ export default function ShopPage() {
               }}
               placeholder={
                 isEs
-                  ? 'Buscá pieza, uso, filamento o repuesto...'
-                  : 'Search part, use case, filament or spare...'
+                  ? 'Buscá por pieza, filamento, material o SKU...'
+                  : 'Search by part, filament, polymer or SKU...'
               }
               className="w-full rounded-full bg-[var(--bg-surface)] py-2.5 pl-10 pr-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
             />
@@ -1200,6 +1220,26 @@ export default function ShopPage() {
                         </button>
                       ))}
                     </div>
+                    <div className="mt-3 border-t border-[var(--hairline)] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchFocused(false);
+                          setMaterialGuideOpen(true);
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-left text-xs font-medium text-[var(--accent)] transition hover:bg-[var(--accent-soft)] cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>
+                            {isEs
+                              ? '¿Buscás regalo, ocasión o recomendación de material? Abrí el Asesor'
+                              : 'Looking for a gift, occasion or material advice? Open Advisor'}
+                          </span>
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    </div>
                   </div>
                 ) : liveSearchSuggestions.length > 0 ? (
                   <div className="space-y-1">
@@ -1239,16 +1279,27 @@ export default function ShopPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="p-2 space-y-2">
+                  <div className="p-2 space-y-2.5">
                     <p className="text-xs text-[var(--text-secondary)]">
-                      No encontramos «{searchText.trim()}» en el catálogo estándar.
+                      No encontramos coincidencia directa para «{searchText.trim()}» en nombres del catálogo.
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => askAdvisorWithQuery(searchText)}
+                      className="flex w-full items-center justify-between rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-left text-xs font-semibold text-[var(--accent)] transition hover:brightness-110 cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>Preguntarle al Asesor Vértice sobre «{searchText.trim()}»</span>
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                    </button>
                     <Link
                       to={quoteBridgeHref}
                       onClick={() => setSearchFocused(false)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                      className="inline-flex items-center gap-1.5 px-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
-                      <span>Cotizar «{searchText.trim()}» a medida en el taller</span>
+                      <span>O cotizar «{searchText.trim()}» a medida en el taller</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
@@ -1303,6 +1354,7 @@ export default function ShopPage() {
           selectedCategory={selectedCategory}
           selectedPolymer={selectedPolymer}
           searchText={searchText}
+          autoAskPrompt={advisorAutoPrompt}
           polymerCards={advisorPolymerCards}
           onSelectPolymer={selectPolymer}
           onApplyFilters={handleApplyAdvisorFilters}
@@ -1445,6 +1497,20 @@ export default function ShopPage() {
                   : 'Try removing a filter or request a custom 3D print directly from our workshop.'}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-3">
+                {searchText.trim().length >= 3 && (
+                  <button
+                    type="button"
+                    onClick={() => askAdvisorWithQuery(searchText)}
+                    className="accent-btn inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-semibold cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>
+                      {isEs
+                        ? `Preguntarle al Asesor por «${searchText.trim()}»`
+                        : `Ask Advisor about "${searchText.trim()}"`}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={clearAllFilters}
@@ -1454,7 +1520,7 @@ export default function ShopPage() {
                 </button>
                 <Link
                   to={quoteBridgeHref}
-                  className="accent-btn rounded-full px-5 py-2.5 text-xs font-semibold"
+                  className="matte-btn rounded-full px-5 py-2.5 text-xs font-semibold"
                 >
                   {searchText.trim()
                     ? `Cotizar «${searchText.trim()}» a medida`

@@ -101,9 +101,11 @@ export interface CartItem {
   name: string;
   imageUrl: string | null;
   polymer: string | null;
+  colorName?: string | null;
   unitPriceCrc: number;
   quantity: number;
   maxStock: number | null;
+  unavailable?: boolean;
 }
 
 export interface QuoteRequestSummary {

@@ -105,3 +105,10 @@ Cada módulo se prueba antes de pasar al siguiente:
 - Con el Hito 1 andando, definimos entre:
   - **Opción híbrida recomendada:** Frontend en **Vercel** (HTTPS fijo automático desde `main`) + BD/Storage en **Supabase** + Backend en **Render** (URL HTTPS fija sin depender de corte eléctrico/router en casa) + **n8n** en PC de casa (con Cloudflare Tunnel) o en la nube.
   - **Opción PC de casa como server con Cloudflare Tunnel:** viable para n8n o pruebas pesadas, evaluando si conviene comprar un dominio barato (`~US$2–5/año`) para tener subdominio HTTPS fijo en lugar de `trycloudflare.com` temporal.
+
+---
+
+## 7. Pendientes anotados para pulir luego
+
+- **Pasarela PayPal Sandbox (`05B` Checkout):** revisar y mejorar el flujo/experiencia de pago con PayPal Sandbox (integración oficial de botones/popup o captura fluida) después de cerrar el bloque actual.
+- **Catálogo Pro (fotos reales ≥ 3 c/u):** ejecutar [docs/PLAN-CATALOGO-PRO.md](docs/PLAN-CATALOGO-PRO.md) con `MYMINIFACTORY_API_KEY` y marcado visual `APPROVED`/`REJECTED`.

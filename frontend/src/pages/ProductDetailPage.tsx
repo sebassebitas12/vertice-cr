@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Maximize2,
   MessageSquare,
   Minus,
@@ -44,10 +47,18 @@ interface ProductDetailPageProps {
 type DetailTab = 'details' | 'reviews' | 'questions';
 
 const POLYMER_UPGRADE_OPTIONS = [
-  { id: 'PLA+', label: 'PLA+ Mate', note: 'Interior y escritorio · hasta 55 °C', deltaCrc: 0 },
-  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', deltaCrc: 1500 },
-  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', deltaCrc: 2400 },
+  { id: 'PLA+', label: 'PLA+ Mate', note: 'Interior y escritorio · hasta 55 °C', tierCostCrc: 0 },
+  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', tierCostCrc: 1500 },
+  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', tierCostCrc: 2400 },
 ] as const;
+
+function getPolymerDeltaCrc(basePolymer: string, targetPolymer: string): number {
+  const normBase = basePolymer === 'PLA' ? 'PLA+' : basePolymer;
+  const baseOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === normBase);
+  const targetOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === targetPolymer);
+  if (!baseOpt || !targetOpt) return 0;
+  return Math.max(0, targetOpt.tierCostCrc - baseOpt.tierCostCrc);
+}
 
 function getSwatchHex(colorName: string | null | undefined): string {
   const name = (colorName ?? '').toLowerCase();
@@ -184,10 +195,35 @@ function ProductDetailContent({
 
         if (rateRes) setExchangeRate(rateRes);
         if (prodList.items.length > 0) {
-          setRelatedProducts(prodList.items.filter((p) => p.slug !== slug).slice(0, 2));
+          const currentCategory =
+            mode === 'product' ? (mainRes as Product3DDetail).category : null;
+          const others = prodList.items.filter((p) => p.slug !== slug);
+          const sameCat = currentCategory
+            ? others.filter((p) => p.category === currentCategory)
+            : [];
+          const diffCat = currentCategory
+            ? others.filter((p) => p.category !== currentCategory)
+            : others;
+          setRelatedProducts([...sameCat, ...diffCat].slice(0, mode === 'product' ? 3 : 2));
         }
         if (supList.items.length > 0) {
-          setRelatedSupplies(supList.items.filter((s) => s.sku !== sku).slice(0, 2));
+          const currentSupply = mode === 'supply' ? (mainRes as Supply) : null;
+          const others = supList.items.filter((s) => s.sku !== sku);
+          const prioritized = currentSupply
+            ? [
+                ...others.filter(
+                  (s) =>
+                    (currentSupply.polymer && s.polymer === currentSupply.polymer) ||
+                    s.supplyType === currentSupply.supplyType
+                ),
+                ...others.filter(
+                  (s) =>
+                    !(currentSupply.polymer && s.polymer === currentSupply.polymer) &&
+                    s.supplyType !== currentSupply.supplyType
+                ),
+              ]
+            : others;
+          setRelatedSupplies(prioritized.slice(0, mode === 'supply' ? 2 : 1));
         }
       } catch (err) {
         if (!cancelled) {
@@ -228,14 +264,36 @@ function ProductDetailContent({
   const activePhoto = gallery[activeImageIdx] ?? gallery[0] ?? '';
   const sellRate = exchangeRate?.sellRate ?? 512;
 
+  // Teclado y bloqueo de scroll cuando el lightbox de galería está abierto
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'ArrowRight' && gallery.length > 1) {
+        setActiveImageIdx((idx) => (idx + 1) % gallery.length);
+      }
+      if (e.key === 'ArrowLeft' && gallery.length > 1) {
+        setActiveImageIdx((idx) => (idx - 1 + gallery.length) % gallery.length);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxOpen, gallery.length]);
+
   const polymerDelta = useMemo(() => {
     if (!activeProduct) return 0;
-    const basePoly =
-      activeProduct.defaultPolymer === 'PLA' ? 'PLA+' : activeProduct.defaultPolymer;
-    if (selectedPolymer === basePoly) return 0;
-    const found = POLYMER_UPGRADE_OPTIONS.find((opt) => opt.id === selectedPolymer);
-    return found ? found.deltaCrc : 0;
+    return getPolymerDeltaCrc(activeProduct.defaultPolymer, selectedPolymer);
   }, [activeProduct, selectedPolymer]);
+
+  const heatDowngradeWarning =
+    Boolean(activeProduct) &&
+    activeProduct?.defaultPolymer === 'ASA' &&
+    selectedPolymer === 'PLA+';
 
   const finalUnitPriceCrc = activeProduct
     ? activeProduct.basePriceCrc + polymerDelta
@@ -280,9 +338,10 @@ function ProductDetailContent({
           kind: 'PRODUCT_3D',
           id: activeProduct.id,
           slugOrSku: activeProduct.slug,
-          name: `${activeProduct.name} (${selectedPolymer}${effectiveColor ? ` · ${effectiveColor}` : ''})`,
-          imageUrl: activePhoto || activeProduct.imageUrl,
+          name: activeProduct.name,
+          imageUrl: activeProduct.imageUrl || activePhoto,
           polymer: selectedPolymer,
+          colorName: effectiveColor || null,
           unitPriceCrc: finalUnitPriceCrc,
           maxStock: null,
         },
@@ -296,8 +355,9 @@ function ProductDetailContent({
           id: activeSupply.id,
           slugOrSku: activeSupply.sku,
           name: activeSupply.name,
-          imageUrl: activePhoto || activeSupply.imageUrl,
+          imageUrl: activeSupply.imageUrl || activePhoto,
           polymer: activeSupply.polymer,
+          colorName: activeSupply.colorName || null,
           unitPriceCrc: activeSupply.priceCrc,
           maxStock: activeSupply.stockQty,
         },
@@ -406,7 +466,16 @@ function ProductDetailContent({
           {isEs ? 'Tienda' : 'Shop'}
         </Link>
         <span>›</span>
-        <span>{breadcrumbCategory}</span>
+        <Link
+          to={
+            activeProduct
+              ? `/tienda?tipo=piezas&cat=${encodeURIComponent(activeProduct.category)}`
+              : '/tienda?tipo=insumos'
+          }
+          className="hover:text-[var(--text-primary)]"
+        >
+          {breadcrumbCategory}
+        </Link>
         <span>›</span>
         <span className="font-medium text-[var(--text-primary)]">{title}</span>
       </nav>
@@ -439,7 +508,7 @@ function ProductDetailContent({
               </div>
             )}
 
-            <div className="relative flex-1 overflow-hidden rounded-2xl bg-[var(--bg-surface)] aspect-[4/3]">
+            <div className="relative flex-1 overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] aspect-[4/3]">
               {activePhoto && (
                 <img
                   src={activePhoto}
@@ -484,7 +553,7 @@ function ProductDetailContent({
 
           {/* 3 garantías claras sin duplicarlas en la caja derecha */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-[var(--bg-surface)] px-3.5 py-3">
+            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
@@ -493,7 +562,7 @@ function ProductDetailContent({
                 <p className="text-[11px] text-[var(--text-muted)]">Desamparados, San José</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-[var(--bg-surface)] px-3.5 py-3">
+            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <Truck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
@@ -502,7 +571,7 @@ function ProductDetailContent({
                 <p className="text-[11px] text-[var(--text-muted)]">Correos de Costa Rica</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-[var(--bg-surface)] px-3.5 py-3">
+            <div className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-3">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
@@ -516,10 +585,10 @@ function ProductDetailContent({
 
         {/* Derecha (5 cols): Caja compacta alineada en altura con la galería */}
         <div data-voice-block="true" className="lg:col-span-5">
-          <div className="rounded-2xl bg-[var(--bg-surface)] p-5 space-y-4">
+          <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
               <span>SKU: {skuLabel}</span>
-              <span className="rounded-full bg-[var(--bg-canvas)] px-2.5 py-0.5 font-medium text-emerald-400">
+              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
                 {activeProduct
                   ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
                     ? isEs
@@ -569,20 +638,21 @@ function ProductDetailContent({
                           ? 'PLA+'
                           : activeProduct.defaultPolymer;
                       const isBase = basePoly === opt.id;
+                      const optDelta = getPolymerDeltaCrc(basePoly, opt.id);
                       const priceHint = isBase
                         ? 'Incluido'
-                        : opt.deltaCrc === 0
-                        ? 'Mismo precio'
-                        : `+${formatCrc(opt.deltaCrc)}`;
+                        : optDelta === 0
+                        ? 'Sin recargo'
+                        : `+${formatCrc(optDelta)}`;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => setSelectedPolymer(opt.id)}
-                          className={`rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
+                          className={`rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
                             active
-                              ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]'
-                              : 'bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface-hover)]'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'border-[var(--hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface-hover)]'
                           }`}
                         >
                           <p className="font-display text-xs font-bold text-[var(--text-primary)]">
@@ -598,6 +668,14 @@ function ProductDetailContent({
                   <p className="text-[11px] text-[var(--text-muted)]">
                     {selectedPolymerInfo.label}: {selectedPolymerInfo.note}
                   </p>
+                  {heatDowngradeWarning && (
+                    <p className="flex items-start gap-1.5 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2 text-[11px] text-[var(--text-primary)]">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                      <span>
+                        Esta pieza está pensada para sol directo o calor en ASA; en PLA+ solo se recomienda bajo techo.
+                      </span>
+                    </p>
+                  )}
                 </div>
 
                 {matchingColors.length > 0 && (
@@ -622,10 +700,10 @@ function ProductDetailContent({
                             }
                             aria-label={`Color ${c.colorName ?? ''}`}
                             onClick={() => setSelectedColor(c.colorName ?? '')}
-                            className={`relative h-7 w-7 rounded-full transition cursor-pointer disabled:opacity-30 ${
+                            className={`relative h-7 w-7 rounded-full border border-black/20 dark:border-white/25 transition cursor-pointer disabled:opacity-30 ${
                               active
                                 ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg-surface)] scale-105'
-                                : 'ring-1 ring-white/20 hover:scale-105'
+                                : 'hover:scale-105'
                             }`}
                             style={{ backgroundColor: hex }}
                           />
@@ -679,9 +757,9 @@ function ProductDetailContent({
                     </p>
                   </div>
                 )}
-                <div className="rounded-xl bg-[var(--bg-canvas)] p-3">
+                <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3">
                   <p className="text-[11px] text-[var(--text-muted)]">Disponibilidad real</p>
-                  <p className="mt-0.5 font-display text-sm font-bold text-emerald-400">
+                  <p className="mt-0.5 font-display text-sm font-bold text-emerald-700 dark:text-emerald-400">
                     {activeSupply.stockQty} unidades
                   </p>
                 </div>
@@ -847,6 +925,14 @@ function ProductDetailContent({
                       <dt className="text-[var(--text-muted)]">Tiempo real en máquina</dt>
                       <dd className="font-medium text-[var(--text-primary)]">
                         {Number(activeProduct.estHours || 0).toFixed(1)} horas · boquilla 0.4 mm
+                      </dd>
+                    </div>
+                  )}
+                  {activeSupply && (
+                    <div className="flex justify-between py-2.5">
+                      <dt className="text-[var(--text-muted)]">Compatibilidad FDM</dt>
+                      <dd className="font-medium text-[var(--text-primary)]">
+                        Bambu Lab, Prusa, Creality, Anycubic
                       </dd>
                     </div>
                   )}
@@ -1106,12 +1192,18 @@ function ProductDetailContent({
         </section>
       )}
 
-      {/* LIGHTBOX DE GALERÍA */}
+      {/* LIGHTBOX DE GALERÍA CON NAVEGACIÓN ←/→ Y ESC */}
       {lightboxOpen && activePhoto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista ampliada de galería"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
           onClick={() => setLightboxOpen(false)}
         >
+          <div className="absolute left-5 top-5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white">
+            {activeImageIdx + 1} / {gallery.length}
+          </div>
           <button
             type="button"
             aria-label="Cerrar vista ampliada"
@@ -1120,12 +1212,38 @@ function ProductDetailContent({
           >
             <X className="h-5 w-5" />
           </button>
+          {gallery.length > 1 && (
+            <button
+              type="button"
+              aria-label="Foto anterior"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx((idx) => (idx - 1 + gallery.length) % gallery.length);
+              }}
+              className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white hover:bg-[var(--accent)] transition cursor-pointer"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           <img
             src={activePhoto}
-            alt={title}
+            alt={`${title} — vista ${activeImageIdx + 1}`}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85vh] max-w-[92vw] rounded-2xl object-contain"
+            className="max-h-[85vh] max-w-[86vw] rounded-2xl object-contain"
           />
+          {gallery.length > 1 && (
+            <button
+              type="button"
+              aria-label="Foto siguiente"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx((idx) => (idx + 1) % gallery.length);
+              }}
+              className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white hover:bg-[var(--accent)] transition cursor-pointer"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
         </div>
       )}
     </main>

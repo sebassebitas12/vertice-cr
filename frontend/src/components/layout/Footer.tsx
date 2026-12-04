@@ -2,12 +2,22 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePreferences } from '../../context/PreferencesContext';
 
-const MINIMAL_FOOTER_PREFIXES = ['/acceso', '/legal', '/mis-pedidos', '/mi-perfil'];
+const MINIMAL_FOOTER_PREFIXES = [
+  '/acceso',
+  '/legal',
+  '/privacidad',
+  '/terminos',
+  '/garantias',
+  '/mis-pedidos',
+  '/mi-perfil',
+  '/cuenta/pedidos',
+  '/cuenta/perfil',
+];
 
 export default function Footer() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const { locale } = usePreferences();
+  const { locale, resolvedTheme } = usePreferences();
   const isEs = locale === 'es';
 
   const isMinimal = MINIMAL_FOOTER_PREFIXES.some((prefix) => pathname.startsWith(prefix));
@@ -41,7 +51,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-4">
             <img
-              src="/brand/vertice-logo-flat.png"
+              src={resolvedTheme === 'light' ? '/brand/vertice-logo-light.png' : '/brand/vertice-logo-flat.png'}
               alt="Vértice CR"
               className="h-7 w-auto object-contain"
             />
