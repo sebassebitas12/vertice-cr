@@ -72,7 +72,7 @@ module.exports = {
   deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
   deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   myMiniFactoryApiKey: process.env.MYMINIFACTORY_API_KEY || '',
   aiAdvisorMonthlyBudgetUsd: Number(
     process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15

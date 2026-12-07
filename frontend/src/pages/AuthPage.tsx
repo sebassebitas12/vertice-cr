@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+﻿import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import {
   verifyMfaCode,
 } from '../api/clientAreaApi';
 import { ApiError } from '../api/client';
+import PasswordStrength from '../components/auth/PasswordStrength';
 
 type AuthMode = 'login' | 'register' | 'mfa' | 'reset';
 
@@ -21,8 +22,9 @@ export default function AuthPage() {
 
   const { user, refreshUser } = useAuth();
 
+  const linkResetToken = searchParams.get('reset') || '';
   const [mode, setMode] = useState<AuthMode>(
-    searchParams.get('modo') === 'registro' ? 'register' : 'login'
+    linkResetToken ? 'reset' : searchParams.get('modo') === 'registro' ? 'register' : 'login'
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,10 +34,12 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [mfaCode, setMfaCode] = useState('');
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const mfaRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [resetEmail, setResetEmail] = useState('');
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken, setResetToken] = useState(linkResetToken);
   const [newPassword, setNewPassword] = useState('');
-  const [resetSent, setResetSent] = useState(false);
+  const [resetSent, setResetSent] = useState(Boolean(linkResetToken));
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(
@@ -125,15 +129,9 @@ export default function AuthPage() {
     setInfo(null);
     setSubmitting(true);
     try {
-      const res = await requestPasswordReset(resetEmail.trim());
+      await requestPasswordReset(resetEmail.trim());
       setResetSent(true);
-      setInfo(
-        res.message ||
-          'Si el correo está registrado, enviamos un enlace temporal para restablecer tu clave.'
-      );
-      if (res.devResetToken) {
-        setResetToken(res.devResetToken);
-      }
+      setInfo(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No pudimos procesar la solicitud.');
     } finally {
@@ -161,20 +159,8 @@ export default function AuthPage() {
   };
 
   return (
-    <main className="relative flex min-h-[calc(100vh-140px)] items-center justify-center overflow-hidden px-4 py-12">
-      {/* Fondo 3D oficial */}
-      <img
-        src="/brand/bg-login-wave-3d.jpg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#161618]/75 via-[#161618]/65 to-[#161618]"
-      />
-
-      <section className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--hairline)] bg-[#1c1d22]/92 p-7 shadow-2xl backdrop-blur-md">
+    <main className="relative flex min-h-[calc(100vh-140px)] items-center justify-center px-4 py-12">
+      <section className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)]/92 p-7 shadow-2xl backdrop-blur-md">
         <div className="mb-6 flex flex-col items-center text-center">
           <img
             src="/brand/vertice-isotipo-v-flat.png"
@@ -197,7 +183,7 @@ export default function AuthPage() {
 
         {(mode === 'login' || mode === 'register') && (
           <>
-            <div className="mb-5 grid grid-cols-2 rounded-xl bg-[#14151a] p-1 border border-[var(--hairline)]">
+            <div className="mb-5 grid grid-cols-2 rounded-xl bg-[var(--bg-canvas)] p-1 border border-[var(--hairline)]">
               <button
                 type="button"
                 onClick={() => {
@@ -207,8 +193,8 @@ export default function AuthPage() {
                 }}
                 className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
                   mode === 'login'
-                    ? 'bg-[var(--bg-surface-hover)] text-white'
-                    : 'text-[var(--text-secondary)] hover:text-white'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Iniciar sesión
@@ -222,8 +208,8 @@ export default function AuthPage() {
                 }}
                 className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
                   mode === 'register'
-                    ? 'bg-[var(--bg-surface-hover)] text-white'
-                    : 'text-[var(--text-secondary)] hover:text-white'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Crear cuenta
@@ -232,7 +218,7 @@ export default function AuthPage() {
 
             <a
               href={`/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`}
-              className="mb-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--hairline)] bg-[#252730] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#2d303b]"
+              className="mb-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -264,14 +250,14 @@ export default function AuthPage() {
         )}
 
         {error && (
-          <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-300">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {info && (
-          <div className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-xs text-[var(--text-primary)]">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{info}</span>
           </div>
@@ -290,7 +276,7 @@ export default function AuthPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu.correo@ejemplo.cr"
-                className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
 
@@ -318,13 +304,13 @@ export default function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 pr-10 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                  className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label="Mostrar u ocultar contraseña"
-                  className="absolute right-3 top-2.5 text-[var(--text-muted)] hover:text-white cursor-pointer"
+                  className="absolute right-3 top-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -355,7 +341,7 @@ export default function AuthPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Ej. Andrea Mora Solís"
-                className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
 
@@ -369,11 +355,11 @@ export default function AuthPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu.correo@ejemplo.cr"
-                className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                   Teléfono CR (opcional)
@@ -385,23 +371,33 @@ export default function AuthPage() {
                   value={phoneCr}
                   onChange={(e) => setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8))}
                   placeholder="88452190"
-                  className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                  className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Contraseña (mín. 8)
-                </label>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Contraseña</label>
+              <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={8}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 8 caracteres"
-                  className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                  placeholder="Creá una contraseña segura"
+                  className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label="Mostrar u ocultar contraseña"
+                  className="absolute right-3 top-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
+              <PasswordStrength password={password} email={email} fullName={fullName} />
             </div>
 
             <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--text-secondary)] cursor-pointer">
@@ -437,39 +433,108 @@ export default function AuthPage() {
 
         {mode === 'mfa' && (
           <form onSubmit={handleMfaVerify} className="space-y-4">
-            <div className="flex items-center gap-2.5 rounded-xl bg-[#14151a] p-3 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2.5 rounded-xl bg-[var(--bg-canvas)] p-3 text-xs text-[var(--text-secondary)]">
               <ShieldCheck className="h-5 w-5 shrink-0 text-[var(--accent)]" />
-              <span>Abrí tu app autenticadora y escribí el código de 6 dígitos (o un código de respaldo).</span>
+              <span>
+                {useBackupCode
+                  ? 'Escribí uno de tus códigos de respaldo de un solo uso.'
+                  : 'Abrí tu app autenticadora y escribí el código de 6 dígitos.'}
+              </span>
             </div>
 
-            <input
-              type="text"
-              required
-              autoFocus
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              placeholder="Ej. 482910"
-              className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-4 py-3 text-center font-display text-xl tracking-widest text-white focus:border-[var(--accent)] focus:outline-none"
-            />
+            {!useBackupCode ? (
+              <div className="grid grid-cols-6 gap-2">
+                {Array.from({ length: 6 }).map((_, idx) => {
+                  const char = mfaCode[idx] || '';
+                  return (
+                    <input
+                      key={idx}
+                      ref={(el) => {
+                        mfaRefs.current[idx] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                      maxLength={1}
+                      autoFocus={idx === 0}
+                      value={char}
+                      onChange={(e) => {
+                        const digit = e.target.value.replace(/\D/g, '').slice(-1);
+                        const arr = mfaCode.padEnd(6, ' ').slice(0, 6).split('');
+                        arr[idx] = digit || ' ';
+                        const nextCode = arr.join('').replace(/\s+$/g, '');
+                        setMfaCode(nextCode);
+                        if (digit && idx < 5) {
+                          mfaRefs.current[idx + 1]?.focus();
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Backspace' && !char && idx > 0) {
+                          mfaRefs.current[idx - 1]?.focus();
+                        }
+                      }}
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        const pasted = e.clipboardData
+                          .getData('text')
+                          .replace(/\D/g, '')
+                          .slice(0, 6);
+                        if (pasted) {
+                          setMfaCode(pasted);
+                          const focusIdx = Math.min(pasted.length, 5);
+                          mfaRefs.current[focusIdx]?.focus();
+                        }
+                      }}
+                      aria-label={`Dígito ${idx + 1} del código`}
+                      className="h-12 w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] text-center font-display text-lg font-bold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <input
+                type="text"
+                required
+                autoFocus
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="Ej. ABCD-1234"
+                className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-display text-base tracking-widest text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            )}
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (!useBackupCode && mfaCode.replace(/\D/g, '').length < 6)}
               className="w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer"
             >
               {submitting ? 'Verificando...' : 'Confirmar código'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setMfaCode('');
-              }}
-              className="w-full text-center text-xs text-[var(--text-muted)] hover:text-white cursor-pointer"
-            >
-              Volver al inicio de sesión
-            </button>
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setUseBackupCode((v) => !v);
+                  setMfaCode('');
+                  setError(null);
+                }}
+                className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              >
+                {useBackupCode ? 'Usar código de 6 dígitos' : 'Usar código de respaldo'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setMfaCode('');
+                  setUseBackupCode(false);
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Volver
+              </button>
+            </div>
           </form>
         )}
 
@@ -487,7 +552,7 @@ export default function AuthPage() {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="tu.correo@ejemplo.cr"
-                    className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                    className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </div>
                 <button
@@ -499,34 +564,45 @@ export default function AuthPage() {
                   {submitting ? 'Enviando...' : 'Solicitar recuperación'}
                 </button>
               </form>
+            ) : !linkResetToken ? (
+              <div className="space-y-3 py-2 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-semibold text-[var(--text-primary)]">Revisá tu correo</p>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Si <strong className="text-[var(--text-primary)]">{resetEmail}</strong> está
+                  registrado, te enviamos un enlace para crear una contraseña nueva. Vence en 15
+                  minutos; revisá también spam.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetSent(false);
+                    setInfo(null);
+                  }}
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  Usar otro correo o reenviar
+                </button>
+              </div>
             ) : (
               <form onSubmit={handleConfirmReset} className="space-y-3.5">
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Código de recuperación
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Pegá el código recibido"
-                    className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-xs text-white focus:border-[var(--accent)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Nueva contraseña (mín. 8 caracteres)
+                    Nueva contraseña
                   </label>
                   <input
                     type="password"
                     required
                     minLength={8}
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] px-3.5 py-2.5 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                    placeholder="Creá una contraseña segura"
+                    className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                   />
+                  <PasswordStrength password={newPassword} />
                 </div>
                 <button
                   type="submit"
@@ -545,13 +621,25 @@ export default function AuthPage() {
                 setResetSent(false);
                 setError(null);
               }}
-              className="w-full text-center text-xs text-[var(--text-muted)] hover:text-white cursor-pointer"
+              className="w-full text-center text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               Volver a iniciar sesión
             </button>
           </div>
         )}
+
+        {(mode === 'login' || mode === 'register') && (
+          <p className="mt-5 text-center text-xs text-[var(--text-secondary)]">
+            ¿Solo querés comprar rápido?{' '}
+            <Link to="/tienda" className="font-semibold text-[var(--text-primary)] underline underline-offset-2">
+              Seguir como invitado
+            </Link>
+          </p>
+        )}
       </section>
     </main>
   );
 }
+
+
+
