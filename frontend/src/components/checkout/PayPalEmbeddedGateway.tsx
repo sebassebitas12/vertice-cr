@@ -128,6 +128,7 @@ export default function PayPalEmbeddedGateway({
   const onApproveRef = useRef(onApprovePayment);
   onApproveRef.current = onApprovePayment;
   const lastCreatedOrderRef = useRef<{ orderId: string; paypalOrderId: string } | null>(null);
+  const suppressNextGatewayErrorRef = useRef(false);
 
   const [reloadSeq, setReloadSeq] = useState(0);
   const [gatewayState, setGatewayState] = useState<
@@ -152,15 +153,20 @@ export default function PayPalEmbeddedGateway({
 
     const handleCreateOrder = async (): Promise<string> => {
       setFeedbackError(null);
+      suppressNextGatewayErrorRef.current = false;
       try {
         const created = await onCreateRef.current();
         lastCreatedOrderRef.current = created;
         return created.paypalOrderId;
       } catch (err) {
+        if (err instanceof Error && err.name === 'DeliveryValidationError') {
+          suppressNextGatewayErrorRef.current = true;
+          throw err;
+        }
         const msg =
           err instanceof Error && err.message
             ? err.message
-            : 'Revisá los datos de entrega antes de continuar con el pago.';
+            : 'No pudimos iniciar el pago con PayPal. Intentá de nuevo o usá SINPE Móvil.';
         if (active) {
           setFeedbackError(msg);
         }
@@ -203,6 +209,10 @@ export default function PayPalEmbeddedGateway({
             },
             onError: () => {
               if (!active) return;
+              if (suppressNextGatewayErrorRef.current) {
+                suppressNextGatewayErrorRef.current = false;
+                return;
+              }
               setFeedbackError((prev) =>
                 prev ||
                 'No pudimos completar el pago con PayPal. Podés intentar de nuevo o pagar por SINPE Móvil.'
@@ -220,6 +230,10 @@ export default function PayPalEmbeddedGateway({
             onError: () => {
               if (!active) return;
               setSubmittingCard(false);
+              if (suppressNextGatewayErrorRef.current) {
+                suppressNextGatewayErrorRef.current = false;
+                return;
+              }
               setFeedbackError(
                 'Revisá los datos de tu tarjeta e intentá de nuevo, o elegí SINPE Móvil.'
               );

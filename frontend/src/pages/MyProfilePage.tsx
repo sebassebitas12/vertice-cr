@@ -123,6 +123,12 @@ export default function MyProfilePage() {
   const [addrDistrict, setAddrDistrict] = useState('Desamparados');
   const [addrDetails, setAddrDetails] = useState('');
   const [addrPostal, setAddrPostal] = useState('');
+  const [addrFieldErrors, setAddrFieldErrors] = useState<{
+    label?: string;
+    recipient?: string;
+    phone?: string;
+    details?: string;
+  }>({});
 
   // Verificación en dos pasos
   const [mfaSetup, setMfaSetup] = useState<{ qrDataUrl: string; manualKey: string } | null>(null);
@@ -256,12 +262,18 @@ export default function MyProfilePage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const nextErrs: { label?: string; recipient?: string; phone?: string; details?: string } = {};
+    if (!addrLabel.trim()) nextErrs.label = 'Indicá una etiqueta (ej. Casa u Oficina).';
+    if (addrRecipient.trim().length < 2) nextErrs.recipient = 'Escribí el nombre de quien recibe.';
     if (!/^[0-9]{8}$/.test(addrPhone.trim())) {
-      setError('Ingresá un teléfono de Costa Rica de 8 dígitos para la entrega.');
-      return;
+      nextErrs.phone = 'Ingresá un teléfono CR de 8 dígitos.';
     }
     if (addrDetails.trim().length < 10) {
-      setError('Las señas exactas deben tener al menos 10 caracteres.');
+      nextErrs.details = 'Las señas exactas deben tener al menos 10 caracteres.';
+    }
+    setAddrFieldErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0) {
+      setError('Completá los campos obligatorios marcados en rojo.');
       return;
     }
     setBusy(true);
@@ -841,95 +853,186 @@ export default function MyProfilePage() {
 
                 {showAddrForm && (
                   <form
+                    noValidate
                     onSubmit={handleSaveAddress}
                     className="rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-canvas)] p-5 space-y-4"
                   >
-                    <p className="text-sm font-semibold text-[var(--text-primary)]">
-                      {editingAddrId ? 'Editar dirección guardada' : 'Nueva dirección de envío'}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-[var(--text-primary)]">
+                        {editingAddrId ? 'Editar dirección guardada' : 'Nueva dirección de envío'}
+                      </p>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        Campos con <span className="font-semibold text-[var(--accent)]">*</span> son obligatorios
+                      </span>
+                    </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <input
-                        type="text"
-                        required
-                        value={addrLabel}
-                        onChange={(e) => setAddrLabel(e.target.value)}
-                        placeholder="Etiqueta (Casa, Oficina...)"
-                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        required
-                        value={addrRecipient}
-                        onChange={(e) => setAddrRecipient(e.target.value)}
-                        placeholder="Nombre quien recibe"
-                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                      />
-                      <input
-                        type="tel"
-                        required
-                        maxLength={8}
-                        value={addrPhone}
-                        onChange={(e) => setAddrPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                        placeholder="Teléfono (8 dígitos)"
-                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                      />
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Etiqueta <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          aria-invalid={Boolean(addrFieldErrors.label)}
+                          value={addrLabel}
+                          onChange={(e) => {
+                            setAddrLabel(e.target.value);
+                            if (addrFieldErrors.label) setAddrFieldErrors((p) => ({ ...p, label: undefined }));
+                          }}
+                          placeholder="Casa, Oficina..."
+                          className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
+                            addrFieldErrors.label
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {addrFieldErrors.label && (
+                          <p className="mt-1 text-[11px] font-medium text-red-500">{addrFieldErrors.label}</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Nombre quien recibe <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          aria-invalid={Boolean(addrFieldErrors.recipient)}
+                          value={addrRecipient}
+                          onChange={(e) => {
+                            setAddrRecipient(e.target.value);
+                            if (addrFieldErrors.recipient) setAddrFieldErrors((p) => ({ ...p, recipient: undefined }));
+                          }}
+                          placeholder="Ej. Andrea Mora"
+                          className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
+                            addrFieldErrors.recipient
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {addrFieldErrors.recipient && (
+                          <p className="mt-1 text-[11px] font-medium text-red-500">{addrFieldErrors.recipient}</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Teléfono CR (8 dígitos) <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          maxLength={8}
+                          aria-invalid={Boolean(addrFieldErrors.phone)}
+                          value={addrPhone}
+                          onChange={(e) => {
+                            setAddrPhone(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            if (addrFieldErrors.phone) setAddrFieldErrors((p) => ({ ...p, phone: undefined }));
+                          }}
+                          placeholder="88452190"
+                          className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
+                            addrFieldErrors.phone
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {addrFieldErrors.phone && (
+                          <p className="mt-1 text-[11px] font-medium text-red-500">{addrFieldErrors.phone}</p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <CustomSelect
-                        value={addrProvince}
-                        onChange={(val) => {
-                          setAddrProvince(val);
-                          const p = provinces.find((x) => x.name === val);
-                          const c = p?.cantons[0];
-                          setAddrCanton(c?.name || '');
-                          setAddrDistrict(c?.districts[0] || '');
-                        }}
-                        options={provinces.map((p) => ({ value: p.name, label: p.name }))}
-                        ariaLabel="Provincia"
-                      />
-                      <CustomSelect
-                        value={addrCanton}
-                        onChange={(val) => {
-                          setAddrCanton(val);
-                          const c = currentProvince?.cantons.find((x) => x.name === val);
-                          setAddrDistrict(c?.districts[0] || '');
-                        }}
-                        options={(currentProvince?.cantons || []).map((c) => ({
-                          value: c.name,
-                          label: c.name,
-                        }))}
-                        ariaLabel="Cantón"
-                      />
-                      <CustomSelect
-                        value={addrDistrict}
-                        onChange={setAddrDistrict}
-                        options={(currentCanton?.districts || []).map((d) => ({
-                          value: d,
-                          label: d,
-                        }))}
-                        ariaLabel="Distrito"
-                      />
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Provincia <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <CustomSelect
+                          value={addrProvince}
+                          onChange={(val) => {
+                            setAddrProvince(val);
+                            const p = provinces.find((x) => x.name === val);
+                            const c = p?.cantons[0];
+                            setAddrCanton(c?.name || '');
+                            setAddrDistrict(c?.districts[0] || '');
+                          }}
+                          options={provinces.map((p) => ({ value: p.name, label: p.name }))}
+                          ariaLabel="Provincia"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Cantón <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <CustomSelect
+                          value={addrCanton}
+                          onChange={(val) => {
+                            setAddrCanton(val);
+                            const c = currentProvince?.cantons.find((x) => x.name === val);
+                            setAddrDistrict(c?.districts[0] || '');
+                          }}
+                          options={(currentProvince?.cantons || []).map((c) => ({
+                            value: c.name,
+                            label: c.name,
+                          }))}
+                          ariaLabel="Cantón"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Distrito <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <CustomSelect
+                          value={addrDistrict}
+                          onChange={setAddrDistrict}
+                          options={(currentCanton?.districts || []).map((d) => ({
+                            value: d,
+                            label: d,
+                          }))}
+                          ariaLabel="Distrito"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                      <input
-                        type="text"
-                        required
-                        minLength={10}
-                        value={addrDetails}
-                        onChange={(e) => setAddrDetails(e.target.value)}
-                        placeholder="Señas exactas (mín. 10 caracteres)"
-                        className="sm:col-span-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        maxLength={10}
-                        value={addrPostal}
-                        onChange={(e) => setAddrPostal(e.target.value)}
-                        placeholder="Código postal"
-                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                      />
+                      <div className="sm:col-span-3">
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Señas exactas (mín. 10 caracteres){' '}
+                          <span className="font-semibold text-[var(--accent)]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          minLength={10}
+                          aria-invalid={Boolean(addrFieldErrors.details)}
+                          value={addrDetails}
+                          onChange={(e) => {
+                            setAddrDetails(e.target.value);
+                            if (addrFieldErrors.details) setAddrFieldErrors((p) => ({ ...p, details: undefined }));
+                          }}
+                          placeholder="150 m norte de la iglesia, portón gris"
+                          className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
+                            addrFieldErrors.details
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
+                        />
+                        {addrFieldErrors.details && (
+                          <p className="mt-1 text-[11px] font-medium text-red-500">{addrFieldErrors.details}</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Código postal <span className="text-[var(--text-muted)]">(opcional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={10}
+                          value={addrPostal}
+                          onChange={(e) => setAddrPostal(e.target.value)}
+                          placeholder="10301"
+                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
