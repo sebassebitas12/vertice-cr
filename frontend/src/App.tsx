@@ -4,6 +4,7 @@ import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import CartDrawer from './components/shop/CartDrawer';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import ScreenBackdrop, { type BackdropVariant } from './components/ui/ScreenBackdrop';
 import VoiceReaderOverlay from './components/ui/VoiceReaderOverlay';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
@@ -20,6 +21,7 @@ const AuthPage = lazy(() => import('./pages/AuthPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 const MyOrdersPage = lazy(() => import('./pages/MyOrdersPage'));
 const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
+const WorkshopPanelPage = lazy(() => import('./pages/WorkshopPanelPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -51,14 +53,46 @@ function CartToast() {
   );
 }
 
+function resolveBackdropVariant(pathname: string): BackdropVariant {
+  if (pathname === '/') return 'portada';
+  if (pathname.startsWith('/tienda')) return 'tienda';
+  if (pathname.startsWith('/producto') || pathname.startsWith('/insumo')) return 'producto';
+  if (pathname.startsWith('/cotizar')) return 'cotizar';
+  if (pathname.startsWith('/carrito')) return 'carrito';
+  if (pathname.startsWith('/checkout')) return 'checkout';
+  if (
+    pathname.startsWith('/legal') ||
+    pathname.startsWith('/privacidad') ||
+    pathname.startsWith('/terminos') ||
+    pathname.startsWith('/garantias') ||
+    pathname.startsWith('/cookies')
+  ) {
+    return 'legal';
+  }
+  if (pathname.startsWith('/acceso')) return 'acceso';
+  if (pathname.startsWith('/mis-pedidos') || pathname.startsWith('/cuenta/pedidos')) return 'pedidos';
+  if (pathname.startsWith('/mi-perfil') || pathname.startsWith('/cuenta/perfil')) return 'perfil';
+  if (pathname.startsWith('/taller')) return 'taller';
+  return 'not-found';
+}
+
 function AppShell() {
   const { pathname } = useLocation();
+  const backdropVariant = resolveBackdropVariant(pathname);
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Ir al contenido
+      </a>
       <ScrollToTop />
       <Navbar />
-      <div className="flex-1">
+      <div id="main-content" className="relative flex-1 overflow-x-clip">
+        <ScreenBackdrop variant={backdropVariant} animated={false} />
+        <div className="relative z-10">
         <ErrorBoundary key={pathname}>
           <Suspense fallback={<PageFallback />}>
             <Routes>
@@ -84,16 +118,8 @@ function AppShell() {
               <Route path="/privacidad" element={<LegalPage />} />
               <Route path="/terminos" element={<LegalPage />} />
               <Route path="/garantias" element={<LegalPage />} />
-              <Route
-                path="/taller"
-                element={
-                  <ComingNextPage
-                    blockLabel="Bloque 4"
-                    title="Panel operativo del taller"
-                    description="Gestión de colas de impresión, respuesta a cotizaciones e inventario de filamentos e insumos. Se arma en el Bloque 4."
-                  />
-                }
-              />
+          <Route path="/cookies" element={<LegalPage />} />
+              <Route path="/taller" element={<WorkshopPanelPage />} />
               <Route
                 path="*"
                 element={
@@ -107,6 +133,7 @@ function AppShell() {
             </Routes>
           </Suspense>
         </ErrorBoundary>
+        </div>
       </div>
       <Footer />
       <CartDrawer />

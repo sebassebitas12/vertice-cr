@@ -3,11 +3,14 @@ import { useAuth } from '../../context/AuthContext';
 import { usePreferences } from '../../context/PreferencesContext';
 
 const MINIMAL_FOOTER_PREFIXES = [
+  '/cotizar',
+  '/checkout',
   '/acceso',
   '/legal',
   '/privacidad',
   '/terminos',
   '/garantias',
+  '/cookies',
   '/mis-pedidos',
   '/mi-perfil',
   '/cuenta/pedidos',
@@ -26,18 +29,26 @@ export default function Footer() {
 
   if (isMinimal) {
     return (
-      <footer className="mt-16 border-t border-[var(--hairline)] py-6 pb-24 md:pb-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-[var(--text-muted)] sm:px-6">
-          <span>© 2026 Vértice CR · Desamparados, San José, Costa Rica</span>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link to="/legal" className="hover:text-[var(--text-primary)]">
+      <footer className="relative z-10 mt-16 border-t border-[var(--hairline)] bg-[var(--bg-canvas)]/90 py-5 pb-24 backdrop-blur-xs md:py-6 md:pb-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 text-[11px] text-[var(--text-muted)] sm:px-6 sm:text-xs md:flex-row md:items-center md:justify-between md:gap-4">
+          <span className="truncate">
+            © 2026 Vértice CR · Desamparados, San José, Costa Rica
+          </span>
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 md:shrink-0 md:gap-x-5">
+            <Link to="/privacidad" className="whitespace-nowrap hover:text-[var(--text-primary)]">
               {isEs ? 'Privacidad' : 'Privacy'}
             </Link>
-            <Link to="/legal?tab=terminos" className="hover:text-[var(--text-primary)]">
+            <Link to="/terminos" className="whitespace-nowrap hover:text-[var(--text-primary)]">
               {isEs ? 'Términos' : 'Terms'}
             </Link>
-            <Link to="/tienda" className="hover:text-[var(--text-primary)]">
-              {isEs ? 'Ir a tienda' : 'Go to store'}
+            <Link to="/garantias" className="whitespace-nowrap hover:text-[var(--text-primary)]">
+              {isEs ? 'Garantías' : 'Warranties'}
+            </Link>
+            <Link to="/cookies" className="whitespace-nowrap hover:text-[var(--text-primary)]">
+              Cookies
+            </Link>
+            <Link to="/tienda" className="whitespace-nowrap hover:text-[var(--text-primary)]">
+              {isEs ? 'Tienda' : 'Store'}
             </Link>
           </div>
         </div>
@@ -46,7 +57,7 @@ export default function Footer() {
   }
 
   return (
-    <footer className="mt-24 border-t border-[var(--hairline)] pt-14 pb-28 md:pb-10 overflow-hidden">
+    <footer className="relative z-10 mt-24 border-t border-[var(--hairline)] bg-[var(--bg-canvas)]/95 pt-14 pb-28 md:pb-10 overflow-hidden">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-4">
@@ -117,8 +128,8 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/legal?tab=envios" className="hover:text-[var(--accent)] transition">
-                  {isEs ? 'Envíos GAM, encomienda y retiro' : 'Costa Rica shipping & pickup'}
+                <Link to="/garantias" className="hover:text-[var(--accent)] transition">
+                  {isEs ? 'Envíos y retiro' : 'Shipping & pickup'}
                 </Link>
               </li>
               {user && (
@@ -144,26 +155,18 @@ export default function Footer() {
             </h3>
             <ul className="space-y-2.5 text-sm text-[var(--text-secondary)]">
               <li>
-                <Link to="/legal" className="hover:text-[var(--accent)] transition">
+                <Link to="/privacidad" className="hover:text-[var(--accent)] transition">
                   {isEs ? 'Política de privacidad' : 'Privacy policy'}
                 </Link>
               </li>
               <li>
-                <Link to="/legal?tab=terminos" className="hover:text-[var(--accent)] transition">
+                <Link to="/terminos" className="hover:text-[var(--accent)] transition">
                   {isEs ? 'Términos y condiciones' : 'Terms of service'}
                 </Link>
               </li>
               <li>
-                <Link to="/legal?tab=garantias" className="hover:text-[var(--accent)] transition">
+                <Link to="/garantias" className="hover:text-[var(--accent)] transition">
                   {isEs ? 'Garantías y devoluciones' : 'Warranty & returns'}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/legal?tab=accesibilidad"
-                  className="hover:text-[var(--accent)] transition"
-                >
-                  {isEs ? 'Accesibilidad' : 'Accessibility'}
                 </Link>
               </li>
             </ul>
