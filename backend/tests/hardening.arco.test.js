@@ -1,4 +1,4 @@
-const request = require('supertest');
+﻿const request = require('supertest');
 const app = require('../src/app');
 const {
   sequelize,
@@ -124,7 +124,7 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
       .send({
         fullName: 'Prueba Moderacion',
         email: modEmail,
-        password: 'ClaveSeguraModeracion2026!',
+        password: 'Banana-Verde-Mesa-55!',
         acceptPrivacy: true,
         acceptTerms: true,
       });
@@ -288,8 +288,8 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
 
   test('Perfil, sesiones activas, cambio de clave y flujo ARCO Ley 8968 completo', async () => {
     const arcoEmail = `arco.${Date.now()}@verticecr.app`;
-    const initialPwd = 'ClaveInicialArco2026!';
-    const updatedPwd = 'ClaveNuevaArcoSegura2026!';
+    const initialPwd = 'Luna-Llena-Volcan-31!';
+    const updatedPwd = 'Rio-Claro-Loma-88!';
 
     const agent = request.agent(app);
     const csrf1 = (await agent.get('/api/v1/auth/csrf')).body.csrfToken;
@@ -344,3 +344,5 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
     expect(meAfterDel.status).toBe(401);
   });
 });
+
+

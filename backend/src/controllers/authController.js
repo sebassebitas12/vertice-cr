@@ -192,8 +192,8 @@ async function confirmMfa(req, res, next) {
 }
 
 async function refresh(req, res, next) {
+  const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
   try {
-    const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
     const result = await authService.refreshSession({
       rawRefreshToken,
       ip: req.ip,
@@ -211,7 +211,10 @@ async function refresh(req, res, next) {
       csrfToken: result.csrfToken,
     });
   } catch (err) {
-    clearAuthCookies(res);
+    // Solo limpiar cookies de sesión si existía un refresh token inválido/expirado; no borrar vc_csrf a invitados
+    if (rawRefreshToken) {
+      clearAuthCookies(res);
+    }
     next(err);
   }
 }

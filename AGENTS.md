@@ -40,3 +40,15 @@ Consultar `docs/02-REQUISITOS-OFICIALES-FWD.md` y `docs/SEGURIDAD-Y-HACKATON-VER
   - `helmet` con CSP, validación Zod en backend y cero `dangerouslySetInnerHTML`.
 - **Secretos:** nunca leer, imprimir ni subir `.env` ni credenciales reales; mantener `backend/.env.example` limpio.
 - **Flujo Git obligatorio:** `main` (estable) -> `develop` (integración) -> `feature/...` / `fix/...`, con commits claros y Pull Requests. Prohibido `git push --force`.
+- **Modelos de IA siempre en `.env`:** prohibido quemar nombres de modelo LLM en código JS; leer siempre desde `DEEPSEEK_MODEL` (vigente: `deepseek-flash`) y `GEMINI_MODEL` (ej. `gemini-2.5-flash`) en `backend/src/config/env.js`, verificando vigencia en documentación oficial.
+- **Imágenes del catálogo (prohibido usar APIs de generación):** nunca usar `GEMINI_API_KEY` ni otra API para generar fotos de productos. Toda imagen de catálogo debe ser real, revisada visualmente y marcada como aprobada antes de subirla a Supabase (ver skill `curacion-catalogo-3d`).
+- **Validar APIs externas antes de diseñar scripts:** probar siempre `HTTP 200` y ausencia de bloqueo Cloudflare anti-bot (`403`) antes de proponer o programar un integrador; nunca intentar evadir retos anti-bot.
+
+## 5. Reglas para informes, auditorías y skills
+- **Sin emojis** en ningún informe, auditoría, resumen o mensaje generado por skills, Gemini u otros agentes, aunque la skill o plantilla original los use.
+- **Confirmar la rama activa** (`git branch --show-current`) antes de auditar, reportar avance o decir qué está "cerrado". Si la rama no es la de trabajo, decirlo en el informe.
+- **SQL crudo permitido solo en migraciones y seeds** (`backend/src/db/`), siempre documentado y ejecutado en transacción. Prohibido para CRUD de la app.
+- **Workflows de n8n:** exportados como `.json` dentro de `n8n/` antes del Hito 2. Un workflow solo descrito en un `.md` cuenta como 0.
+- **Seguridad mínima verificable:** CSRF con `X-CSRF-Token`, validación de `Origin`, `helmet` activo y límite de intentos en login. Cada punto se confirma en código, no en documentación.
+- **Auditorías en solo lectura:** no commitear, no pushear, no abrir `.env` y no ejecutar `npm install` sin autorización explícita.
+- **Cierre de módulo:** un módulo solo se marca como cerrado con capturas revisadas (escritorio y 390 px) y typecheck sin errores.

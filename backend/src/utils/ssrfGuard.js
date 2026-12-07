@@ -9,6 +9,8 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'oauth2.googleapis.com',
   'openidconnect.googleapis.com',
   'api.pwnedpasswords.com',
+  'api.deepseek.com',
+  'generativelanguage.googleapis.com',
 ]);
 
 if (env.supabaseUrl) {
