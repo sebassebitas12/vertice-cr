@@ -211,6 +211,13 @@ export function changeAccountPassword(payload: {
   });
 }
 
+export function setAccountPassword(newPassword: string) {
+  return apiRequest<{ ok?: boolean }>('/auth/set-password', {
+    method: 'POST',
+    body: JSON.stringify({ newPassword }),
+  });
+}
+
 export function listActiveSessions() {
   return apiRequest<{ sessions?: ActiveSessionDto[]; items?: ActiveSessionDto[] }>(
     '/auth/sessions'

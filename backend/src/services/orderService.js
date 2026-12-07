@@ -1034,6 +1034,10 @@ async function getPaymentProofDownload(paymentId) {
   if (!payment || !payment.proof_url) {
     throw new AppError('Comprobante no encontrado', 404, 'PROOF_NOT_FOUND');
   }
+  const signedUrl = await storageService.getSignedDownloadUrl(
+    payment.proof_url,
+    300
+  );
   const buffer = await storageService.readPrivateFile(payment.proof_url);
   const ext = String(payment.proof_url).split('.').pop().toLowerCase();
   const mimeMap = {
@@ -1045,6 +1049,8 @@ async function getPaymentProofDownload(paymentId) {
   };
   return {
     buffer,
+    signedUrl,
+    expiresInSeconds: signedUrl ? 300 : null,
     mimeType: mimeMap[ext] || 'application/octet-stream',
     filename: `comprobante-${payment.id}.${ext || 'bin'}`,
   };

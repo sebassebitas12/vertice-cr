@@ -151,6 +151,14 @@ async function downloadQuoteAttachment(req, res, next) {
       userId: req.user.id,
       isStaff,
     });
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.query.mode === 'signed' && file.signedUrl) {
+      return res.status(200).json({
+        signedUrl: file.signedUrl,
+        expiresInSeconds: file.expiresInSeconds,
+        filename: file.filename,
+      });
+    }
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',

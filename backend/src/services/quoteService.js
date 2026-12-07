@@ -351,13 +351,20 @@ async function getAttachmentDownload({
     throw new AppError('Adjunto no encontrado', 404, 'ATTACHMENT_NOT_FOUND');
   }
 
+  const filename =
+    attachment.original_filename ||
+    `${attachment.id}.${attachment.file_kind === 'MODEL_3D' ? 'stl' : 'jpg'}`;
+  const signedUrl = await storageService.getSignedDownloadUrl(
+    attachment.storage_path,
+    300
+  );
   const buffer = await storageService.readPrivateFile(attachment.storage_path);
   return {
     buffer,
+    signedUrl,
+    expiresInSeconds: signedUrl ? 300 : null,
     mimeType: attachment.mime_type,
-    filename:
-      attachment.original_filename ||
-      `${attachment.id}.${attachment.file_kind === 'MODEL_3D' ? 'stl' : 'jpg'}`,
+    filename,
   };
 }
 

@@ -18,6 +18,7 @@ Consultar `docs/01-IDENTIDAD-Y-REGLAS-UX.md`, `docs/04-ESTANDAR-MOCKUPS-VERTICE-
 - **PROHIBIDO** botones que teletransporten hacia abajo con anclas (`#seccion`): usar pestañas en su mismo lugar en pantallas angostas.
 - **PROHIBIDO** textos, opciones de `<select>` o placeholders cortados; usar `CustomSelect` oscuro (`#161820`) con punto `#ff6a1f` y listas cerradas de motivos.
 - **PROHIBIDO** casillas abiertas a texto basura (medidas en `cm`, dinero en `₡`, teléfonos CR de 8 dígitos, cantidades y porcentajes con validación estricta).
+- **Formularios profesionales obligatorios:** todo campo requerido debe llevar indicador visual claro (`*` en color de acento en su etiqueta; los opcionales deben decir `Opcional`). Si falta un dato o es inválido, resaltar cada campo afectado (borde rojo + mensaje puntual debajo del campo + `aria-invalid="true"`), hacer scroll y enfocar el primer campo con error. Pre-llenar datos ya conocidos del perfil (nombre, teléfono) y nunca mostrar un error de pasarela de pago cuando el bloqueo es un campo incompleto del formulario.
 - **PC + celular (`390 px`) real:** menú lateral contraíble en PC (`224 px <-> 68 px`), barra inferior y menú deslizable en móvil, tablas convertidas en tarjetas apiladas.
 
 ### Anti-patrones UX explícitamente prohibidos

@@ -54,6 +54,10 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
+const setPasswordSchema = z.object({
+  newPassword: z.string().min(8).max(128),
+});
+
 router.use(authRateLimiter);
 
 router.get('/csrf', authController.getCsrf);
@@ -119,6 +123,13 @@ router.post(
   authenticate,
   validateBody(changePasswordSchema),
   authController.changePassword
+);
+router.post(
+  '/set-password',
+  csrfProtection,
+  authenticate,
+  validateBody(setPasswordSchema),
+  authController.setPassword
 );
 
 module.exports = router;
