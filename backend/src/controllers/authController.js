@@ -403,6 +403,19 @@ async function changePassword(req, res, next) {
   }
 }
 
+async function setPassword(req, res, next) {
+  try {
+    const result = await authService.setInitialPassword({
+      userId: req.user.id,
+      newPassword: req.body.newPassword,
+      ip: req.ip,
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getCsrf,
   register,
@@ -420,4 +433,5 @@ module.exports = {
   getMe,
   listSessions,
   changePassword,
+  setPassword,
 };

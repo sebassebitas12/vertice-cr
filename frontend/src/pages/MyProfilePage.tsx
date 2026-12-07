@@ -29,6 +29,7 @@ import {
   listMyAddresses,
   requestPrivacyDeletion,
   revokeOtherSessions,
+  setAccountPassword,
   setDefaultMyAddress,
   setupMfaTotp,
   updateMyAddress,
@@ -372,6 +373,25 @@ export default function MyProfilePage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No pudimos cambiar la contraseña.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSetInitialPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      await setAccountPassword(newPassword);
+      setNewPassword('');
+      setAuthProvider('LOCAL');
+      setNotice('Contraseña creada. Ahora podés iniciar sesión con Google o con correo y contraseña.');
+      await refreshUser();
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No pudimos crear la contraseña.');
     } finally {
       setBusy(false);
     }
@@ -1105,19 +1125,47 @@ export default function MyProfilePage() {
                     </form>
                   </section>
                 ) : (
-                  <section className="matte-card rounded-2xl p-6">
+                  <section className="matte-card rounded-2xl p-6 space-y-4">
                     <div className="flex items-start gap-3">
                       <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" />
                       <div>
                         <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                          Contraseña gestionada por Google
+                          Crear contraseña
                         </h2>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Iniciás sesión con tu cuenta de Google, así que no necesitás una
-                          contraseña separada en Vértice CR.
+                          Hoy entrás con Google. Si creás una contraseña, también podrás iniciar
+                          sesión con tu correo y clave cuando querás.
                         </p>
                       </div>
                     </div>
+
+                    <form onSubmit={handleSetInitialPassword} className="space-y-3">
+                      <div>
+                        <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                          Contraseña nueva
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
+                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                        />
+                      </div>
+
+                      {newPassword.length > 0 && <PasswordStrength password={newPassword} />}
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer"
+                        >
+                          Crear contraseña
+                        </button>
+                      </div>
+                    </form>
                   </section>
                 )}
 
