@@ -21,7 +21,8 @@ const validateCouponSchema = z.object({
   subtotalCrc: z.coerce.number().min(0).optional().default(0),
 });
 
-router.get('/paypal/config', authenticate, checkoutController.getPayPalConfig);
+// Configuracion publica del SDK de PayPal (solo clientId publico y moneda, nunca secretos)
+router.get('/paypal/config', checkoutController.getPayPalConfig);
 
 router.get('/quote/:code', authenticate, checkoutController.getPayableQuote);
 
