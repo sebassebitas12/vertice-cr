@@ -39,7 +39,7 @@ export interface UserAddress {
 
 export interface OrderItemDto {
   id: string;
-  itemKind: 'SUPPLY' | 'PRODUCT_3D' | 'CUSTOM_QUOTE';
+  itemKind: 'SUPPLY' | 'PRODUCT_3D' | 'CUSTOM';
   supplyId: string | null;
   product3dId: string | null;
   itemLabel: string;
@@ -99,14 +99,26 @@ export interface QuoteVersionDto {
   createdAt: string;
 }
 
+export interface QuoteAttachmentDto {
+  id: string;
+  fileKind: 'PHOTO' | 'MODEL_3D' | string;
+  mimeType: string;
+  sizeBytes: number;
+  originalFilename: string;
+  parsedMeta?: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface ClientQuoteRequestDto {
   id: string;
   code: string;
   description: string;
   desiredPolymer: string | null;
   quantity: number;
+  dimensionsCm?: { width?: number; height?: number; depth?: number } | null;
   rejectionReason: string | null;
   status: string;
+  attachments?: QuoteAttachmentDto[];
   quotes: QuoteVersionDto[];
   latestQuote: QuoteVersionDto | null;
   createdAt: string;
@@ -221,11 +233,27 @@ export function fetchPublicSettings() {
   return apiRequest<PublicWorkshopSettings>('/settings/public');
 }
 
-export function fetchPayableQuote(code: string) {
-  return apiRequest<{
+export function fetchPayPalConfig() {
+  return apiRequest<{ clientId: string; currency: string }>('/checkout/paypal/config');
+}
+
+export async function fetchPayableQuote(code: string): Promise<{
+  quoteRequest: ClientQuoteRequestDto;
+  quote: QuoteVersionDto;
+}> {
+  const res = await apiRequest<{
     quoteRequest: ClientQuoteRequestDto;
-    quote: QuoteVersionDto;
+    payableQuote?: QuoteVersionDto;
+    quote?: QuoteVersionDto;
   }>(`/checkout/quote/${encodeURIComponent(code)}`);
+  const resolvedQuote = res.payableQuote ?? res.quote ?? res.quoteRequest.latestQuote;
+  if (!resolvedQuote) {
+    throw new Error('La cotización no tiene un presupuesto vigente para pago.');
+  }
+  return {
+    quoteRequest: res.quoteRequest,
+    quote: resolvedQuote,
+  };
 }
 
 export function validateCheckoutCoupon(couponCode: string, subtotalCrc: number) {
@@ -266,7 +294,12 @@ export function updateMyProfile(payload: { fullName?: string; phoneCr?: string |
 
 export function fetchMyProfileDetail() {
   return apiRequest<{
-    user: AuthUser & { phoneCr?: string | null; authProvider?: string; createdAt?: string };
+    user: AuthUser & {
+      phoneCr?: string | null;
+      authProvider?: string;
+      emailVerified?: boolean;
+      createdAt?: string;
+    };
   }>('/me/profile');
 }
 

@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
+const env = require('../config/env');
 const { AppError } = require('../utils/errors');
 
 const checkoutSchema = z.object({
@@ -130,9 +131,28 @@ async function validateCoupon(req, res, next) {
   }
 }
 
+async function getPayPalConfig(_req, res, next) {
+  try {
+    if (!env.paypalClientId || !env.paypalClientSecret) {
+      throw new AppError(
+        'PayPal no está disponible en este entorno',
+        503,
+        'PAYPAL_NOT_CONFIGURED'
+      );
+    }
+    res.status(200).json({
+      clientId: env.paypalClientId,
+      currency: 'USD',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createOrder,
   capturePayPal,
   getPayableQuote,
+  getPayPalConfig,
   validateCoupon,
 };

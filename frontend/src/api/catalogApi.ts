@@ -197,6 +197,33 @@ export async function createQuoteRequest(
   });
 }
 
+export interface QuoteGuideResponse {
+  agentCode: string;
+  blocked: boolean;
+  mode?: 'llm' | 'fallback';
+  usedVision?: boolean;
+  message?: string;
+  question?: string;
+  suggestedPolymer?: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU' | null;
+  polymerReason?: string;
+  placeholder?: string;
+  checklistHint?: string;
+  meta?: { latencyMs: number };
+}
+
+export async function askQuoteGuide(payload: {
+  description: string;
+  photosCount: number;
+  hasModel3d: boolean;
+  modelFileName?: string | null;
+  photos?: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }[];
+}): Promise<QuoteGuideResponse> {
+  return apiRequest<QuoteGuideResponse>('/ai/quote-guide', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function askShopAdvisor(payload: {
   message: string;
   context?: {

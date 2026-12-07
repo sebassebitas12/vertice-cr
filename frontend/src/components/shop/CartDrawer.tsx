@@ -57,16 +57,14 @@ function CartRow({
 
   return (
     <div
-      className={`flex gap-3 rounded-xl border p-3 transition ${
-        isUnavailable
-          ? 'border-red-500/30 bg-[var(--bg-surface)] opacity-70'
-          : 'border-[var(--hairline)] bg-[var(--bg-surface)]'
+      className={`flex gap-4 border-b border-[var(--hairline)] py-4 transition last:border-b-0 ${
+        isUnavailable ? 'opacity-60' : ''
       }`}
     >
       <Link
         to={href}
         onClick={onNavigate}
-        className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-canvas)]"
+        className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[var(--bg-surface)]"
       >
         {item.imageUrl ? (
           <img
@@ -119,7 +117,7 @@ function CartRow({
               No se cobrará al pagar
             </span>
           ) : (
-            <div className="inline-flex items-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]">
+            <div className="inline-flex items-center rounded-full bg-[var(--bg-surface)]">
               <button
                 type="button"
                 aria-label="Restar unidad"
@@ -372,7 +370,7 @@ export default function CartDrawer() {
 
         <div className="dark-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {lastRemoved && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] pb-3 text-xs text-[var(--text-primary)]">
               <span className="truncate font-medium">Quitaste «{lastRemoved.name}»</span>
               <button
                 type="button"
@@ -386,7 +384,7 @@ export default function CartDrawer() {
           )}
 
           {syncNotice && (
-            <div className="flex items-start justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--hairline)] pb-3 text-xs text-[var(--text-secondary)]">
               <span className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                 <span>{syncNotice}</span>
@@ -406,23 +404,15 @@ export default function CartDrawer() {
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               {lastCompletedOrderCode ? (
-                <div className="mb-6 w-full rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-left">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>Pedido {lastCompletedOrderCode} registrado</span>
-                  </div>
-                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    Tu compra ya fue procesada y el carrito quedó limpio. Podés ver el estado o descargar tu comprobante.
-                  </p>
-                  <Link
-                    to="/mis-pedidos"
-                    onClick={closeDrawer}
-                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    Ver estado en Mis pedidos
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
+                <Link
+                  to="/mis-pedidos"
+                  onClick={closeDrawer}
+                  className="mb-8 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>Pedido {lastCompletedOrderCode} listo · ver estado</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               ) : null}
 
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--bg-surface)] text-[var(--text-muted)]">
@@ -501,9 +491,9 @@ export default function CartDrawer() {
                     {crossSellSuggestions.map((sug) => (
                       <div
                         key={sug.key}
-                        className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-2.5"
+                        className="flex items-center gap-3 py-1"
                       >
-                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-canvas)]">
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-surface)]">
                           {sug.imageUrl && (
                             <img
                               src={sug.imageUrl}
@@ -538,9 +528,9 @@ export default function CartDrawer() {
         </div>
 
         {availableItems.length > 0 && (
-          <div className="border-t border-[var(--hairline)] bg-[var(--bg-surface)] px-5 py-4 space-y-3">
+          <div className="border-t border-[var(--hairline)] bg-[var(--bg-canvas)] px-5 py-4 space-y-3">
             {/* Estimador transparente de entrega (Baymard: cero costos sorpresa) */}
-            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--bg-canvas)] p-1 border border-[var(--hairline)]">
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-[var(--bg-surface)] p-1">
               {(
                 [
                   { id: 'RETIRO_TALLER', label: 'Retiro ₡0', icon: Store },
@@ -555,7 +545,7 @@ export default function CartDrawer() {
                     key={opt.id}
                     type="button"
                     onClick={() => setDeliveryEstimate(opt.id)}
-                    className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`flex items-center justify-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                       active
                         ? 'bg-[var(--accent)] text-white'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -581,7 +571,7 @@ export default function CartDrawer() {
                     ? 'Correos CR · GAM'
                     : 'Correos CR · Fuera de GAM'}
                 </span>
-                <span className={shippingCrc === 0 ? 'font-semibold text-emerald-500' : ''}>
+                <span className={shippingCrc === 0 ? 'font-semibold text-[var(--text-primary)]' : ''}>
                   {shippingCrc === 0 ? 'Gratis' : formatPrice(shippingCrc)}
                 </span>
               </div>
@@ -599,7 +589,7 @@ export default function CartDrawer() {
               <button
                 type="button"
                 onClick={goCheckout}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] cursor-pointer"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] cursor-pointer"
               >
                 {user ? 'Continuar al pago' : 'Ingresar y continuar al pago'}
                 <ArrowRight className="h-4 w-4" />

@@ -1,12 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  Box,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Download,
   FileText,
+  Image as ImageIcon,
   Package,
+  RefreshCw,
   Star,
   Truck,
   Upload,
@@ -23,67 +29,31 @@ import {
   type ClientQuoteRequestDto,
   type OrderDto,
   type OrderItemDto,
+  type QuoteVersionDto,
 } from '../api/clientAreaApi';
 import { ApiError } from '../api/client';
 import { formatCrc } from '../utils/format';
+import CustomSelect from '../components/ui/CustomSelect';
 
-const ORDER_STEPS = [
-  { key: 'PAGADO', label: '1. Pagado' },
-  { key: 'EN_PRODUCCION', label: '2. En taller' },
-  { key: 'ENVIADO', label: '3. Listo / En camino' },
-  { key: 'ENTREGADO', label: '4. Entregado' },
-];
+type TypeFilter = 'all' | 'order' | 'quote';
+type StatusFilter =
+  | 'all'
+  | 'active'
+  | 'waiting_quote'
+  | 'quoted'
+  | 'production'
+  | 'delivery'
+  | 'closed';
 
-function getOrderStepIndex(status: string): number {
-  switch (status) {
-    case 'PENDIENTE_PAGO':
-      return 0;
-    case 'PAGADO':
-      return 1;
-    case 'EN_PRODUCCION':
-      return 2;
-    case 'LISTO':
-    case 'ENVIADO':
-      return 3;
-    case 'ENTREGADO':
-      return 4;
-    default:
-      return 0;
-  }
-}
+type UnifiedRecord =
+  | { kind: 'order'; id: string; createdAt: string; data: OrderDto }
+  | { kind: 'quote'; id: string; createdAt: string; data: ClientQuoteRequestDto };
 
-function statusBadge(status: string) {
-  switch (status) {
-    case 'ENTREGADO':
-      return { label: 'Entregado', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
-    case 'ENVIADO':
-      return { label: 'En camino · Correos CR', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
-    case 'LISTO':
-      return { label: 'Listo para entrega', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
-    case 'EN_PRODUCCION':
-      return { label: 'En taller', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
-    case 'PAGADO':
-      return { label: 'Pagado', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
-    case 'PENDIENTE_PAGO':
-      return { label: 'Validando pago', cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30' };
-    case 'CANCELADO':
-      return { label: 'Cancelado', cls: 'bg-red-500/15 text-red-300 border-red-500/30' };
-    case 'COTIZADA':
-      return { label: 'Cotización lista', cls: 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/35' };
-    case 'EN_REVISION':
-      return { label: 'En revisión del taller', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
-    case 'RECIBIDA':
-      return { label: 'Recibida', cls: 'bg-white/10 text-zinc-200 border-white/15' };
-    case 'ACEPTADA':
-      return { label: 'Aceptada', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
-    case 'RECHAZADA':
-      return { label: 'Rechazada', cls: 'bg-red-500/15 text-red-300 border-red-500/30' };
-    default:
-      return { label: status, cls: 'bg-white/10 text-zinc-200 border-white/15' };
-  }
-}
+const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
+const CLOSED_ORDER_STATUSES = ['ENTREGADO', 'CANCELADO'];
+const CLOSED_QUOTE_STATUSES = ['APROBADA', 'RECHAZADA', 'CANCELADA'];
 
-function formatDateCr(iso: string) {
+function formatDateCr(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString('es-CR', {
       day: '2-digit',
@@ -95,9 +65,217 @@ function formatDateCr(iso: string) {
   }
 }
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getPublishedQuote(qr: ClientQuoteRequestDto): QuoteVersionDto | null {
+  const q = qr.latestQuote;
+  if (!q) return null;
+  if (!['ENVIADA', 'ACEPTADA', 'VENCIDA'].includes(q.status)) return null;
+  if (!Number.isFinite(q.totalCrc) || q.totalCrc <= 0) return null;
+  return q;
+}
+
+function isQuoteExpired(q: QuoteVersionDto | null): boolean {
+  if (!q) return false;
+  if (q.status === 'VENCIDA') return true;
+  if (!q.validUntil) return false;
+  const endOfDay = new Date(`${q.validUntil}T23:59:59`);
+  return !Number.isNaN(endOfDay.getTime()) && endOfDay.getTime() < Date.now();
+}
+
+function getOrderStatusMeta(order: OrderDto): { label: string; badgeClass: string } {
+  switch (order.status) {
+    case 'PENDIENTE_PAGO':
+      return {
+        label: order.latestPayment?.status === 'RECHAZADO' ? 'Comprobante observado' : 'Validando pago',
+        badgeClass: 'badge-warn',
+      };
+    case 'PAGADO':
+      return { label: 'Pagado', badgeClass: 'badge-success' };
+    case 'EN_PRODUCCION':
+      return { label: 'En producción', badgeClass: 'badge-warn' };
+    case 'LISTO':
+      return {
+        label: order.deliveryMethod === 'RETIRO_TALLER' ? 'Lista para retiro' : 'Listo para envío',
+        badgeClass: 'badge-success',
+      };
+    case 'ENVIADO':
+      return { label: 'En camino', badgeClass: 'badge-info' };
+    case 'ENTREGADO':
+      return { label: 'Entregada', badgeClass: 'badge-success' };
+    case 'CANCELADO':
+      return { label: 'Cancelado', badgeClass: 'badge-danger' };
+    default:
+      return {
+        label: 'En seguimiento',
+        badgeClass: 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]',
+      };
+  }
+}
+
+function getQuoteStatusMeta(qr: ClientQuoteRequestDto): { label: string; badgeClass: string } {
+  const published = getPublishedQuote(qr);
+  const expired = isQuoteExpired(published);
+
+  switch (qr.status) {
+    case 'RECIBIDA':
+      return {
+        label: 'Recibida · Esperando cotización',
+        badgeClass: 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]',
+      };
+    case 'EN_REVISION':
+      return { label: 'En revisión · Esperando cotización', badgeClass: 'badge-info' };
+    case 'COTIZADA':
+      if (!published) {
+        return {
+          label: 'Esperando cotización',
+          badgeClass: 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]',
+        };
+      }
+      if (expired) {
+        return { label: 'Cotización vencida', badgeClass: 'badge-warn' };
+      }
+      return {
+        label: 'Cotización lista',
+        badgeClass: 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]',
+      };
+    case 'APROBADA':
+      return { label: 'Aprobada', badgeClass: 'badge-success' };
+    case 'RECHAZADA':
+      return { label: 'Rechazada', badgeClass: 'badge-danger' };
+    case 'CANCELADA':
+      return { label: 'Cancelada', badgeClass: 'badge-danger' };
+    default:
+      return {
+        label: 'Esperando cotización',
+        badgeClass: 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]',
+      };
+  }
+}
+
+function getOrderTimeline(order: OrderDto) {
+  const stepOrder = ['PENDIENTE_PAGO', 'PAGADO', 'EN_PRODUCCION', 'LISTO', 'ENVIADO', 'ENTREGADO'];
+  const currentPos = stepOrder.indexOf(order.status);
+  const thirdLabel = order.deliveryMethod === 'RETIRO_TALLER' ? 'Lista para retiro' : 'En camino';
+
+  return [
+    {
+      label: 'Pago confirmado',
+      done: currentPos >= 1,
+      current: currentPos === 0,
+      detail:
+        order.latestPayment?.method === 'PAYPAL_SANDBOX' ? 'PayPal' : 'SINPE Móvil',
+    },
+    {
+      label: 'En producción',
+      done: currentPos >= 3,
+      current: currentPos === 1 || currentPos === 2,
+      detail: 'Taller Desamparados',
+    },
+    {
+      label: thirdLabel,
+      done: currentPos >= 5,
+      current: currentPos === 3 || currentPos === 4,
+      detail: order.trackingCode ? `Guía ${order.trackingCode}` : order.deliveryMethod === 'RETIRO_TALLER' ? 'Retiro en taller' : 'Correos de CR',
+    },
+    {
+      label: 'Entregada',
+      done: currentPos === 5,
+      current: false,
+      detail: currentPos === 5 ? formatDateCr(order.updatedAt) : 'Pendiente',
+    },
+  ];
+}
+
+function getQuoteTimeline(qr: ClientQuoteRequestDto) {
+  const published = getPublishedQuote(qr);
+  const pos =
+    qr.status === 'RECIBIDA'
+      ? 0
+      : qr.status === 'EN_REVISION'
+      ? 1
+      : qr.status === 'COTIZADA'
+      ? published
+        ? 2
+        : 1
+      : qr.status === 'APROBADA'
+      ? 3
+      : 2;
+
+  return [
+    { label: 'Recibida', done: pos >= 1, current: pos === 0, detail: formatDateCr(qr.createdAt) },
+    { label: 'Revisión del taller', done: pos >= 2, current: pos === 1, detail: 'Medidas y material' },
+    {
+      label: 'Precio enviado',
+      done: pos >= 3,
+      current: pos === 2 && qr.status === 'COTIZADA',
+      detail: published
+        ? formatCrc(published.totalCrc)
+        : CLOSED_QUOTE_STATUSES.includes(qr.status)
+        ? 'No emitida'
+        : 'Esperando cotización',
+    },
+    {
+      label: qr.status === 'RECHAZADA' ? 'Rechazada' : qr.status === 'CANCELADA' ? 'Cancelada' : 'Aprobada',
+      done: qr.status === 'APROBADA',
+      current: qr.status === 'RECHAZADA' || qr.status === 'CANCELADA',
+      detail: CLOSED_QUOTE_STATUSES.includes(qr.status) ? formatDateCr(qr.updatedAt) : 'Paso final',
+    },
+  ];
+}
+
+function matchesStatusFilter(item: UnifiedRecord, filter: StatusFilter): boolean {
+  if (filter === 'all') return true;
+  if (item.kind === 'order') {
+    const s = item.data.status;
+    switch (filter) {
+      case 'active':
+        return !CLOSED_ORDER_STATUSES.includes(s);
+      case 'waiting_quote':
+        return false;
+      case 'quoted':
+        return s === 'PENDIENTE_PAGO';
+      case 'production':
+        return s === 'PAGADO' || s === 'EN_PRODUCCION';
+      case 'delivery':
+        return s === 'LISTO' || s === 'ENVIADO';
+      case 'closed':
+        return CLOSED_ORDER_STATUSES.includes(s);
+      default:
+        return true;
+    }
+  } else {
+    const s = item.data.status;
+    const hasPrice = Boolean(getPublishedQuote(item.data));
+    switch (filter) {
+      case 'active':
+        return ACTIVE_QUOTE_STATUSES.includes(s);
+      case 'waiting_quote':
+        return s === 'RECIBIDA' || s === 'EN_REVISION' || (s === 'COTIZADA' && !hasPrice);
+      case 'quoted':
+        return s === 'COTIZADA' && hasPrice;
+      case 'production':
+      case 'delivery':
+        return false;
+      case 'closed':
+        return CLOSED_QUOTE_STATUSES.includes(s);
+      default:
+        return true;
+    }
+  }
+}
+
 export default function MyOrdersPage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<'active' | 'history'>('active');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [quotes, setQuotes] = useState<ClientQuoteRequestDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,6 +290,14 @@ export default function MyOrdersPage() {
   const [reviewTarget, setReviewTarget] = useState<OrderItemDto | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = 'Mis pedidos y cotizaciones · Vértice CR';
+    return () => {
+      document.title = prev;
+    };
+  }, []);
 
   const loadAll = async () => {
     setLoading(true);
@@ -137,13 +323,29 @@ export default function MyOrdersPage() {
     }
   }, [authLoading, user]);
 
-  const activeOrders = orders.filter((o) => !['ENTREGADO', 'CANCELADO'].includes(o.status));
-  const historyOrders = orders.filter((o) => ['ENTREGADO', 'CANCELADO'].includes(o.status));
-  const activeQuotes = quotes.filter((q) => ['RECIBIDA', 'EN_REVISION', 'COTIZADA'].includes(q.status));
-  const historyQuotes = quotes.filter((q) => !['RECIBIDA', 'EN_REVISION', 'COTIZADA'].includes(q.status));
+  const unifiedList = useMemo<UnifiedRecord[]>(() => {
+    const combined: UnifiedRecord[] = [
+      ...orders.map((o) => ({ kind: 'order' as const, id: `order:${o.id}`, createdAt: o.createdAt, data: o })),
+      ...quotes.map((q) => ({ kind: 'quote' as const, id: `quote:${q.id}`, createdAt: q.createdAt, data: q })),
+    ];
+    return combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [orders, quotes]);
 
-  const visibleOrders = tab === 'active' ? activeOrders : historyOrders;
-  const visibleQuotes = tab === 'active' ? activeQuotes : historyQuotes;
+  const filteredList = useMemo(() => {
+    return unifiedList.filter((item) => {
+      if (typeFilter !== 'all' && item.kind !== typeFilter) return false;
+      return matchesStatusFilter(item, statusFilter);
+    });
+  }, [unifiedList, typeFilter, statusFilter]);
+
+  const activeQuotesCount = useMemo(
+    () => quotes.filter((q) => ACTIVE_QUOTE_STATUSES.includes(q.status)).length,
+    [quotes]
+  );
+
+  const toggleExpanded = (key: string) => {
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const handleResubmitProof = async (e: FormEvent) => {
     e.preventDefault();
@@ -169,7 +371,8 @@ export default function MyOrdersPage() {
     setError(null);
     try {
       await rejectMyQuote(quoteReqId);
-      setNotice(`Cotización ${code} rechazada. Ya liberaste ese cupo activo.`);
+      setConfirmRejectId(null);
+      setNotice(`Cotización ${code} rechazada. Ya liberaste ese espacio activo.`);
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No pudimos rechazar la cotización.');
@@ -183,7 +386,7 @@ export default function MyOrdersPage() {
     if (!reviewTarget) return;
     const itemId =
       reviewTarget.itemKind === 'PRODUCT_3D' ? reviewTarget.product3dId : reviewTarget.supplyId;
-    if (!itemId || reviewTarget.itemKind === 'CUSTOM_QUOTE') return;
+    if (!itemId || reviewTarget.itemKind === 'CUSTOM') return;
     setBusyAction(true);
     setError(null);
     try {
@@ -194,7 +397,7 @@ export default function MyOrdersPage() {
       setReviewTarget(null);
       setReviewComment('');
       setReviewRating(5);
-      setNotice('¡Gracias! Publicamos tu reseña verificada en la ficha del producto.');
+      setNotice('Gracias. Publicamos tu reseña verificada en la ficha del producto.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No pudimos publicar tu reseña.');
     } finally {
@@ -205,404 +408,859 @@ export default function MyOrdersPage() {
   if (!authLoading && !user) {
     return (
       <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <div className="matte-card rounded-2xl p-8 space-y-4">
+        <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-8 space-y-4">
           <Package className="mx-auto h-10 w-10 text-[var(--accent)]" />
-          <h1 className="font-display text-2xl font-bold">Iniciá sesión para ver tus pedidos</h1>
+          <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">
+            Iniciá sesión para ver tus pedidos
+          </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Aquí podés seguir tus envíos, descargar comprobantes PDF y aprobar cotizaciones a medida.
+            Aquí podés seguir tus envíos, descargar comprobantes PDF y aprobar o rechazar tus
+            cotizaciones a medida.
           </p>
-          <Link
-            to="/acceso?next=/mis-pedidos"
-            className="inline-flex rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white"
-          >
-            Iniciar sesión
-          </Link>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link
+              to="/acceso?next=/mis-pedidos"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+            >
+              <span>Iniciar sesión</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              to="/tienda"
+              className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
+            >
+              Explorar tienda
+            </Link>
+          </div>
         </div>
       </main>
     );
   }
 
-  return (
-    <main className="relative min-h-[calc(100vh-140px)] overflow-hidden">
-      <img
-        src="/brand/bg-pedidos-3d.jpg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 w-full object-cover opacity-22"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-[#161618]/65 to-[#161618]"
-      />
+  const statusFilterOptions: { id: StatusFilter; label: string }[] = [
+    { id: 'all', label: 'Todos los estados' },
+    { id: 'active', label: 'En curso' },
+    { id: 'waiting_quote', label: 'Esperando cotización' },
+    { id: 'quoted', label: 'Cotización lista' },
+    { id: 'production', label: 'En producción' },
+    { id: 'delivery', label: 'Listo / En camino' },
+    { id: 'closed', label: 'Entregados y cerrados' },
+  ];
 
-      <div className="relative z-10 mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+  const hasAnyRecords = unifiedList.length > 0;
+
+  return (
+    <main className="relative min-h-[calc(100vh-140px)]">
+      <div className="relative z-10 mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+        {/* Encabezado principal */}
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">
               Mis pedidos y cotizaciones
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Seguimiento en vivo de compras de tienda y solicitudes personalizadas de impresión 3D.
+              Seguimiento en vivo de compras de tienda y piezas a medida.
             </p>
           </div>
-          <Link
-            to="/cotizar"
-            className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
-          >
-            + Nueva cotización a medida
-          </Link>
-        </div>
 
-        {/* 2 pestañas reales */}
-        <div className="mb-6 inline-flex rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--hairline)]">
-          <button
-            type="button"
-            onClick={() => setTab('active')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
-              tab === 'active'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--text-secondary)] hover:text-white'
-            }`}
-          >
-            En curso ({activeOrders.length + activeQuotes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('history')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
-              tab === 'history'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--text-secondary)] hover:text-white'
-            }`}
-          >
-            Historial ({historyOrders.length + historyQuotes.length})
-          </button>
-        </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
+              Solicitudes activas:{' '}
+              <strong className="text-[var(--text-primary)]">{activeQuotesCount} de 3</strong>
+            </span>
+            <Link
+              to="/cotizar"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+            >
+              <span>Cotizar nueva pieza</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </header>
 
+        {/* Barra de filtros por tipo y estado */}
+        <section
+          aria-label="Filtros de pedidos y cotizaciones"
+          className="mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+        >
+          {/* Filtro por tipo */}
+          <div className="inline-flex rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-1">
+            {(
+              [
+                { id: 'all' as const, label: `Todos (${unifiedList.length})` },
+                { id: 'order' as const, label: `Pedidos (${orders.length})` },
+                { id: 'quote' as const, label: `Cotizaciones (${quotes.length})` },
+              ]
+            ).map((opt) => {
+              const active = typeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTypeFilter(opt.id)}
+                  className={`flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer sm:flex-none sm:px-3 ${
+                    active
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Filtro por estado con CustomSelect temático */}
+          <div className="flex items-center gap-2.5 sm:w-64">
+            <span className="shrink-0 text-xs font-medium text-[var(--text-secondary)]">
+              Estado:
+            </span>
+            <div className="min-w-0 flex-1">
+              <CustomSelect
+                ariaLabel="Filtrar por estado"
+                value={statusFilter}
+                onChange={(val) => setStatusFilter(val as StatusFilter)}
+                options={statusFilterOptions.map((opt) => ({
+                  value: opt.id,
+                  label: opt.label,
+                }))}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Mensajes de error y confirmación */}
         {error && (
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+          <div
+            role="alert"
+            className="badge-danger mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3 py-1 text-xs font-semibold hover:bg-red-500/15 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Reintentar</span>
+            </button>
           </div>
         )}
 
         {notice && (
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{notice}</span>
+          <div
+            role="status"
+            className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-primary)]"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              <span>{notice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Cerrar aviso"
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 
+        {/* Estado de carga */}
         {loading ? (
-          <div className="space-y-4">
-            <div className="matte-card h-44 rounded-2xl animate-pulse" />
-            <div className="matte-card h-44 rounded-2xl animate-pulse" />
+          <div className="space-y-4" aria-busy="true" aria-label="Cargando pedidos y cotizaciones">
+            <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
+            <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
+            <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
           </div>
-        ) : visibleOrders.length === 0 && visibleQuotes.length === 0 ? (
-          <div className="matte-card rounded-2xl p-10 text-center space-y-3">
+        ) : filteredList.length === 0 ? (
+          /* Estado vacío amigable */
+          <section className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-3">
             <Clock className="mx-auto h-9 w-9 text-[var(--text-muted)]" />
-            <p className="text-sm font-semibold text-[var(--text-primary)]">
-              {tab === 'active'
-                ? 'No tenés pedidos ni cotizaciones en curso'
-                : 'Todavía no tenés pedidos completados en el historial'}
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+              {hasAnyRecords
+                ? 'No hay resultados con ese filtro'
+                : 'Todavía no tenés pedidos ni cotizaciones'}
+            </h2>
+            <p className="mx-auto max-w-md text-sm text-[var(--text-secondary)]">
+              {hasAnyRecords
+                ? 'Probá cambiar el tipo o el estado seleccionado para ver todo tu historial.'
+                : 'Explorá piezas 3D y filamentos en stock o envianos fotos de lo que querés fabricar a medida.'}
             </p>
-            <div className="flex justify-center gap-3 pt-2">
-              <Link
-                to="/tienda"
-                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
-              >
-                Explorar tienda
-              </Link>
-              <Link
-                to="/cotizar"
-                className="rounded-xl bg-[var(--bg-canvas)] px-4 py-2 text-xs font-semibold border border-[var(--hairline)]"
-              >
-                Cotizar una pieza
-              </Link>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {hasAnyRecords ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeFilter('all');
+                    setStatusFilter('all');
+                  }}
+                  className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)] cursor-pointer"
+                >
+                  Ver todo mi historial
+                </button>
+              ) : (
+                <>
+                  <Link
+                    to="/tienda"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                  >
+                    <span>Ir a la tienda</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    to="/cotizar"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-5 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
+                  >
+                    <span>Cotizar pieza</span>
+                  </Link>
+                </>
+              )}
             </div>
-          </div>
+          </section>
         ) : (
-          <div className="space-y-6">
-            {/* Cotizaciones personalizadas */}
-            {visibleQuotes.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <Wrench className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  Solicitudes a medida ({visibleQuotes.length})
-                </h2>
+          /* Lista unificada cronológica */
+          <div className="space-y-4">
+            {filteredList.map((entry) => {
+              const isExpanded = Boolean(expandedKeys[entry.id]);
 
-                {visibleQuotes.map((qr) => {
-                  const badge = statusBadge(qr.status);
-                  const latest = qr.latestQuote;
-                  const canAccept = qr.status === 'COTIZADA' && latest && latest.status === 'ENVIADA';
+              if (entry.kind === 'quote') {
+                const qr = entry.data;
+                const badge = getQuoteStatusMeta(qr);
+                const publishedQuote = getPublishedQuote(qr);
+                const expired = isQuoteExpired(publishedQuote);
+                const canDecide =
+                  qr.status === 'COTIZADA' &&
+                  publishedQuote !== null &&
+                  publishedQuote.status === 'ENVIADA' &&
+                  !expired;
+                const photos = (qr.attachments || []).filter((a) => a.fileKind === 'PHOTO');
+                const models = (qr.attachments || []).filter((a) => a.fileKind === 'MODEL_3D');
+                const dims = qr.dimensionsCm || {};
+                const dimParts = [
+                  dims.width ? `Ancho ${dims.width} cm` : null,
+                  dims.height ? `Alto ${dims.height} cm` : null,
+                  dims.depth ? `Fondo ${dims.depth} cm` : null,
+                ].filter(Boolean);
+                const timeline = getQuoteTimeline(qr);
+                const detailId = `detail-${qr.code}`;
 
-                  return (
-                    <article key={qr.id} className="matte-card rounded-2xl p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-display text-base font-bold text-[var(--text-primary)]">
-                            Cotización #{qr.code}
+                return (
+                  <article
+                    key={entry.id}
+                    className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
+                  >
+                    {/* Cabecera compacta de tarjeta */}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                            <Wrench className="h-3 w-3 text-[var(--accent)]" />
+                            <span>Cotización</span>
                           </span>
-                          <span className="ml-2 text-xs text-[var(--text-muted)]">
-                            {formatDateCr(qr.createdAt)} · Pieza a medida · {qr.quantity} ud(s).
-                            {qr.desiredPolymer ? ` · ${qr.desiredPolymer}` : ''}
+                          <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+                            {qr.code}
+                          </h2>
+                          <span className="text-xs text-[var(--text-muted)]">
+                            {formatDateCr(qr.createdAt)}
                           </span>
                         </div>
-                        <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${badge.cls}`}>
-                          {badge.label}
-                        </span>
+                        <p className="line-clamp-2 text-sm text-[var(--text-secondary)]">
+                          {qr.description}
+                        </p>
                       </div>
 
-                      <p className="text-sm text-[var(--text-secondary)]">{qr.description}</p>
-
-                      {qr.rejectionReason && (
-                        <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
-                          Motivo indicado por el taller: <strong>{qr.rejectionReason}</strong>
-                        </div>
-                      )}
-
-                      {latest && (
-                        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[var(--bg-canvas)] p-4 border border-[var(--hairline)]">
-                          <div className="space-y-1 text-xs">
-                            <p className="font-semibold text-[var(--text-primary)]">
-                              Presupuesto del taller (v{latest.versionNum})
+                      <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
+                        <span
+                          className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${badge.badgeClass}`}
+                        >
+                          {badge.label}
+                        </span>
+                        {publishedQuote ? (
+                          <div className="text-right">
+                            <p className="font-display text-lg font-bold text-[var(--text-primary)]">
+                              {formatCrc(publishedQuote.totalCrc)}
                             </p>
-                            {latest.clientNote && (
-                              <p className="text-[var(--text-secondary)]">{latest.clientNote}</p>
-                            )}
-                            {latest.validUntil && (
-                              <p className="text-[var(--text-muted)]">
-                                Válido hasta {formatDateCr(latest.validUntil)}
-                              </p>
-                            )}
+                            <p className="text-[11px] text-[var(--text-muted)]">IVA 13 % incluido</p>
                           </div>
+                        ) : !CLOSED_QUOTE_STATUSES.includes(qr.status) ? (
+                          <p className="text-xs font-medium text-[var(--text-muted)]">
+                            Esperando cotización
+                          </p>
+                        ) : (
+                          <p className="text-xs font-medium text-[var(--text-muted)]">Sin cobro</p>
+                        )}
+                      </div>
+                    </div>
 
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span className="font-display text-xl font-bold text-[var(--accent)]">
-                              {formatCrc(latest.totalCrc)}
-                            </span>
-                            {canAccept && (
-                              <>
-                                <Link
-                                  to={`/checkout?quote=${encodeURIComponent(qr.code)}`}
-                                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
-                                >
-                                  Aceptar y pagar
-                                  <ArrowRight className="h-3.5 w-3.5" />
-                                </Link>
+                    {/* Acciones principales y botón Ver detalle */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <span>{qr.quantity} ud(s).</span>
+                        {qr.desiredPolymer && <span>· {qr.desiredPolymer}</span>}
+                        {photos.length > 0 && <span>· {photos.length} foto(s)</span>}
+                        {models.length > 0 && <span>· Archivo 3D adjunto</span>}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canDecide && (
+                          <>
+                            <Link
+                              to={`/checkout?quote=${encodeURIComponent(qr.code)}`}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                            >
+                              <span>Aprobar y pagar</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                            {confirmRejectId === qr.id ? (
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   disabled={busyAction}
-                                  onClick={() => handleRejectQuote(qr.id, qr.code)}
-                                  className="rounded-xl border border-[var(--hairline)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-300 cursor-pointer"
+                                  onClick={() => void handleRejectQuote(qr.id, qr.code)}
+                                  className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
                                 >
-                                  Rechazar
+                                  Confirmar rechazo
                                 </button>
-                              </>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRejectId(null)}
+                                  className="rounded-full border border-[var(--hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => setConfirmRejectId(qr.id)}
+                                className="rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                              >
+                                Rechazar
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-controls={detailId}
+                          onClick={() => toggleExpanded(entry.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
+                        >
+                          <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Detalle expandible de cotización */}
+                    {isExpanded && (
+                      <div
+                        id={detailId}
+                        className="mt-4 space-y-4 border-t border-[var(--hairline)] pt-4"
+                      >
+                        {/* Historial de estados */}
+                        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5 sm:grid-cols-4">
+                          {timeline.map((st) => (
+                            <div key={st.label} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  st.done
+                                    ? 'bg-emerald-500'
+                                    : st.current
+                                    ? 'bg-[var(--accent)]'
+                                    : 'bg-[var(--hairline)]'
+                                }`}
+                              />
+                              <p
+                                className={`text-xs font-semibold ${
+                                  st.done || st.current
+                                    ? 'text-[var(--text-primary)]'
+                                    : 'text-[var(--text-muted)]'
+                                }`}
+                              >
+                                {st.label}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)]">{st.detail}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Descripción y especificaciones */}
+                        <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-2 text-sm">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                            Pieza solicitada
+                          </p>
+                          <p className="whitespace-pre-line text-[var(--text-primary)]">
+                            {qr.description}
+                          </p>
+                          <div className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-xs text-[var(--text-secondary)]">
+                            <span>Cantidad: {qr.quantity} ud(s).</span>
+                            <span>
+                              Material: {qr.desiredPolymer || 'A criterio del taller'}
+                            </span>
+                            {dimParts.length > 0 && (
+                              <span>Medidas aproximadas: {dimParts.join(' · ')}</span>
                             )}
                           </div>
                         </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </section>
-            )}
 
-            {/* Pedidos de tienda y pagos */}
-            {visibleOrders.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <Package className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  Pedidos ({visibleOrders.length})
-                </h2>
+                        {/* Fotos y archivos 3D adjuntos */}
+                        {(photos.length > 0 || models.length > 0) && (
+                          <div className="space-y-2.5">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Referencias adjuntas
+                            </p>
+                            {photos.length > 0 && (
+                              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                                {photos.map((att) => {
+                                  const url = `/api/v1/me/quotes/${qr.id}/attachments/${att.id}`;
+                                  return (
+                                    <a
+                                      key={att.id}
+                                      href={url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="group overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]"
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={att.originalFilename}
+                                        className="aspect-square w-full object-cover transition group-hover:scale-105"
+                                      />
+                                      <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                                        <ImageIcon className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                                        <span className="truncate">{att.originalFilename}</span>
+                                      </div>
+                                    </a>
+                                  );
+                                })}
+                              </div>
+                            )}
 
-                {visibleOrders.map((order) => {
-                  const badge = statusBadge(order.status);
-                  const stepIdx = getOrderStepIndex(order.status);
-                  const sinpeRejected = order.latestPayment?.status === 'RECHAZADO';
-                  const isCustom = Boolean(order.quoteId);
+                            {models.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {models.map((att) => (
+                                  <a
+                                    key={att.id}
+                                    href={`/api/v1/me/quotes/${qr.id}/attachments/${att.id}`}
+                                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/50"
+                                  >
+                                    <Box className="h-4 w-4 text-[var(--accent)]" />
+                                    <span>{att.originalFilename}</span>
+                                    {att.sizeBytes > 0 && (
+                                      <span className="text-[var(--text-muted)]">
+                                        ({formatBytes(att.sizeBytes)})
+                                      </span>
+                                    )}
+                                    <Download className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-                  return (
-                    <article key={order.id} className="matte-card rounded-2xl p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-display text-base font-bold text-[var(--text-primary)]">
-                            Pedido #{order.orderCode}
-                          </span>
-                          <span className="ml-2 text-xs text-[var(--text-muted)]">
-                            {formatDateCr(order.createdAt)} ·{' '}
-                            {isCustom ? 'Pieza a medida' : 'Compra de tienda'} ·{' '}
-                            {order.latestPayment?.method === 'PAYPAL_SANDBOX'
-                              ? 'PayPal'
-                              : 'SINPE Móvil'}
-                          </span>
-                        </div>
-                        <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${badge.cls}`}>
-                          {badge.label}
+                        {qr.rejectionReason && (
+                          <div className="badge-danger rounded-xl border px-4 py-3 text-xs">
+                            Motivo indicado por el taller: <strong>{qr.rejectionReason}</strong>
+                          </div>
+                        )}
+
+                        {/* Presupuesto del taller (solo si existe precio enviado, nunca ₡0) */}
+                        {publishedQuote ? (
+                          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
+                                Presupuesto del taller
+                              </p>
+                              {publishedQuote.validUntil && (
+                                <span className="text-xs text-[var(--text-muted)]">
+                                  {expired
+                                    ? `Venció el ${formatDateCr(publishedQuote.validUntil)}`
+                                    : `Válido hasta ${formatDateCr(publishedQuote.validUntil)}`}
+                                </span>
+                              )}
+                            </div>
+                            {publishedQuote.clientNote && (
+                              <p className="text-sm text-[var(--text-secondary)]">
+                                {publishedQuote.clientNote}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--hairline)] text-sm">
+                              <span className="text-[var(--text-secondary)]">
+                                Total con IVA 13 % incluido
+                              </span>
+                              <span className="font-display text-xl font-bold text-[var(--accent)]">
+                                {formatCrc(publishedQuote.totalCrc)}
+                              </span>
+                            </div>
+                            {expired && (
+                              <div className="pt-2">
+                                <Link
+                                  to="/cotizar"
+                                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                                >
+                                  <span>Solicitar actualización de precio</span>
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          !CLOSED_QUOTE_STATUSES.includes(qr.status) && (
+                            <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+                              Nuestro equipo en Desamparados está revisando tus referencias para
+                              calcular el precio real en colones. No se realiza ningún cobro hasta
+                              que aprobés el presupuesto.
+                            </p>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              }
+
+              // Tarjeta de PEDIDO
+              const order = entry.data;
+              const badge = getOrderStatusMeta(order);
+              const sinpeRejected = order.latestPayment?.status === 'RECHAZADO';
+              const timeline = getOrderTimeline(order);
+              const firstItem = order.items[0];
+              const extraCount = Math.max(0, order.items.length - 1);
+              const detailId = `detail-${order.orderCode}`;
+
+              return (
+                <article
+                  key={entry.id}
+                  className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
+                >
+                  {/* Cabecera compacta de pedido */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                          <Package className="h-3 w-3 text-[var(--accent)]" />
+                          <span>{order.quoteId ? 'Pedido a medida' : 'Pedido'}</span>
+                        </span>
+                        <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+                          {order.orderCode}
+                        </h2>
+                        <span className="text-xs text-[var(--text-muted)]">
+                          {formatDateCr(order.createdAt)}
                         </span>
                       </div>
+                      <p className="truncate text-sm text-[var(--text-secondary)]">
+                        {firstItem
+                          ? `${firstItem.itemLabel}${extraCount > 0 ? ` y ${extraCount} más` : ''}`
+                          : 'Pedido registrado en tienda'}
+                      </p>
+                    </div>
 
+                    <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
+                      <span
+                        className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${badge.badgeClass}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <div className="text-right">
+                        <p className="font-display text-lg font-bold text-[var(--text-primary)]">
+                          {formatCrc(order.totalCrc)}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">IVA 13 % incluido</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Aviso inmediato si el comprobante SINPE requiere re-subida */}
+                  {sinpeRejected && (
+                    <div className="badge-warn mt-4 rounded-xl border p-4 space-y-3">
+                      <p className="text-xs">
+                        Tu comprobante SINPE fue observado por el taller:{' '}
+                        <strong>
+                          {order.latestPayment?.rejectionReason || 'Revisá que la captura sea legible'}
+                        </strong>
+                        . Podés subir uno nuevo sin perder tu pedido.
+                      </p>
+                      {resubmitOrderId === order.id ? (
+                        <form onSubmit={handleResubmitProof} className="flex flex-wrap items-center gap-2.5">
+                          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
+                            <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                            <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp,.pdf"
+                              onChange={(e) => setResubmitFile(e.target.files?.[0] || null)}
+                              className="hidden"
+                            />
+                          </label>
+                          <input
+                            type="text"
+                            value={resubmitRef}
+                            onChange={(e) => setResubmitRef(e.target.value)}
+                            placeholder="Número de comprobante (opcional)"
+                            className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!resubmitFile || busyAction}
+                            className="rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            Enviar comprobante
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setResubmitOrderId(order.id)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] cursor-pointer"
+                        >
+                          <span>Subir nuevo comprobante SINPE</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Barra inferior compacta */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                      <Truck className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                      <span>
+                        {order.deliveryMethod === 'RETIRO_TALLER'
+                          ? 'Retiro gratis en Desamparados'
+                          : 'Envío por Correos de Costa Rica'}
+                        {order.trackingCode ? ` · Guía ${order.trackingCode}` : ''}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
                       {order.status !== 'CANCELADO' && (
-                        <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--bg-canvas)] p-3 sm:grid-cols-4 border border-[var(--hairline)]">
-                          {ORDER_STEPS.map((st, idx) => {
-                            const done = stepIdx > idx;
-                            const current = stepIdx === idx + 1;
-                            return (
-                              <div key={st.key} className="space-y-1.5">
-                                <div
-                                  className={`h-1.5 rounded-full ${
-                                    done
-                                      ? 'bg-emerald-400'
-                                      : current
-                                      ? 'bg-[var(--accent)]'
-                                      : 'bg-white/10'
-                                  }`}
-                                />
-                                <p
-                                  className={`text-[11px] font-semibold ${
-                                    done || current ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-                                  }`}
-                                >
-                                  {st.label}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
+                        <a
+                          href={`/api/v1/me/orders/${order.id}/invoice.pdf`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          <span>Comprobante PDF</span>
+                        </a>
                       )}
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={detailId}
+                        onClick={() => toggleExpanded(entry.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
+                      >
+                        <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-                      {sinpeRejected && (
-                        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-3">
-                          <p className="text-xs text-amber-100">
-                            Tu comprobante SINPE fue observado por el taller:{' '}
-                            <strong>{order.latestPayment?.rejectionReason || 'Revisá el comprobante'}</strong>.
-                            Podés subir uno nuevo sin perder tu pedido.
-                          </p>
-                          {resubmitOrderId === order.id ? (
-                            <form onSubmit={handleResubmitProof} className="flex flex-wrap items-center gap-2.5">
-                              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#161820] px-3 py-2 text-xs text-white border border-[var(--hairline)]">
-                                <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
-                                <input
-                                  type="file"
-                                  accept=".jpg,.jpeg,.png,.webp,.pdf"
-                                  onChange={(e) => setResubmitFile(e.target.files?.[0] || null)}
-                                  className="hidden"
-                                />
-                              </label>
-                              <input
-                                type="text"
-                                value={resubmitRef}
-                                onChange={(e) => setResubmitRef(e.target.value)}
-                                placeholder="N.° ref. (opcional)"
-                                className="rounded-lg bg-[#161820] px-3 py-2 text-xs text-white border border-[var(--hairline)]"
+                  {/* Detalle expandible del pedido */}
+                  {isExpanded && (
+                    <div
+                      id={detailId}
+                      className="mt-4 space-y-4 border-t border-[var(--hairline)] pt-4"
+                    >
+                      {/* Historial de estados */}
+                      {order.status !== 'CANCELADO' && (
+                        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5 sm:grid-cols-4">
+                          {timeline.map((st) => (
+                            <div key={st.label} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  st.done
+                                    ? 'bg-emerald-500'
+                                    : st.current
+                                    ? 'bg-[var(--accent)]'
+                                    : 'bg-[var(--hairline)]'
+                                }`}
                               />
-                              <button
-                                type="submit"
-                                disabled={!resubmitFile || busyAction}
-                                className="rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                              <p
+                                className={`text-xs font-semibold ${
+                                  st.done || st.current
+                                    ? 'text-[var(--text-primary)]'
+                                    : 'text-[var(--text-muted)]'
+                                }`}
                               >
-                                Enviar comprobante
-                              </button>
-                            </form>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setResubmitOrderId(order.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 cursor-pointer"
-                            >
-                              Re-subir comprobante SINPE
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                                {st.label}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)]">{st.detail}</p>
+                            </div>
+                          ))}
                         </div>
                       )}
 
-                      <div className="space-y-2">
+                      {/* Artículos: tarjetas apiladas en móvil (< 640 px) */}
+                      <div className="space-y-2.5 sm:hidden">
                         {order.items.map((it) => (
                           <div
                             key={it.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs border border-[var(--hairline)]"
+                            className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5 text-sm space-y-1.5"
                           >
-                            <div>
-                              <p className="font-semibold text-[var(--text-primary)]">{it.itemLabel}</p>
-                              <p className="text-[var(--text-muted)]">
-                                {it.qty} ud(s). ·{' '}
-                                {it.itemKind === 'SUPPLY'
-                                  ? 'Insumo en stock'
-                                  : it.itemKind === 'CUSTOM_QUOTE'
-                                  ? 'Pieza a medida'
-                                  : 'Catálogo tienda'}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3">
+                            <p className="font-semibold text-[var(--text-primary)]">{it.itemLabel}</p>
+                            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                              <span>
+                                {it.qty} ud(s). · {formatCrc(it.unitPriceCrc)} c/u
+                              </span>
                               <span className="font-bold text-[var(--text-primary)]">
                                 {formatCrc(it.unitPriceCrc * it.qty)}
                               </span>
-                              {order.status === 'ENTREGADO' && it.itemKind !== 'CUSTOM_QUOTE' && (
-                                <button
-                                  type="button"
-                                  onClick={() => setReviewTarget(it)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:bg-white/10 cursor-pointer"
-                                >
-                                  <Star className="h-3 w-3" />
-                                  Calificar
-                                </button>
-                              )}
                             </div>
+                            {order.status === 'ENTREGADO' && it.itemKind !== 'CUSTOM' && (
+                              <button
+                                type="button"
+                                onClick={() => setReviewTarget(it)}
+                                className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                              >
+                                <Star className="h-3.5 w-3.5" />
+                                <span>Calificar producto</span>
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3 text-xs">
-                        <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-                          <Truck className="h-4 w-4 text-[var(--accent)]" />
-                          <span>
-                            {order.deliveryMethod === 'RETIRO_TALLER'
-                              ? 'Retiro gratis en Desamparados'
-                              : `Correos de CR (${formatCrc(order.shippingCrc)})`}
-                            {order.trackingCode ? ` · Guía ${order.trackingCode}` : ''}
-                            {' · IVA incluido'}
-                          </span>
+                      {/* Artículos: tabla en escritorio (>= 640 px) */}
+                      <div className="hidden overflow-x-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] sm:block">
+                        <table className="w-full text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-[var(--hairline)] text-xs uppercase tracking-wider text-[var(--text-muted)]">
+                              <th className="px-4 py-2.5 font-semibold">Artículo</th>
+                              <th className="px-4 py-2.5 font-semibold">Tipo</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">Cantidad</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">Subtotal</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--hairline)]">
+                            {order.items.map((it) => (
+                              <tr key={it.id}>
+                                <td className="px-4 py-3 font-medium text-[var(--text-primary)]">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span>{it.itemLabel}</span>
+                                    {order.status === 'ENTREGADO' &&
+                                      it.itemKind !== 'CUSTOM' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setReviewTarget(it)}
+                                          className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]/50 cursor-pointer"
+                                        >
+                                          <Star className="h-3 w-3" />
+                                          <span>Calificar</span>
+                                        </button>
+                                      )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-xs text-[var(--text-secondary)]">
+                                  {it.itemKind === 'SUPPLY'
+                                    ? 'Insumo en stock'
+                                    : it.itemKind === 'CUSTOM'
+                                    ? 'Pieza a medida'
+                                    : 'Pieza 3D'}
+                                </td>
+                                <td className="px-4 py-3 text-right text-[var(--text-secondary)]">
+                                  {it.qty}
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)]">
+                                  {formatCrc(it.unitPriceCrc * it.qty)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Desglose de pago y envío */}
+                      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 text-xs sm:flex-row sm:items-end">
+                        <div className="space-y-1 text-[var(--text-secondary)]">
+                          <p>
+                            Método de pago:{' '}
+                            <strong className="text-[var(--text-primary)]">
+                              {order.latestPayment?.method === 'PAYPAL_SANDBOX'
+                                ? 'PayPal'
+                                : 'SINPE Móvil'}
+                            </strong>
+                          </p>
+                          <p>
+                            Entrega:{' '}
+                            <strong className="text-[var(--text-primary)]">
+                              {order.deliveryMethod === 'RETIRO_TALLER'
+                                ? 'Retiro gratis en Desamparados'
+                                : `Correos de Costa Rica (${formatCrc(order.shippingCrc)})`}
+                            </strong>
+                          </p>
+                          {order.trackingCode && (
+                            <p>
+                              Guía de rastreo:{' '}
+                              <strong className="text-[var(--text-primary)]">
+                                {order.trackingCode}
+                              </strong>
+                            </p>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-3">
-                          <span className="font-display text-lg font-bold text-[var(--accent)]">
-                            {formatCrc(order.totalCrc)}
-                          </span>
-                          <a
-                            href={`/api/v1/me/orders/${order.id}/invoice.pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] border border-[var(--hairline)] hover:bg-[var(--bg-surface-hover)]"
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            Comprobante PDF
-                          </a>
+                        <div className="space-y-1 text-right">
+                          <p className="text-[var(--text-secondary)]">
+                            Subtotal: {formatCrc(order.subtotalCrc)}
+                            {order.discountCrc > 0
+                              ? ` · Descuento: -${formatCrc(order.discountCrc)}`
+                              : ''}
+                          </p>
+                          <p className="text-[var(--text-secondary)]">
+                            IVA (13 % incluido): {formatCrc(order.taxIvaCrc)}
+                          </p>
+                          <p className="font-display text-base font-bold text-[var(--text-primary)]">
+                            Total pagado: {formatCrc(order.totalCrc)}
+                          </p>
                         </div>
                       </div>
-                    </article>
-                  );
-                })}
-              </section>
-            )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Modal de reseña verificada */}
+      {/* Modal de reseña verificada (100 % compatible con tema claro y oscuro) */}
       {reviewTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[var(--hairline)] bg-[#1c1d22] p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Calificar compra verificada"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-white">
+              <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
                 Calificar compra verificada
               </h3>
               <button
                 type="button"
+                aria-label="Cerrar"
                 onClick={() => setReviewTarget(null)}
-                className="text-[var(--text-muted)] hover:text-white cursor-pointer"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -614,9 +1272,10 @@ export default function MyOrdersPage() {
                   <button
                     key={star}
                     type="button"
+                    aria-label={`${star} estrellas`}
                     onClick={() => setReviewRating(star)}
                     className={`p-1 cursor-pointer ${
-                      star <= reviewRating ? 'text-[var(--accent)]' : 'text-zinc-600'
+                      star <= reviewRating ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                     }`}
                   >
                     <Star className="h-6 w-6 fill-current" />
@@ -631,12 +1290,12 @@ export default function MyOrdersPage() {
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
                 placeholder="Contanos cómo quedó el acabado, resistencia o entrega..."
-                className="w-full rounded-xl border border-[var(--hairline)] bg-[#14151a] p-3 text-sm text-white focus:border-[var(--accent)] focus:outline-none"
+                className="w-full resize-none rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busyAction}
-                className="w-full rounded-xl bg-[var(--accent)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer"
+                className="w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer"
               >
                 {busyAction ? 'Publicando...' : 'Publicar reseña'}
               </button>

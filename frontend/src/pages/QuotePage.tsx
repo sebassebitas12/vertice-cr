@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Box,
   Camera,
   CheckCircle2,
   LogIn,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { createQuoteRequest } from '../api/catalogApi';
+import {
+  askQuoteGuide,
+  createQuoteRequest,
+  type QuoteGuideResponse,
+} from '../api/catalogApi';
 import { ApiError } from '../api/client';
 import CustomSelect from '../components/ui/CustomSelect';
 import { useAuth } from '../context/AuthContext';
@@ -27,12 +33,84 @@ interface PhotoPreview {
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_MODEL_BYTES = 25 * 1024 * 1024;
+const DRAFT_KEY = 'vertice_quote_draft_v1';
+const EXAMPLE_PHOTO_URL =
+  'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-v2.jpg';
+
+interface QuoteDraft {
+  description?: string;
+  guideAnswer?: string;
+  desiredPolymer?: string;
+  widthCm?: string;
+  heightCm?: string;
+  depthCm?: string;
+  quantity?: string;
+}
+
+function loadAndClearLoginDraft(): QuoteDraft {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    if (raw) {
+      window.sessionStorage.removeItem(DRAFT_KEY);
+      return JSON.parse(raw) as QuoteDraft;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
 
 function sanitizeDecimalCm(raw: string): string {
   const cleaned = raw.replace(/[^0-9.]/g, '');
   const parts = cleaned.split('.');
   if (parts.length > 2) return `${parts[0]}.${parts.slice(1).join('')}`;
   return cleaned;
+}
+
+async function compressPhotoForVision(
+  file: File
+): Promise<{ mimeType: 'image/jpeg'; base64: string } | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const MAX_DIM = 640;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        const base64 = dataUrl.split(',')[1] || '';
+        if (!base64 || base64.length > 280000) {
+          resolve(null);
+          return;
+        }
+        resolve({ mimeType: 'image/jpeg', base64 });
+      } catch {
+        resolve(null);
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(null);
+    };
+    img.src = objUrl;
+  });
 }
 
 export default function QuotePage() {
@@ -47,8 +125,12 @@ export default function QuotePage() {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
   const photosRef = useRef<PhotoPreview[]>([]);
+  const lastAnalyzedDescRef = useRef<string>('');
+
+  const initialDraft = useMemo(() => loadAndClearLoginDraft(), []);
 
   const [step, setStep] = useState<StepNum>(1);
+  const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreview[]>([]);
   const [modelFile, setModelFile] = useState<File | null>(null);
   const [description, setDescription] = useState(() => {
@@ -58,20 +140,22 @@ export default function QuotePage() {
     if (queryNeed) {
       return `Necesito fabricar a medida: ${queryNeed}. `;
     }
-    return '';
+    return initialDraft.description ?? '';
   });
-  const [guideAnswer, setGuideAnswer] = useState('');
+  const [guideAnswer, setGuideAnswer] = useState(() => initialDraft.guideAnswer ?? '');
   const [desiredPolymer, setDesiredPolymer] = useState(() =>
     queryPolymer && ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(queryPolymer)
       ? queryPolymer
-      : ''
+      : initialDraft.desiredPolymer ?? ''
   );
-  const [widthCm, setWidthCm] = useState('');
-  const [heightCm, setHeightCm] = useState('');
-  const [depthCm, setDepthCm] = useState('');
-  const [quantity, setQuantity] = useState('1');
+  const [widthCm, setWidthCm] = useState(() => initialDraft.widthCm ?? '');
+  const [heightCm, setHeightCm] = useState(() => initialDraft.heightCm ?? '');
+  const [depthCm, setDepthCm] = useState(() => initialDraft.depthCm ?? '');
+  const [quantity, setQuantity] = useState(() => initialDraft.quantity ?? '1');
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [guideLoading, setGuideLoading] = useState(false);
+  const [aiGuide, setAiGuide] = useState<QuoteGuideResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [createdQuote, setCreatedQuote] = useState<QuoteRequestSummary | null>(null);
 
@@ -84,6 +168,24 @@ export default function QuotePage() {
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
     };
   }, []);
+
+  // Guardar borrador solo si un visitante sin sesión va a /acceso para volver y terminar su solicitud
+  const saveDraftForLogin = () => {
+    try {
+      const draft: QuoteDraft = {
+        description,
+        guideAnswer,
+        desiredPolymer,
+        widthCm,
+        heightCm,
+        depthCm,
+        quantity,
+      };
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore
+    }
+  };
 
   const guideQuestion = useMemo(() => {
     const lower = description.toLowerCase();
@@ -102,9 +204,8 @@ export default function QuotePage() {
       : 'What load or daily wear will this part need to handle?';
   }, [description, isEs]);
 
-  const handlePhotoSelect = (e: ChangeEvent<HTMLInputElement>) => {
+  const addPhotoFiles = (files: File[]) => {
     setFormError(null);
-    const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
 
     const accepted: PhotoPreview[] = [];
@@ -126,7 +227,17 @@ export default function QuotePage() {
     if (accepted.length > 0) {
       setPhotos((prev) => [...prev, ...accepted]);
     }
+  };
+
+  const handlePhotoSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    addPhotoFiles(Array.from(e.target.files ?? []));
     e.target.value = '';
+  };
+
+  const handlePhotoDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingPhotos(false);
+    addPhotoFiles(Array.from(e.dataTransfer.files ?? []));
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -155,7 +266,7 @@ export default function QuotePage() {
     e.target.value = '';
   };
 
-  const handleContinueToDetails = () => {
+  const handleContinueToDetails = async () => {
     setFormError(null);
     if (description.trim().length < 10) {
       setFormError('Contanos un poco más qué necesitás (mínimo 10 caracteres).');
@@ -165,7 +276,51 @@ export default function QuotePage() {
       setFormError('Subí al menos una foto de referencia o un archivo STL/3MF.');
       return;
     }
-    setStep(2);
+
+    setGuideLoading(true);
+    try {
+      const encodedPhotos = (
+        await Promise.all(photos.slice(0, 4).map((p) => compressPhotoForVision(p.file)))
+      ).filter((x): x is { mimeType: 'image/jpeg'; base64: string } => Boolean(x));
+
+      const guideRes = await askQuoteGuide({
+        description: description.trim(),
+        photosCount: photos.length,
+        hasModel3d: Boolean(modelFile),
+        modelFileName: modelFile?.name ?? null,
+        photos: encodedPhotos,
+      });
+
+      if (guideRes.blocked) {
+        setFormError(
+          guideRes.message ||
+            'Solo respondemos consultas técnicas sobre medidas, materiales, uso y entrega del producto.'
+        );
+        return;
+      }
+
+      setAiGuide(guideRes);
+      if (lastAnalyzedDescRef.current && lastAnalyzedDescRef.current !== description.trim()) {
+        setGuideAnswer('');
+      }
+      lastAnalyzedDescRef.current = description.trim();
+      if (guideRes.suggestedPolymer) {
+        setDesiredPolymer(guideRes.suggestedPolymer);
+      }
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) {
+        setFormError(err.message);
+        return;
+      }
+      // Si el servicio IA no responde temporalmente, continuar con la pregunta guía de respaldo sin bloquear al cliente
+      setAiGuide(null);
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setGuideLoading(false);
+    }
   };
 
   const handleContinueToReview = () => {
@@ -188,6 +343,7 @@ export default function QuotePage() {
       return;
     }
     setStep(3);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSubmitQuote = async () => {
@@ -224,7 +380,13 @@ export default function QuotePage() {
 
       const res = await createQuoteRequest(fd);
       setCreatedQuote(res.quoteRequest);
+      try {
+        window.sessionStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // ignore
+      }
       setStep(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setFormError(
         err instanceof ApiError
@@ -247,8 +409,15 @@ export default function QuotePage() {
     setHeightCm('');
     setDepthCm('');
     setQuantity('1');
+    setAiGuide(null);
+    lastAnalyzedDescRef.current = '';
     setFormError(null);
     setCreatedQuote(null);
+    try {
+      window.sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
     setStep(1);
   };
 
@@ -260,78 +429,108 @@ export default function QuotePage() {
   ];
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      {/* Encabezado abierto sobre el fondo */}
-      <div data-voice-block="true" className="max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
-          — {isEs ? 'Servicio de impresión a medida' : 'Custom 3D printing service'}
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-          {isEs ? 'Cotizá tu pieza ' : 'Quote your part '}
-          <span className="text-[var(--accent)]">
-            {isEs ? 'con una foto o archivo 3D' : 'with a photo or 3D file'}
-          </span>
-        </h1>
-        <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          {isEs
-            ? 'Mostranos qué necesitás en tus palabras. Una persona del taller revisa el caso y te prepara el precio real en colones.'
-            : 'Tell us what you need in plain words. Our workshop reviews your request and prepares an accurate quote.'}
-        </p>
-      </div>
+    <main className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+      {/* Encabezado + 4 pasos en una sola franja compacta para que todo quepa a 100 % zoom en laptop */}
+      <div className="flex flex-col gap-3 border-b border-[var(--hairline)] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+        <div data-voice-block="true" className="min-w-0">
+          <h1 className="font-display text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+            {isEs ? 'Cotizá tu pieza ' : 'Quote your part '}
+            <span className="text-[var(--accent)]">
+              {isEs ? 'con foto o archivo 3D' : 'with a photo or 3D file'}
+            </span>
+          </h1>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            {isEs
+              ? 'Revisión humana en Desamparados · Sin precios inventados ni cobro hasta que aprobés.'
+              : 'Human workshop review in Desamparados · No charge until you approve.'}
+          </p>
+        </div>
 
-      {/* Indicador limpio de los 4 pasos */}
-      <div className="mt-8 grid grid-cols-2 gap-2 border-b border-[var(--hairline)] pb-4 sm:grid-cols-4">
-        {stepsMeta.map((s) => {
-          const active = step === s.num;
-          const completed = step > s.num;
-          return (
-            <div
-              key={s.num}
-              className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                active
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : completed
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)]'
-              }`}
-            >
-              {s.label}
-            </div>
-          );
-        })}
+        {/* Indicador compacto de los 4 pasos (completados clickeables) */}
+        <div className="grid shrink-0 grid-cols-4 gap-1.5">
+          {stepsMeta.map((s) => {
+            const active = step === s.num;
+            const completed = step > s.num;
+            const canJumpBack = completed && step < 4;
+            return (
+              <button
+                key={s.num}
+                type="button"
+                disabled={!canJumpBack}
+                onClick={() => canJumpBack && setStep(s.num)}
+                className={`rounded-lg border px-2.5 py-1.5 text-center text-[11px] font-semibold transition ${
+                  active
+                    ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : completed
+                    ? 'border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)]/40 cursor-pointer'
+                    : 'border-transparent text-[var(--text-muted)] cursor-default'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {formError && (
         <div
           role="alert"
-          className="mt-6 rounded-2xl bg-[var(--bg-surface)] p-4 text-sm font-medium text-red-400"
+          className="mt-6 flex items-start gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm font-medium text-red-600 dark:text-red-400"
         >
-          {formError}
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{formError}</span>
         </div>
       )}
 
       {/* PASO 1 · REFERENCIAS */}
       {step === 1 && (
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-7 rounded-2xl bg-[var(--bg-surface)] p-6 space-y-6">
+        <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5">
             <div>
-              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                 Adjuntá una referencia
               </h2>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 Mostranos lo que querés fabricar, reparar o adaptar.
               </p>
             </div>
 
-            {/* Subida de fotos */}
-            <div className="rounded-2xl bg-[var(--bg-canvas)] p-6 text-center">
-              <Camera className="mx-auto h-6 w-6 text-[var(--accent)]" />
-              <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-                Subí entre 1 y 4 fotos claras
-              </p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                JPG, PNG o WEBP · Hasta 5 MB por foto
-              </p>
+            {/* Subida de fotos con Drag & Drop real */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingPhotos(true);
+              }}
+              onDragLeave={() => setIsDraggingPhotos(false)}
+              onDrop={handlePhotoDrop}
+              className={`rounded-2xl border-2 border-dashed p-4 text-center transition ${
+                isDraggingPhotos
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Camera className="h-5 w-5 text-[var(--accent)]" />
+                <div className="text-left">
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    {isDraggingPhotos
+                      ? 'Soltá tus fotos aquí'
+                      : 'Soltá tus fotos aquí o elegilas desde tu equipo'}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    JPG, PNG o WEBP · Hasta 4 fotos de 5 MB cada una
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="matte-btn inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>Elegir fotos ({photos.length}/4)</span>
+                </button>
+              </div>
               <input
                 ref={photoInputRef}
                 type="file"
@@ -340,21 +539,13 @@ export default function QuotePage() {
                 onChange={handlePhotoSelect}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="matte-btn mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--bg-surface)] px-5 py-2 text-xs font-semibold cursor-pointer"
-              >
-                <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>Elegir fotos ({photos.length}/4)</span>
-              </button>
 
               {photos.length > 0 && (
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="mt-3.5 grid grid-cols-4 gap-2.5">
                   {photos.map((p, idx) => (
                     <div
                       key={p.url}
-                      className="relative overflow-hidden rounded-xl bg-[var(--bg-surface)]"
+                      className="relative overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]"
                     >
                       <img
                         src={p.url}
@@ -365,7 +556,7 @@ export default function QuotePage() {
                         type="button"
                         aria-label={`Quitar ${p.file.name}`}
                         onClick={() => handleRemovePhoto(idx)}
-                        className="absolute right-1.5 top-1.5 rounded-full bg-black/80 p-1.5 text-white hover:bg-red-500 cursor-pointer"
+                        className="absolute right-1 top-1 rounded-full bg-black/80 p-1 text-white hover:bg-red-500 cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -376,14 +567,14 @@ export default function QuotePage() {
             </div>
 
             {/* Modelo 3D opcional */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-canvas)] p-4">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+              <div className="flex items-center gap-3 min-w-0">
                 <Box className="h-5 w-5 text-[var(--accent)] shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-[var(--text-primary)]">
                     ¿Ya tenés un modelo 3D?
                   </p>
-                  <p className="text-[11px] text-[var(--text-muted)]">
+                  <p className="truncate text-[11px] text-[var(--text-muted)]">
                     {modelFile
                       ? `${modelFile.name} (${(modelFile.size / (1024 * 1024)).toFixed(2)} MB)`
                       : 'Opcional · STL o 3MF · Hasta 25 MB'}
@@ -402,7 +593,7 @@ export default function QuotePage() {
                   <button
                     type="button"
                     onClick={() => setModelFile(null)}
-                    className="rounded-full bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-red-400 cursor-pointer"
+                    className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
                   >
                     Quitar
                   </button>
@@ -419,29 +610,35 @@ export default function QuotePage() {
 
             {/* Descripción en lenguaje normal */}
             <div>
-              <label
-                htmlFor="quote-desc"
-                className="mb-2 block text-xs font-semibold text-[var(--text-primary)]"
-              >
-                ¿Qué necesitás que hagamos?
-              </label>
+              <div className="mb-2 flex items-center justify-between">
+                <label
+                  htmlFor="quote-desc"
+                  className="block text-xs font-semibold text-[var(--text-primary)]"
+                >
+                  ¿Qué necesitás que hagamos?
+                </label>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {description.trim().length} caracteres
+                </span>
+              </div>
               <textarea
                 id="quote-desc"
-                rows={4}
+                rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Ejemplo: se quebró la tapa de este estuche y necesito una igual que encaje a presión sin pegarse."
-                className="w-full rounded-xl bg-[var(--bg-canvas)] p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="min-h-[88px] max-h-[140px] w-full resize-none overflow-y-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={handleContinueToDetails}
-                className="accent-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold cursor-pointer"
+                disabled={guideLoading}
+                onClick={() => void handleContinueToDetails()}
+                className="accent-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold cursor-pointer disabled:opacity-60"
               >
-                <span>Continuar a los detalles</span>
+                <span>{guideLoading ? 'Analizando con guía del taller...' : 'Continuar a los detalles'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -449,13 +646,13 @@ export default function QuotePage() {
 
           {/* Guía visual derecha (abierta sobre el fondo) */}
           <aside className="lg:col-span-5 space-y-6" data-voice-block="true">
-            <div className="overflow-hidden rounded-2xl bg-[var(--bg-surface)]">
+            <div className="overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)]">
               <img
-                src="https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-vista.jpg"
+                src={EXAMPLE_PHOTO_URL}
                 alt="Ejemplo de foto clara para cotización"
                 className="aspect-[16/10] w-full object-cover"
               />
-              <div className="p-5 space-y-3">
+              <div className="space-y-3 p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
                   Ejemplo de referencia
                 </p>
@@ -469,7 +666,7 @@ export default function QuotePage() {
               </div>
             </div>
 
-            <div className="space-y-2 px-1">
+            <div className="space-y-2 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5">
               <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
                 Sin precios inventados
               </h3>
@@ -482,213 +679,262 @@ export default function QuotePage() {
         </div>
       )}
 
-      {/* PASO 2 · DETALLES Y MEDIDAS */}
+      {/* PASO 2 · DETALLES Y MEDIDAS (grilla 12 cols consistente con Paso 1) */}
       {step === 2 && (
-        <div className="mt-8 max-w-3xl rounded-2xl bg-[var(--bg-surface)] p-6 space-y-6">
-          <div>
-            <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
-              Completá los detalles
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Agregá las medidas aproximadas que conozcás. El taller confirma el resto.
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-[var(--bg-canvas)] p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-              Guía de la pieza
-            </p>
-            <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">{guideQuestion}</p>
-            <input
-              type="text"
-              value={guideAnswer}
-              onChange={(e) => setGuideAnswer(e.target.value)}
-              placeholder="Opcional: escribí aquí tu respuesta para el taller"
-              className="mt-3 w-full rounded-xl bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
             <div>
-              <label className="mb-2 block text-xs font-semibold text-[var(--text-secondary)]">
-                Material preferido (opcional)
-              </label>
-              <CustomSelect
-                value={desiredPolymer}
-                onChange={setDesiredPolymer}
-                ariaLabel="Material preferido"
-                options={[
-                  { value: '', label: 'Dejar a criterio del taller' },
-                  { value: 'PLA+', label: 'PLA+ · Interior y detalle' },
-                  { value: 'PETG', label: 'PETG · Mecánico y golpes' },
-                  { value: 'ASA', label: 'ASA · Exterior y sol UV' },
-                  { value: 'ABS', label: 'ABS · Alta temperatura' },
-                  { value: 'TPU', label: 'TPU · Flexible antichoque' },
-                ]}
-              />
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                Completá los detalles
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Respondé la pregunta guía y agregá las medidas aproximadas que conozcás.
+              </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="quote-qty"
-                className="mb-2 block text-xs font-semibold text-[var(--text-secondary)]"
-              >
-                Cantidad de piezas
-              </label>
-              <input
-                id="quote-qty"
-                type="number"
-                min={1}
-                max={99}
-                inputMode="numeric"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))}
-                className="w-full rounded-xl bg-[#161820] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <p className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">
-              Medidas aproximadas en centímetros (opcional · de 1 a 25 cm por lado)
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { label: 'Ancho', value: widthCm, setter: setWidthCm },
-                { label: 'Alto', value: heightCm, setter: setHeightCm },
-                { label: 'Fondo', value: depthCm, setter: setDepthCm },
-              ].map((dim) => (
-                <div key={dim.label} className="relative">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={dim.value}
-                    onChange={(e) => dim.setter(sanitizeDecimalCm(e.target.value))}
-                    placeholder={dim.label}
-                    className="w-full rounded-xl bg-[var(--bg-canvas)] py-2.5 pl-3.5 pr-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)]">
-                    cm
-                  </span>
+            <div className="space-y-3.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Guía de la pieza · Asistente técnico</span>
+                  </p>
+                  <p className="mt-1.5 text-sm font-medium text-[var(--text-primary)]">
+                    {aiGuide?.question || guideQuestion}
+                  </p>
                 </div>
-              ))}
+                {aiGuide?.suggestedPolymer && (
+                  <span className="shrink-0 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                    Sugerido: {aiGuide.suggestedPolymer}
+                  </span>
+                )}
+              </div>
+
+              {aiGuide?.polymerReason && (
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {aiGuide.polymerReason}
+                  {aiGuide.checklistHint ? ` · ${aiGuide.checklistHint}` : ''}
+                </p>
+              )}
+
+              <input
+                type="text"
+                value={guideAnswer}
+                onChange={(e) => setGuideAnswer(e.target.value)}
+                placeholder={
+                  aiGuide?.placeholder || 'Opcional: escribí aquí tu respuesta para el taller'
+                }
+                className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                    Material preferido
+                  </label>
+                  {aiGuide?.suggestedPolymer && desiredPolymer === aiGuide.suggestedPolymer && (
+                    <span className="text-[11px] font-semibold text-[var(--accent)]">
+                      Elegido por guía
+                    </span>
+                  )}
+                </div>
+                <CustomSelect
+                  value={desiredPolymer}
+                  onChange={setDesiredPolymer}
+                  ariaLabel="Material preferido"
+                  options={[
+                    { value: '', label: 'Dejar a criterio del taller' },
+                    { value: 'PLA+', label: 'PLA+ · Interior y detalle' },
+                    { value: 'PETG', label: 'PETG · Mecánico y golpes' },
+                    { value: 'ASA', label: 'ASA · Exterior y sol UV' },
+                    { value: 'ABS', label: 'ABS · Alta temperatura' },
+                    { value: 'TPU', label: 'TPU · Flexible antichoque' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="quote-qty"
+                  className="mb-2 block text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Cantidad de piezas
+                </label>
+                <input
+                  id="quote-qty"
+                  type="number"
+                  min={1}
+                  max={99}
+                  inputMode="numeric"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))}
+                  className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">
+                Medidas aproximadas en centímetros (opcional · de 1 a 25 cm por lado)
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: 'Ancho', value: widthCm, setter: setWidthCm },
+                  { label: 'Alto', value: heightCm, setter: setHeightCm },
+                  { label: 'Fondo', value: depthCm, setter: setDepthCm },
+                ].map((dim) => (
+                  <div key={dim.label} className="relative">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={dim.value}
+                      onChange={(e) => dim.setter(sanitizeDecimalCm(e.target.value))}
+                      placeholder={dim.label}
+                      className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] py-2.5 pl-3.5 pr-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)]">
+                      cm
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="matte-btn inline-flex items-center gap-2 rounded-full bg-[var(--bg-canvas)] px-5 py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Volver</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleContinueToReview}
+                className="accent-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold cursor-pointer"
+              >
+                <span>Revisar solicitud</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="matte-btn inline-flex items-center gap-2 rounded-full bg-[var(--bg-canvas)] px-5 py-2.5 text-xs font-semibold cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Volver</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleContinueToReview}
-              className="accent-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold cursor-pointer"
-            >
-              <span>Revisar solicitud</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+          {/* Panel lateral derecho: Referencias que recibió la guía */}
+          <aside className="lg:col-span-5 space-y-4">
+            <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
+                Referencias recibidas
+              </p>
+              {photos.length > 0 && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {photos.map((p) => (
+                    <img
+                      key={p.url}
+                      src={p.url}
+                      alt={p.file.name}
+                      className="aspect-[4/3] w-full rounded-xl border border-[var(--hairline)] object-cover"
+                    />
+                  ))}
+                </div>
+              )}
+              {modelFile && (
+                <div className="flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]">
+                  <Box className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <span className="truncate">{modelFile.name}</span>
+                </div>
+              )}
+              <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
+                <p className="text-[11px] font-semibold text-[var(--text-muted)]">Tu descripción</p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-primary)]">
+                  {description}
+                </p>
+              </div>
+            </div>
+          </aside>
         </div>
       )}
 
-      {/* PASO 3 · REVISIÓN Y ENVÍO */}
+      {/* PASO 3 · REVISIÓN Y ENVÍO (grilla 12 cols equilibrada) */}
       {step === 3 && (
-        <div className="mt-8 max-w-3xl rounded-2xl bg-[var(--bg-surface)] p-6 space-y-6">
-          <div>
-            <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
-              Revisá tu solicitud
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Esto es exactamente lo que verá nuestro equipo en el taller.
-            </p>
-          </div>
-
-          <dl className="divide-y divide-[var(--hairline)] text-sm">
-            <div className="py-3">
-              <dt className="text-xs text-[var(--text-muted)]">Descripción</dt>
-              <dd className="mt-1 text-[var(--text-primary)]">{description}</dd>
+        <div className="mt-6 grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                Revisá tu solicitud
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Esto es exactamente lo que verá nuestro equipo en el taller.
+              </p>
             </div>
-            {guideAnswer.trim() && (
-              <div className="py-3">
-                <dt className="text-xs text-[var(--text-muted)]">Detalle adicional</dt>
-                <dd className="mt-1 text-[var(--text-primary)]">{guideAnswer}</dd>
+
+            {photos.length > 0 && (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {photos.map((p) => (
+                  <img
+                    key={p.url}
+                    src={p.url}
+                    alt={p.file.name}
+                    className="aspect-square w-full rounded-xl border border-[var(--hairline)] object-cover"
+                  />
+                ))}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-4 py-3 sm:grid-cols-4">
-              <div>
-                <dt className="text-xs text-[var(--text-muted)]">Fotos</dt>
-                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
-                  {photos.length} adjuntas
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--text-muted)]">Archivo 3D</dt>
-                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
-                  {modelFile ? modelFile.name : 'Sin modelo'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--text-muted)]">Material</dt>
-                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
-                  {desiredPolymer || 'A criterio del taller'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[var(--text-muted)]">Cantidad</dt>
-                <dd className="mt-1 font-semibold text-[var(--text-primary)]">{quantity}</dd>
-              </div>
-            </div>
-            {(widthCm || heightCm || depthCm) && (
+
+            <dl className="divide-y divide-[var(--hairline)] text-sm">
               <div className="py-3">
-                <dt className="text-xs text-[var(--text-muted)]">Medidas estimadas</dt>
-                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
-                  {[
-                    widthCm ? `Ancho ${widthCm} cm` : null,
-                    heightCm ? `Alto ${heightCm} cm` : null,
-                    depthCm ? `Fondo ${depthCm} cm` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </dd>
+                <dt className="text-xs text-[var(--text-muted)]">Descripción</dt>
+                <dd className="mt-1 text-[var(--text-primary)]">{description}</dd>
               </div>
-            )}
-          </dl>
-
-          <div className="rounded-2xl bg-[var(--bg-canvas)] p-4">
-            <p className="text-xs font-semibold text-[var(--accent)]">
-              El precio lo prepara el taller
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Tu solicitud queda registrada como Recibida (sin monto inventado). Apenas el taller
-              calcule material y tiempo real de máquina, podrás aprobar o rechazar la cotización.
-            </p>
-          </div>
-
-          {!user ? (
-            <div className="rounded-2xl bg-[var(--accent-soft)] p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-[var(--text-primary)]">
-                  Iniciá sesión para enviar esta solicitud al taller
-                </p>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Así recibís el código de seguimiento y la cotización formal directo en tu cuenta.
-                </p>
+              {guideAnswer.trim() && (
+                <div className="py-3">
+                  <dt className="text-xs text-[var(--text-muted)]">Respuesta a la guía</dt>
+                  <dd className="mt-1 text-[var(--text-primary)]">{guideAnswer}</dd>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4 py-3 sm:grid-cols-4">
+                <div>
+                  <dt className="text-xs text-[var(--text-muted)]">Fotos</dt>
+                  <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                    {photos.length} adjuntas
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--text-muted)]">Archivo 3D</dt>
+                  <dd className="mt-1 truncate font-semibold text-[var(--text-primary)]">
+                    {modelFile ? modelFile.name : 'Sin modelo'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--text-muted)]">Material</dt>
+                  <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                    {desiredPolymer || 'A criterio del taller'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--text-muted)]">Cantidad</dt>
+                  <dd className="mt-1 font-semibold text-[var(--text-primary)]">{quantity}</dd>
+                </div>
               </div>
-              <Link
-                to="/acceso"
-                className="accent-btn inline-flex shrink-0 items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold"
-              >
-                <LogIn className="h-4 w-4" />
-                <span>Iniciar sesión</span>
-              </Link>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-3 pt-2">
+              {(widthCm || heightCm || depthCm) && (
+                <div className="py-3">
+                  <dt className="text-xs text-[var(--text-muted)]">Medidas estimadas</dt>
+                  <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                    {[
+                      widthCm ? `Ancho ${widthCm} cm` : null,
+                      heightCm ? `Alto ${heightCm} cm` : null,
+                      depthCm ? `Fondo ${depthCm} cm` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="flex items-center justify-start pt-1">
               <button
                 type="button"
                 onClick={() => setStep(2)}
@@ -697,39 +943,110 @@ export default function QuotePage() {
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Editar detalles</span>
               </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleSubmitQuote()}
-                className="accent-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold cursor-pointer disabled:opacity-50"
-              >
-                <span>{submitting ? 'Enviando al taller...' : 'Enviar al taller'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
             </div>
-          )}
+          </div>
+
+          <aside className="lg:col-span-5 space-y-4">
+            <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
+                  Confirmación de envío
+                </p>
+                <h3 className="mt-1 font-display text-lg font-bold text-[var(--text-primary)]">
+                  El precio lo prepara el taller
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Tu solicitud queda registrada como <strong>Recibida</strong> (sin cobro ni monto
+                  inventado). Cuando el equipo calcule material y tiempo real de máquina, podrás
+                  aprobar o rechazar la cotización en <strong>Mis pedidos</strong>.
+                </p>
+              </div>
+
+              {!user ? (
+                <div className="space-y-3 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] p-4">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
+                    Iniciá sesión para enviar esta solicitud
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Guardamos tu descripción y medidas para que al volver solo confirmés tus archivos.
+                  </p>
+                  <Link
+                    to="/acceso?next=/cotizar"
+                    onClick={saveDraftForLogin}
+                    className="accent-btn flex w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    <span>Iniciar sesión</span>
+                  </Link>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleSubmitQuote()}
+                  className="accent-btn flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <span>{submitting ? 'Enviando al taller...' : 'Enviar solicitud al taller'}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </aside>
         </div>
       )}
 
-      {/* PASO 4 · RECIBIDA */}
+      {/* PASO 4 · RECIBIDA (centrado perfectamente con mx-auto y pasos siguientes) */}
       {step === 4 && createdQuote && (
-        <div className="mt-8 max-w-2xl rounded-2xl bg-[var(--bg-surface)] p-8 text-center space-y-4">
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-          <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">
-            Tu solicitud quedó recibida
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">
-            El equipo de planta revisará tus referencias y preparará el presupuesto formal.
-          </p>
-          <div className="mx-auto max-w-sm rounded-2xl bg-[var(--bg-canvas)] p-4">
-            <p className="font-display text-xl font-bold text-[var(--accent)]">
+        <div className="mx-auto mt-8 max-w-2xl space-y-6 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10">
+            <CheckCircle2 className="h-7 w-7 text-emerald-600 dark:text-emerald-400" />
+          </div>
+          <div>
+            <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">
+              Tu solicitud quedó recibida
+            </h2>
+            <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+              El equipo de planta en Desamparados revisará tus referencias y preparará el presupuesto formal.
+            </p>
+          </div>
+
+          <div className="mx-auto max-w-sm rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+            <p className="font-display text-2xl font-bold tracking-tight text-[var(--accent)]">
               {createdQuote.code}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               Estado actual: Recibida · Pendiente de cotización humana
             </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-3 pt-3">
+
+          <div className="grid grid-cols-1 gap-2.5 text-left sm:grid-cols-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                1. Recibida
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                Referencias guardadas en tu cuenta.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3">
+              <p className="text-[11px] font-bold text-[var(--text-primary)]">
+                2. Revisión humana
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                Calculamos material y horas reales.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3">
+              <p className="text-[11px] font-bold text-[var(--text-primary)]">
+                3. Aprobás y pagás
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                Decidís en Mis pedidos sin compromiso.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={resetAll}

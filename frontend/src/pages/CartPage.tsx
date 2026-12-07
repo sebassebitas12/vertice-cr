@@ -257,22 +257,14 @@ export default function CartPage() {
       {items.length === 0 ? (
         <div className="matte-card rounded-2xl p-10 text-center sm:p-12">
           {lastCompletedOrderCode && (
-            <div className="mx-auto mb-6 max-w-lg rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-left">
-              <div className="flex items-center gap-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Pedido {lastCompletedOrderCode} completado</span>
-              </div>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Tu pedido ya quedó registrado en el taller y el carrito se limpió automáticamente.
-              </p>
-              <Link
-                to="/mis-pedidos"
-                className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-              >
-                Ir a Mis pedidos
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
+            <Link
+              to="/mis-pedidos"
+              className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>Pedido {lastCompletedOrderCode} listo · ver estado</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
           )}
 
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-muted)]">
