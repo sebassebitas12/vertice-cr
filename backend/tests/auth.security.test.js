@@ -1,4 +1,4 @@
-const request = require('supertest');
+﻿const request = require('supertest');
 const OTPAuth = require('otpauth');
 const app = require('../src/app');
 const {
@@ -29,8 +29,8 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
   const createdUserIds = [];
   const uniqueSuffix = Date.now();
   const testEmail = `cliente.sec.${uniqueSuffix}@verticecr.app`;
-  const testPassword = 'ClaveSeguraVertice2026!';
-  const newResetPassword = 'NuevaClaveSeguraVertice2026!';
+  const testPassword = 'Tortuga-Azul-Rio-2026';
+  const newResetPassword = 'Cafe-Leche-Monte-77!';
 
   let testUserId = null;
 
@@ -422,3 +422,5 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
     ).toBe(200);
   });
 });
+
+
