@@ -21,6 +21,9 @@ const {
 } = require('./tokenService');
 const mfaService = require('./mfaService');
 const { assertPasswordNotCompromised } = require('./hibpService');
+const { sendPasswordResetEmail } = require('./mailService');
+const { evaluatePassword } = require('../utils/passwordPolicy');
+const { assertEmailDomainHasMx } = require('../utils/emailDomainGuard');
 
 const BCRYPT_ROUNDS = 12;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -36,22 +39,17 @@ function sanitizeUser(user, roles) {
     fullName: user.full_name,
     email: user.email,
     phoneCr: user.phone_cr || null,
+    authProvider: user.password_hash ? 'LOCAL' : 'GOOGLE',
     mfaEnabled: Boolean(user.mfa_enabled),
     emailVerified: Boolean(user.email_verified),
     roles,
   };
 }
 
-function validatePasswordPolicy(password, withMfaIntent = false) {
-  const minLen = withMfaIntent ? 8 : 15;
-  if (typeof password !== 'string' || password.length < minLen || password.length > 128) {
-    throw new AppError(
-      withMfaIntent
-        ? 'La contraseña debe tener entre 8 y 128 caracteres cuando usás verificación en dos pasos'
-        : 'La contraseña debe tener al menos 15 caracteres (máximo 128)',
-      400,
-      'PASSWORD_POLICY_ERROR'
-    );
+function validatePasswordPolicy(password, withMfaIntent = false, context = {}) {
+  const issues = evaluatePassword(password, { ...context, mfa: withMfaIntent });
+  if (issues.length > 0) {
+    throw new AppError(issues[0].message, 400, 'PASSWORD_POLICY_ERROR');
   }
 }
 
@@ -89,7 +87,8 @@ async function register({
     );
   }
 
-  validatePasswordPolicy(password, withMfaIntent);
+  validatePasswordPolicy(password, withMfaIntent, { email, fullName });
+  await assertEmailDomainHasMx(email);
   await assertPasswordNotCompromised(password);
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -412,6 +411,18 @@ async function requestPasswordReset({ email, ip = null }) {
       actorId: user.id,
       ip,
     });
+
+    if (process.env.NODE_ENV !== 'test') {
+      // No bloquea ni revela si el correo existe: el fallo de envío solo se registra
+      sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.full_name,
+        token: rawResetToken,
+      }).catch((err) => {
+        // eslint-disable-next-line no-console
+        console.error('[mail] No se pudo enviar recuperación:', err.message);
+      });
+    }
   }
 
   return {
@@ -449,7 +460,10 @@ async function confirmPasswordReset({ token, newPassword, ip = null }) {
       throw new AppError('Usuario no disponible', 400, 'INVALID_RESET_TOKEN');
     }
 
-    validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled));
+    validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled), {
+      email: user.email,
+      fullName: user.full_name,
+    });
     await assertPasswordNotCompromised(newPassword);
 
     const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
@@ -585,7 +599,10 @@ async function changePassword({
     throw new AppError('La contraseña actual no coincide', 401, 'INVALID_PASSWORD');
   }
 
-  validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled));
+  validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled), {
+    email: user.email,
+    fullName: user.full_name,
+  });
   await assertPasswordNotCompromised(newPassword);
   const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
   const currentHash = currentRawRefreshToken

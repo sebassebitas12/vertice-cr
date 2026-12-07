@@ -21,6 +21,23 @@ const advisorSchema = z.object({
     .optional(),
 });
 
+const quoteGuideSchema = z.object({
+  description: z.string().trim().min(10).max(1000),
+  photosCount: z.number().int().min(0).max(4).optional().default(0),
+  hasModel3d: z.boolean().optional().default(false),
+  modelFileName: z.string().trim().max(140).nullable().optional(),
+  photos: z
+    .array(
+      z.object({
+        mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+        base64: z.string().min(40).max(300000),
+      })
+    )
+    .max(4)
+    .optional()
+    .default([]),
+});
+
 router.post(
   '/advisor',
   optionalAuthenticate,
@@ -29,6 +46,16 @@ router.post(
   validateBody(advisorSchema),
   moderationGuard(['message']),
   aiController.postAdvisor
+);
+
+router.post(
+  '/quote-guide',
+  optionalAuthenticate,
+  csrfProtection,
+  aiAdvisorRateLimiter,
+  validateBody(quoteGuideSchema),
+  moderationGuard(['description']),
+  aiController.postQuoteGuide
 );
 
 module.exports = router;

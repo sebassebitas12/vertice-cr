@@ -21,6 +21,8 @@ const validateCouponSchema = z.object({
   subtotalCrc: z.coerce.number().min(0).optional().default(0),
 });
 
+router.get('/paypal/config', authenticate, checkoutController.getPayPalConfig);
+
 router.get('/quote/:code', authenticate, checkoutController.getPayableQuote);
 
 router.post(

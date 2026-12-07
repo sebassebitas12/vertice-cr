@@ -1,4 +1,4 @@
-const request = require('supertest');
+﻿const request = require('supertest');
 const app = require('../src/app');
 const { sequelize } = require('../src/models');
 const { checkPasswordPwned } = require('../src/services/hibpService');
@@ -11,7 +11,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
   });
 
   test('HIBP k-anonymity detecta contraseñas filtradas y bloquea registro con 400', async () => {
-    const check = await checkPasswordPwned('password12345678');
+    const check = await checkPasswordPwned('Superman123!');
     expect(check.skipped).toBe(false);
     expect(check.compromised).toBe(true);
     expect(check.occurrences).toBeGreaterThan(0);
@@ -25,7 +25,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
       .send({
         fullName: 'Prueba Clave Filtrada',
         email: `hibp.${Date.now()}@verticecr.app`,
-        password: 'password12345678',
+        password: 'Superman123!',
         acceptPrivacy: true,
         acceptTerms: true,
       });
@@ -113,3 +113,5 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
     });
   });
 });
+
+

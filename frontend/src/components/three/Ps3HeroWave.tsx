@@ -86,9 +86,16 @@ const FRAGMENT_SHADER = `
 interface Ps3HeroWaveProps {
   reducedMotion?: boolean;
   lightMode?: boolean;
+  intensity?: number;
+  lowPower?: boolean;
 }
 
-export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }: Ps3HeroWaveProps) {
+export default function Ps3HeroWave({
+  reducedMotion = false,
+  lightMode = false,
+  intensity = 1,
+  lowPower = false,
+}: Ps3HeroWaveProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -110,11 +117,16 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
     camera.position.set(0, 0.1, 6.2);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.25 : 2));
     renderer.setClearColor(0x000000, 0);
     container.appendChild(renderer.domElement);
 
-    const ribbonGeo = new THREE.PlaneGeometry(11.5, 1.75, 220, 64);
+    const ribbonGeo = new THREE.PlaneGeometry(
+      11.5,
+      1.75,
+      lowPower ? 110 : 220,
+      lowPower ? 32 : 64
+    );
 
     const layersConfig = lightMode
       ? [
@@ -144,7 +156,7 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
           uLayer: { value: cfg.layer },
           uColorPrimary: { value: cfg.primary },
           uColorEdge: { value: cfg.edge },
-          uOpacity: { value: cfg.opacity },
+          uOpacity: { value: cfg.opacity * intensity },
           uLightMode: { value: lightMode ? 1.0 : 0.0 },
         },
       });
@@ -152,7 +164,7 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
       materials.push(mat);
     });
 
-    const particleCount = 42;
+    const particleCount = lowPower ? 16 : 42;
     const particlePositions = new Float32Array(particleCount * 3);
     const particleSpeeds: number[] = [];
 
@@ -170,7 +182,7 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
       color: lightMode ? 0xe55812 : 0xffb38a,
       size: 0.045,
       transparent: true,
-      opacity: lightMode ? 0.35 : 0.55,
+      opacity: (lightMode ? 0.35 : 0.55) * intensity,
       blending: lightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -226,11 +238,14 @@ export default function Ps3HeroWave({ reducedMotion = false, lightMode = false }
         container.removeChild(renderer.domElement);
       }
     };
-  }, [reducedMotion, lightMode]);
+  }, [reducedMotion, lightMode, intensity, lowPower]);
 
-  const bgGradient = lightMode
-    ? 'radial-gradient(ellipse 85% 70% at 72% 40%, rgba(229, 88, 18, 0.16) 0%, rgba(214, 210, 202, 0.72) 52%, #e3e0d8 100%)'
-    : 'radial-gradient(ellipse 85% 65% at 68% 46%, rgba(255, 106, 31, 0.14) 0%, rgba(32, 22, 18, 0.45) 48%, var(--bg-canvas) 100%)';
+  const bgGradient =
+    intensity < 0.99
+      ? 'transparent'
+      : lightMode
+      ? 'radial-gradient(ellipse 85% 70% at 72% 40%, rgba(229, 88, 18, 0.16) 0%, rgba(214, 210, 202, 0.72) 52%, #e3e0d8 100%)'
+      : 'radial-gradient(ellipse 85% 65% at 68% 46%, rgba(255, 106, 31, 0.14) 0%, rgba(32, 22, 18, 0.45) 48%, var(--bg-canvas) 100%)';
 
   return (
     <div
