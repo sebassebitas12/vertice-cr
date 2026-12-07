@@ -58,8 +58,6 @@ const setPasswordSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
-router.use(authRateLimiter);
-
 router.get('/csrf', authController.getCsrf);
 router.get('/google/start', authController.googleStart);
 router.get('/google/callback', authController.googleCallback);
@@ -68,18 +66,21 @@ router.get('/sessions', authenticate, authController.listSessions);
 
 router.post(
   '/register',
+  authRateLimiter,
   csrfProtection,
   validateBody(registerSchema),
   authController.register
 );
 router.post(
   '/login',
+  authRateLimiter,
   csrfProtection,
   validateBody(loginSchema),
   authController.login
 );
 router.post(
   '/mfa/verify',
+  authRateLimiter,
   csrfProtection,
   validateBody(mfaVerifySchema),
   authController.verifyMfaLogin
@@ -107,18 +108,21 @@ router.post(
 );
 router.post(
   '/password-reset/request',
+  authRateLimiter,
   csrfProtection,
   validateBody(resetRequestSchema),
   authController.requestPasswordReset
 );
 router.post(
   '/password-reset/confirm',
+  authRateLimiter,
   csrfProtection,
   validateBody(resetConfirmSchema),
   authController.confirmPasswordReset
 );
 router.post(
   '/change-password',
+  authRateLimiter,
   csrfProtection,
   authenticate,
   validateBody(changePasswordSchema),
@@ -126,6 +130,7 @@ router.post(
 );
 router.post(
   '/set-password',
+  authRateLimiter,
   csrfProtection,
   authenticate,
   validateBody(setPasswordSchema),

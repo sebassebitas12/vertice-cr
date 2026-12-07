@@ -4,6 +4,7 @@ const env = require('../config/env');
 const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: env.isTest ? 300 : 30,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -16,7 +17,13 @@ const authRateLimiter = rateLimit({
 
 const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.isTest ? 1000 : 300,
+  max: env.isTest ? 1000 : 1200,
+  skip: (req) =>
+    req.method === 'GET' &&
+    (req.path === '/v1/health' ||
+      req.path === '/health' ||
+      req.path === '/v1/auth/me' ||
+      req.path === '/v1/auth/csrf'),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
