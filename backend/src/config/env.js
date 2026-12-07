@@ -55,6 +55,7 @@ module.exports = {
   frontendOrigins,
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY || '',
+  supabasePrivateBucket: process.env.SUPABASE_PRIVATE_BUCKET || 'vertice-private',
   paypalClientId: process.env.PAYPAL_CLIENT_ID || '',
   paypalClientSecret: process.env.PAYPAL_CLIENT_SECRET || '',
   paypalBaseUrl:
