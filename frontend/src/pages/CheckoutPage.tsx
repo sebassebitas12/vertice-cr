@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import {
   createCheckoutOrder,
   createMyAddress,
   fetchCrGeo,
+  fetchMyProfileDetail,
   fetchPayableQuote,
   fetchPayPalConfig,
   fetchPublicSettings,
@@ -89,6 +90,14 @@ export default function CheckoutPage() {
   const [addressDetails, setAddressDetails] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    recipientName?: string;
+    phoneCr?: string;
+    addressDetails?: string;
+  }>({});
+  const recipientInputRef = useRef<HTMLInputElement | null>(null);
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
+  const detailsInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -152,11 +161,16 @@ export default function CheckoutPage() {
 
         if (user) {
           setRecipientName((prev) => prev || user.fullName || '');
-          const [addrRes, ppCfg] = await Promise.all([
+          const [addrRes, ppCfg, profileRes] = await Promise.all([
             listMyAddresses(),
             fetchPayPalConfig().catch(() => null),
+            fetchMyProfileDetail().catch(() => null),
           ]);
           if (!active) return;
+
+          if (profileRes?.user?.phoneCr) {
+            setPhoneCr((prev) => prev || profileRes.user.phoneCr || '');
+          }
 
           if (ppCfg && ppCfg.clientId && ppCfg.clientId.trim()) {
             setPaypalConfig({
@@ -268,13 +282,34 @@ export default function CheckoutPage() {
 
   const validateDelivery = (): string | null => {
     if (deliveryMethod === 'CORREOS_CR' && selectedAddressId === 'new') {
-      if (!recipientName.trim() || !/^[0-9]{8}$/.test(phoneCr.trim())) {
-        return 'Indicá el nombre de quien recibe y un teléfono de 8 dígitos en Costa Rica.';
+      const nextErrors: { recipientName?: string; phoneCr?: string; addressDetails?: string } = {};
+      if (!recipientName.trim() || recipientName.trim().length < 2) {
+        nextErrors.recipientName = 'Escribí el nombre de quien recibe el paquete.';
+      }
+      if (!/^[0-9]{8}$/.test(phoneCr.trim())) {
+        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 88452190).';
       }
       if (addressDetails.trim().length < 10) {
-        return 'Escribí señas exactas más detalladas (mínimo 10 caracteres).';
+        nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 10 caracteres).';
+      }
+
+      setFieldErrors(nextErrors);
+      const firstKey = Object.keys(nextErrors)[0] as keyof typeof nextErrors | undefined;
+      if (firstKey) {
+        const refMap = {
+          recipientName: recipientInputRef,
+          phoneCr: phoneInputRef,
+          addressDetails: detailsInputRef,
+        };
+        const target = refMap[firstKey].current;
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.focus();
+        }
+        return 'Completá los campos obligatorios marcados en rojo antes de continuar.';
       }
     }
+    setFieldErrors({});
     return null;
   };
 
@@ -368,7 +403,9 @@ export default function CheckoutPage() {
     const delErr = validateDelivery();
     if (delErr) {
       setDeliveryError(delErr);
-      throw new Error(delErr);
+      const err = new Error(delErr);
+      err.name = 'DeliveryValidationError';
+      throw err;
     }
     setDeliveryError(null);
 
@@ -892,10 +929,14 @@ export default function CheckoutPage() {
 
                 {selectedAddressId === 'new' && (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <p className="sm:col-span-2 text-xs text-[var(--text-muted)]">
+                      Los campos con <span className="font-semibold text-[var(--accent)]">*</span>{' '}
+                      son obligatorios para enviar tu pedido.
+                    </p>
                     <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Etiqueta (para guardarla)
+                          Etiqueta <span className="text-[var(--text-muted)]">(opcional)</span>
                         </label>
                         <input
                           type="text"
@@ -907,36 +948,72 @@ export default function CheckoutPage() {
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Nombre de quien recibe
+                          Nombre de quien recibe{' '}
+                          <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
+                          ref={recipientInputRef}
                           type="text"
+                          required
+                          aria-invalid={Boolean(fieldErrors.recipientName)}
                           value={recipientName}
-                          onChange={(e) => setRecipientName(e.target.value)}
+                          onChange={(e) => {
+                            setRecipientName(e.target.value);
+                            if (fieldErrors.recipientName) {
+                              setFieldErrors((prev) => ({ ...prev, recipientName: undefined }));
+                            }
+                          }}
                           placeholder="Ej. Andrea Mora"
-                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                          className={`w-full rounded-xl border bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none ${
+                            fieldErrors.recipientName
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
                         />
+                        {fieldErrors.recipientName && (
+                          <p className="mt-1 text-xs font-medium text-red-500">
+                            {fieldErrors.recipientName}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Teléfono CR (8 dígitos)
+                          Teléfono CR (8 dígitos){' '}
+                          <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
+                          ref={phoneInputRef}
                           type="tel"
+                          required
                           inputMode="numeric"
                           maxLength={8}
+                          aria-invalid={Boolean(fieldErrors.phoneCr)}
                           value={phoneCr}
-                          onChange={(e) => setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                          onChange={(e) => {
+                            setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            if (fieldErrors.phoneCr) {
+                              setFieldErrors((prev) => ({ ...prev, phoneCr: undefined }));
+                            }
+                          }}
                           placeholder="88452190"
-                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                          className={`w-full rounded-xl border bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none ${
+                            fieldErrors.phoneCr
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
                         />
+                        {fieldErrors.phoneCr && (
+                          <p className="mt-1 text-xs font-medium text-red-500">
+                            {fieldErrors.phoneCr}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Provincia
+                          Provincia <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <CustomSelect
                           value={province}
@@ -947,7 +1024,7 @@ export default function CheckoutPage() {
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Cantón
+                          Cantón <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <CustomSelect
                           value={canton}
@@ -961,7 +1038,7 @@ export default function CheckoutPage() {
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Distrito
+                          Distrito <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <CustomSelect
                           value={district}
@@ -978,19 +1055,37 @@ export default function CheckoutPage() {
                     <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="sm:col-span-3">
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Señas exactas (mínimo 10 caracteres)
+                          Señas exactas (mínimo 10 caracteres){' '}
+                          <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
+                          ref={detailsInputRef}
                           type="text"
+                          required
+                          aria-invalid={Boolean(fieldErrors.addressDetails)}
                           value={addressDetails}
-                          onChange={(e) => setAddressDetails(e.target.value)}
+                          onChange={(e) => {
+                            setAddressDetails(e.target.value);
+                            if (fieldErrors.addressDetails) {
+                              setFieldErrors((prev) => ({ ...prev, addressDetails: undefined }));
+                            }
+                          }}
                           placeholder="150 m norte de la iglesia, portón gris"
-                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                          className={`w-full rounded-xl border bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none ${
+                            fieldErrors.addressDetails
+                              ? 'border-red-500 ring-1 ring-red-500/40'
+                              : 'border-[var(--hairline)] focus:border-[var(--accent)]'
+                          }`}
                         />
+                        {fieldErrors.addressDetails && (
+                          <p className="mt-1 text-xs font-medium text-red-500">
+                            {fieldErrors.addressDetails}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Código postal
+                          Código postal <span className="text-[var(--text-muted)]">(opcional)</span>
                         </label>
                         <input
                           type="text"
@@ -1151,9 +1246,16 @@ export default function CheckoutPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                      Comprobante SINPE (JPG, PNG, WEBP o PDF · máx. 5 MB)
+                      Comprobante SINPE (JPG, PNG, WEBP o PDF · máx. 5 MB){' '}
+                      <span className="font-semibold text-[var(--accent)]">*</span>
                     </label>
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)]">
+                    <label
+                      className={`flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] ${
+                        sinpeError && !sinpeFile
+                          ? 'border-red-500 ring-1 ring-red-500/40'
+                          : 'border-[var(--hairline)]'
+                      }`}
+                    >
                       <Upload className="h-4 w-4 text-[var(--accent)]" />
                       <span className="truncate">
                         {sinpeFile ? sinpeFile.name : 'Seleccionar comprobante...'}

@@ -631,6 +631,41 @@ async function changePassword({
   return { ok: true };
 }
 
+async function setInitialPassword({ userId, newPassword, ip = null }) {
+  const user = await User.findByPk(userId);
+  if (!user || !user.is_active) {
+    throw new AppError('Cuenta no disponible', 400, 'INVALID_ACCOUNT');
+  }
+  if (user.password_hash) {
+    throw new AppError(
+      'Esta cuenta ya tiene contraseña; usá Cambiar contraseña',
+      400,
+      'PASSWORD_ALREADY_SET'
+    );
+  }
+
+  validatePasswordPolicy(newPassword, Boolean(user.mfa_enabled), {
+    email: user.email,
+    fullName: user.full_name,
+  });
+  await assertPasswordNotCompromised(newPassword);
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+
+  await sequelize.transaction(async (transaction) => {
+    await user.update({ password_hash: newHash }, { transaction });
+    await recordAudit({
+      eventCode: 'AUTH_PASSWORD_CREATED',
+      entityType: 'users',
+      entityId: user.id,
+      actorId: user.id,
+      ip,
+      transaction,
+    });
+  });
+
+  return { ok: true };
+}
+
 module.exports = {
   register,
   login,
@@ -644,4 +679,5 @@ module.exports = {
   updateProfile,
   listActiveSessions,
   changePassword,
+  setInitialPassword,
 };

@@ -60,6 +60,14 @@ async function downloadOrderInvoicePdf(req, res, next) {
 async function downloadPaymentProof(req, res, next) {
   try {
     const file = await orderService.getPaymentProofDownload(req.params.id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.query.mode === 'signed' && file.signedUrl) {
+      return res.status(200).json({
+        signedUrl: file.signedUrl,
+        expiresInSeconds: file.expiresInSeconds,
+        filename: file.filename,
+      });
+    }
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',
@@ -139,6 +147,14 @@ async function downloadQuoteAttachment(req, res, next) {
       userId: req.user.id,
       isStaff: true,
     });
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.query.mode === 'signed' && file.signedUrl) {
+      return res.status(200).json({
+        signedUrl: file.signedUrl,
+        expiresInSeconds: file.expiresInSeconds,
+        filename: file.filename,
+      });
+    }
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',

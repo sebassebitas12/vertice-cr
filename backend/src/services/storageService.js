@@ -5,8 +5,14 @@ const { createClient } = require('@supabase/supabase-js');
 const env = require('../config/env');
 const { AppError } = require('../utils/errors');
 
-const PRIVATE_BUCKET = 'vertice-private';
+const PRIVATE_BUCKET = env.supabasePrivateBucket || 'vertice-private';
 const LOCAL_PRIVATE_ROOT = path.resolve(__dirname, '../../uploads/private');
+
+function parseSupabaseStoragePath(storagePath) {
+  const match = String(storagePath || '').match(/^supabase:\/\/([^/]+)\/(.+)$/);
+  if (!match) return null;
+  return { bucket: match[1], key: match[2] };
+}
 
 let supabaseClient = null;
 let bucketVerified = false;
@@ -73,7 +79,26 @@ async function uploadPrivateFile({ folder, buffer, contentType, ext }) {
       if (!error) {
         return `supabase://${PRIVATE_BUCKET}/${fileKey}`;
       }
+      if (env.nodeEnv === 'production') {
+        throw new AppError(
+          'No se pudo almacenar el archivo en Supabase Storage',
+          503,
+          'STORAGE_UPLOAD_FAILED'
+        );
+      }
+    } else if (env.nodeEnv === 'production') {
+      throw new AppError(
+        'Bucket privado de Supabase Storage no disponible',
+        503,
+        'STORAGE_UNAVAILABLE'
+      );
     }
+  } else if (env.nodeEnv === 'production') {
+    throw new AppError(
+      'Supabase Storage privado no configurado en producción',
+      503,
+      'STORAGE_UNAVAILABLE'
+    );
   }
 
   const localPath = resolveSafeLocalPath(fileKey);
@@ -91,13 +116,13 @@ async function readPrivateFile(storagePath) {
     return fs.readFileSync(localPath);
   }
 
-  if (String(storagePath).startsWith(`supabase://${PRIVATE_BUCKET}/`)) {
+  const parsed = parseSupabaseStoragePath(storagePath);
+  if (parsed) {
     const client = getSupabaseAdmin();
     if (!client) {
       throw new AppError('Storage privado no disponible', 503, 'STORAGE_UNAVAILABLE');
     }
-    const key = storagePath.replace(`supabase://${PRIVATE_BUCKET}/`, '');
-    const { data, error } = await client.storage.from(PRIVATE_BUCKET).download(key);
+    const { data, error } = await client.storage.from(parsed.bucket).download(parsed.key);
     if (error || !data) {
       throw new AppError('Archivo no encontrado en Storage', 404, 'FILE_NOT_FOUND');
     }
@@ -108,14 +133,14 @@ async function readPrivateFile(storagePath) {
   throw new AppError('Ruta de almacenamiento desconocida', 400, 'INVALID_STORAGE_PATH');
 }
 
-async function getSignedDownloadUrl(storagePath, expiresInSeconds = 900) {
-  if (String(storagePath).startsWith(`supabase://${PRIVATE_BUCKET}/`)) {
+async function getSignedDownloadUrl(storagePath, expiresInSeconds = 300) {
+  const parsed = parseSupabaseStoragePath(storagePath);
+  if (parsed) {
     const client = getSupabaseAdmin();
     if (client) {
-      const key = storagePath.replace(`supabase://${PRIVATE_BUCKET}/`, '');
       const { data, error } = await client.storage
-        .from(PRIVATE_BUCKET)
-        .createSignedUrl(key, expiresInSeconds);
+        .from(parsed.bucket)
+        .createSignedUrl(parsed.key, expiresInSeconds);
       if (!error && data?.signedUrl) {
         return data.signedUrl;
       }
@@ -131,11 +156,13 @@ async function removePrivateFileQuietly(storagePath) {
       if (fs.existsSync(localPath)) {
         fs.unlinkSync(localPath);
       }
-    } else if (String(storagePath).startsWith(`supabase://${PRIVATE_BUCKET}/`)) {
-      const client = getSupabaseAdmin();
-      if (client) {
-        const key = storagePath.replace(`supabase://${PRIVATE_BUCKET}/`, '');
-        await client.storage.from(PRIVATE_BUCKET).remove([key]);
+    } else {
+      const parsed = parseSupabaseStoragePath(storagePath);
+      if (parsed) {
+        const client = getSupabaseAdmin();
+        if (client) {
+          await client.storage.from(parsed.bucket).remove([parsed.key]);
+        }
       }
     }
   } catch {
