@@ -32,20 +32,38 @@ const csrfSecret =
     .update('vertice-cr-csrf')
     .digest('hex');
 
-const frontendOrigins = (
-  process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173'
-)
+const rawOrigins = [
+  process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173',
+  process.env.FRONTEND_ORIGIN || '',
+  process.env.CORS_ORIGIN || '',
+  process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '',
+]
+  .join(',')
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
+const frontendOrigins = [...new Set(rawOrigins)];
+
 if (nodeEnv === 'development') {
-  for (const devOrigin of ['http://localhost:5174', 'http://127.0.0.1:5174']) {
+  for (const devOrigin of [
+    'http://localhost:4000',
+    'http://127.0.0.1:4000',
+    'http://localhost:5174',
+    'http://127.0.0.1:5174',
+  ]) {
     if (!frontendOrigins.includes(devOrigin)) {
       frontendOrigins.push(devOrigin);
     }
   }
 }
+
+const cookieSecure =
+  process.env.COOKIE_SECURE === 'true'
+    ? true
+    : process.env.COOKIE_SECURE === 'false'
+      ? false
+      : nodeEnv === 'production';
 
 module.exports = {
   nodeEnv,
@@ -77,5 +95,5 @@ module.exports = {
   aiAdvisorMonthlyBudgetUsd: Number(
     process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15
   ),
-  cookieSecure: nodeEnv === 'production',
+  cookieSecure,
 };
