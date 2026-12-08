@@ -120,6 +120,12 @@ const inventoryAssistantSchema = z.object({
   question: z.string().trim().max(400).optional().default(''),
 });
 
+const testWebhookSchema = z.object({
+  workflowCode: z.enum(['WF-01', 'WF-02', 'WF-03']),
+  eventName: z.string().trim().min(2).max(80).optional(),
+  payload: z.record(z.string(), z.any()).optional(),
+});
+
 router.use(authenticate, requierePermiso(['taller', 'admin']));
 
 // Dashboard y Pedidos (Pantalla 10)
@@ -261,6 +267,22 @@ router.patch(
   validateUuidParam('id'),
   validateBody(moderateQuestionSchema),
   adminController.moderateQuestion
+);
+
+// Webhooks n8n (WF-01, WF-02, WF-03)
+router.get('/webhooks', adminController.listWebhookLogs);
+router.post(
+  '/webhooks/:id/retry',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.retryWebhook
+);
+router.post(
+  '/webhooks/test',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(testWebhookSchema),
+  adminController.testWebhook
 );
 
 // Hacienda CR (tasa y contribuyentes)

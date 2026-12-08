@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Download,
   FileBox,
@@ -29,6 +29,8 @@ import {
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
+
+const QuoteModelPreview = lazy(() => import('../../components/three/QuoteModelPreview'));
 
 type QuoteTab = 'pending' | 'sent' | 'accepted' | 'all';
 type PolymerKey = 'PLA+' | 'PETG' | 'ASA' | 'TPU' | 'ABS';
@@ -565,7 +567,9 @@ export default function AdminQuotesPage() {
                     return (
                       <div
                         key={att.id}
-                        className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]"
+                        className={`overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] ${
+                          isImage ? '' : 'sm:col-span-2'
+                        }`}
                       >
                         {isImage ? (
                           <img
@@ -574,18 +578,26 @@ export default function AdminQuotesPage() {
                             className="h-36 w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-24 items-center justify-center gap-2 bg-[var(--bg-surface)] text-[var(--accent)]">
-                            <FileBox className="h-7 w-7" />
-                            <div className="text-xs">
-                              <p className="font-semibold text-[var(--text-primary)]">
-                                Modelo 3D validado
+                          <div className="p-2.5">
+                            <Suspense
+                              fallback={
+                                <div className="flex h-44 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+                                  Cargando visor 3D...
+                                </div>
+                              }
+                            >
+                              <QuoteModelPreview
+                                fileUrl={url}
+                                fileName={att.originalFilename}
+                                fileSize={att.sizeBytes}
+                                compact
+                              />
+                            </Suspense>
+                            {vol > 0 && (
+                              <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                                Volumen calculado en servidor: <strong>{vol.toFixed(1)} cm³</strong>
                               </p>
-                              {vol > 0 && (
-                                <p className="text-[var(--text-muted)]">
-                                  Volumen: {vol.toFixed(1)} cm³
-                                </p>
-                              )}
-                            </div>
+                            )}
                           </div>
                         )}
                         <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
