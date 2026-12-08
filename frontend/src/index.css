@@ -184,8 +184,7 @@ body {
 }
 
 textarea.input-matte {
-  resize: vertical;
-  max-height: 14rem;
+  resize: none;
 }
 
 /* Eliminar flechas blancas nativas de inputs numÃƒÂ©ricos */

@@ -881,13 +881,13 @@ async function attachOrderMedia(orders, transaction = null) {
           include: [
             {
               model: QuoteRequest,
-              as: 'request',
+              as: 'quoteRequest',
               attributes: ['id', 'code', 'description'],
               include: [
                 {
                   model: RequestAttachment,
                   as: 'attachments',
-                  attributes: ['id', 'file_name', 'file_kind', 'mime_type', 'size_bytes', 'parsed_meta'],
+                  attributes: ['id', 'original_filename', 'file_kind', 'mime_type', 'size_bytes', 'parsed_meta'],
                 },
               ],
             },
@@ -901,12 +901,12 @@ async function attachOrderMedia(orders, transaction = null) {
   const supImgMap = new Map(supplies.map((s) => [s.id, s.image_url]));
   const quoteAttachMap = new Map();
   for (const q of quotes) {
-    const reqObj = q.request;
+    const reqObj = q.quoteRequest;
     const atts = (reqObj?.attachments || []).map((a) => ({
       id: a.id,
       requestId: reqObj.id,
       quoteCode: reqObj.code,
-      fileName: a.file_name,
+      fileName: a.original_filename || 'archivo',
       fileKind: a.file_kind,
       mimeType: a.mime_type,
       sizeBytes: Number(a.size_bytes || 0),
