@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -22,6 +31,8 @@ import CustomSelect from '../components/ui/CustomSelect';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { QuoteRequestSummary } from '../types/catalog';
+
+const QuoteModelPreview = lazy(() => import('../components/three/QuoteModelPreview'));
 
 type StepNum = 1 | 2 | 3 | 4;
 
@@ -253,12 +264,12 @@ export default function QuotePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!/\.(stl|3mf)$/i.test(file.name)) {
-      setFormError('El archivo 3D debe ser formato STL o 3MF.');
+      setFormError('El archivo 3D debe tener extensión .stl o .3mf.');
       e.target.value = '';
       return;
     }
     if (file.size > MAX_MODEL_BYTES) {
-      setFormError('El archivo 3D no puede superar 25 MB.');
+      setFormError('El archivo 3D supera el límite permitido de 25 MB.');
       e.target.value = '';
       return;
     }
@@ -566,46 +577,64 @@ export default function QuotePage() {
               )}
             </div>
 
-            {/* Modelo 3D opcional */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <Box className="h-5 w-5 text-[var(--accent)] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    ¿Ya tenés un modelo 3D?
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">
-                    {modelFile
-                      ? `${modelFile.name} (${(modelFile.size / (1024 * 1024)).toFixed(2)} MB)`
-                      : 'Opcional · STL o 3MF · Hasta 25 MB'}
-                  </p>
+            {/* Modelo 3D opcional + vista previa local */}
+            <div className="space-y-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Box className="h-5 w-5 text-[var(--accent)] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      ¿Ya tenés un modelo 3D?
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">
+                      {modelFile
+                        ? `${modelFile.name} (${
+                            modelFile.size >= 1024 * 1024
+                              ? `${(modelFile.size / (1024 * 1024)).toFixed(2)} MB`
+                              : `${Math.max(1, Math.round(modelFile.size / 1024))} KB`
+                          })`
+                        : 'Opcional · Archivo 3D (.stl o .3mf) · Hasta 25 MB'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <input
-                ref={modelInputRef}
-                type="file"
-                accept=".stl,.3mf"
-                onChange={handleModelSelect}
-                className="hidden"
-              />
-              <div className="flex items-center gap-2">
-                {modelFile && (
+                <input
+                  ref={modelInputRef}
+                  type="file"
+                  accept=".stl,.3mf"
+                  onChange={handleModelSelect}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-2">
+                  {modelFile && (
+                    <button
+                      type="button"
+                      onClick={() => setModelFile(null)}
+                      className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
+                    >
+                      Quitar
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setModelFile(null)}
-                    className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
+                    onClick={() => modelInputRef.current?.click()}
+                    className="matte-btn rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer"
                   >
-                    Quitar
+                    {modelFile ? 'Cambiar modelo' : 'Adjuntar modelo'}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => modelInputRef.current?.click()}
-                  className="matte-btn rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer"
-                >
-                  {modelFile ? 'Cambiar modelo' : 'Adjuntar modelo'}
-                </button>
+                </div>
               </div>
+
+              {modelFile && (
+                <Suspense
+                  fallback={
+                    <div className="flex aspect-[16/10] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
+                      Preparando vista previa 3D...
+                    </div>
+                  }
+                >
+                  <QuoteModelPreview file={modelFile} />
+                </Suspense>
+              )}
             </div>
 
             {/* Descripción en lenguaje normal */}
