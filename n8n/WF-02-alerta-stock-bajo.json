@@ -11,7 +11,7 @@
       "id": "wf02-webhook-in",
       "name": "Webhook: Stock Bajo Kardex",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [120, 260],
       "webhookId": "vertice-wf02"
     },
@@ -43,7 +43,7 @@
       "id": "wf02-if-valid",
       "name": "¿Firma válida y evento nuevo?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.3,
       "position": [600, 260]
     },
     {
@@ -55,7 +55,7 @@
       "id": "wf02-respond-reject",
       "name": "Responder Rechazado o Duplicado",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "typeVersion": 1.5,
       "position": [860, 440]
     },
     {
@@ -86,7 +86,7 @@
       "id": "wf02-if-critical",
       "name": "¿Stock Crítico (<= 1 ud)?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.3,
       "position": [1100, 180]
     },
     {
@@ -133,7 +133,7 @@
       "id": "wf02-respond-ok",
       "name": "Responder 200 Alerta Enviada",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "typeVersion": 1.5,
       "position": [1880, 180]
     }
   ],

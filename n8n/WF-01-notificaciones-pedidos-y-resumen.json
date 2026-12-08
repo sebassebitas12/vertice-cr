@@ -11,7 +11,7 @@
       "id": "wf01-webhook-in",
       "name": "Webhook: Pedidos y Cotizaciones",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [120, 320],
       "webhookId": "vertice-wf01"
     },
@@ -43,7 +43,7 @@
       "id": "wf01-if-valid",
       "name": "¿Firma válida y evento nuevo?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.3,
       "position": [600, 320]
     },
     {
@@ -57,7 +57,7 @@
       "id": "wf01-respond-reject",
       "name": "Responder Rechazado o Duplicado",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "typeVersion": 1.5,
       "position": [860, 520]
     },
     {
@@ -99,7 +99,7 @@
       "id": "wf01-switch-event",
       "name": "Enrutar por Tipo de Evento",
       "type": "n8n-nodes-base.switch",
-      "typeVersion": 3,
+      "typeVersion": 3.4,
       "position": [860, 220]
     },
     {
@@ -168,7 +168,7 @@
       "id": "wf01-respond-ok",
       "name": "Responder 200 OK",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "typeVersion": 1.5,
       "position": [1680, 240]
     },
     {
@@ -185,7 +185,7 @@
       "id": "wf01-cron-monday",
       "name": "Lunes 07:00 CR (Resumen Semanal)",
       "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [120, 720]
     },
     {
@@ -196,7 +196,7 @@
       "id": "wf01-http-health",
       "name": "Consultar Estado Vértice CR",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "typeVersion": 4.5,
       "position": [380, 720]
     },
     {
