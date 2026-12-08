@@ -292,8 +292,8 @@ export default function CheckoutPage() {
       if (!/^[0-9]{8}$/.test(normalizeCrPhone(phoneCr))) {
         nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 8845-2190).';
       }
-      if (addressDetails.trim().length < 10) {
-        nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 10 caracteres).';
+      if (addressDetails.trim().length < 5) {
+        nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 5 caracteres).';
       }
 
       setFieldErrors(nextErrors);
