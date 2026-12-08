@@ -135,10 +135,14 @@ export default function QuotePage() {
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const photosRef = useRef<PhotoPreview[]>([]);
   const lastAnalyzedDescRef = useRef<string>('');
 
   const initialDraft = useMemo(() => loadAndClearLoginDraft(), []);
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState<boolean>(() =>
+    Boolean(initialDraft.description && initialDraft.description.trim().length > 0)
+  );
 
   const [step, setStep] = useState<StepNum>(1);
   const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
@@ -179,6 +183,12 @@ export default function QuotePage() {
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
     };
   }, []);
+
+  useEffect(() => {
+    if (formError && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [formError]);
 
   // Guardar borrador solo si un visitante sin sesión va a /acceso para volver y terminar su solicitud
   const saveDraftForLogin = () => {
@@ -458,7 +468,7 @@ export default function QuotePage() {
         </div>
 
         {/* Indicador compacto de los 4 pasos (completados clickeables) */}
-        <div className="grid shrink-0 grid-cols-4 gap-1.5">
+        <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4">
           {stepsMeta.map((s) => {
             const active = step === s.num;
             const completed = step > s.num;
@@ -484,10 +494,26 @@ export default function QuotePage() {
         </div>
       </div>
 
+      {restoredDraftNotice && step === 1 && (
+        <div className="alert-info mt-4 flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs">
+          <span>
+            Recuperamos tu descripción y medidas guardadas. Volvé a adjuntar tus fotos o archivo 3D para continuar.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRestoredDraftNotice(false)}
+            className="shrink-0 font-semibold underline cursor-pointer"
+          >
+            Entendido
+          </button>
+        </div>
+      )}
+
       {formError && (
         <div
+          ref={errorRef}
           role="alert"
-          className="mt-6 flex items-start gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm font-medium text-red-600 dark:text-red-400"
+          className="alert-danger mt-5 flex items-start gap-2.5 rounded-2xl p-4 text-sm font-medium"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{formError}</span>
@@ -515,10 +541,11 @@ export default function QuotePage() {
               }}
               onDragLeave={() => setIsDraggingPhotos(false)}
               onDrop={handlePhotoDrop}
-              className={`rounded-2xl border-2 border-dashed p-4 text-center transition ${
+              onClick={() => photos.length < MAX_PHOTOS && photoInputRef.current?.click()}
+              className={`cursor-pointer rounded-2xl border-2 border-dashed p-4 text-center transition ${
                 isDraggingPhotos
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)]/50'
               }`}
             >
               <div className="flex flex-wrap items-center justify-center gap-3">
@@ -527,7 +554,7 @@ export default function QuotePage() {
                   <p className="text-xs font-semibold text-[var(--text-primary)]">
                     {isDraggingPhotos
                       ? 'Soltá tus fotos aquí'
-                      : 'Soltá tus fotos aquí o elegilas desde tu equipo'}
+                      : 'Soltá tus fotos aquí o tocá para elegirlas'}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)]">
                     JPG, PNG o WEBP · Hasta 4 fotos de 5 MB cada una
@@ -535,7 +562,10 @@ export default function QuotePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => photoInputRef.current?.click()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    photoInputRef.current?.click();
+                  }}
                   className="matte-btn inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -552,7 +582,10 @@ export default function QuotePage() {
               />
 
               {photos.length > 0 && (
-                <div className="mt-3.5 grid grid-cols-4 gap-2.5">
+                <div
+                  className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {photos.map((p, idx) => (
                     <div
                       key={p.url}
@@ -798,7 +831,12 @@ export default function QuotePage() {
                   max={99}
                   inputMode="numeric"
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => {
+                    const n = Number(quantity);
+                    if (!Number.isFinite(n) || n < 1) setQuantity('1');
+                    else if (n > 99) setQuantity('99');
+                  }}
                   className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                 />
               </div>

@@ -480,8 +480,10 @@ export default function ShopPage() {
           if (tab === 'insumos' && item.kind !== 'SUPPLY') return false;
         }
         if (!opts.ignoreAvailability && selectedAvailability !== null) {
-          const itemAvail: AvailabilityKey = item.isReadyStock ? 'in_stock' : 'on_demand';
-          if (itemAvail !== selectedAvailability) return false;
+          if (selectedAvailability === 'in_stock' && !item.isReadyStock) return false;
+          if (selectedAvailability === 'on_demand' && (item.isReadyStock || item.kind === 'SUPPLY')) {
+            return false;
+          }
         }
         if (
           !opts.ignoreCategory &&
@@ -538,7 +540,7 @@ export default function ShopPage() {
     let onDemand = 0;
     for (const it of pool) {
       if (it.isReadyStock) inStock += 1;
-      else onDemand += 1;
+      else if (it.kind === 'PRODUCT_3D') onDemand += 1;
     }
     return { inStock, onDemand };
   }, [filterPool]);
@@ -782,7 +784,7 @@ export default function ShopPage() {
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -1363,7 +1365,7 @@ export default function ShopPage() {
       )}
 
       {loadError && (
-        <div className="mt-6 rounded-2xl bg-[var(--bg-surface)] p-4 text-sm text-red-400">
+        <div className="alert-danger mt-6 text-sm">
           {loadError}
         </div>
       )}
@@ -1574,7 +1576,11 @@ export default function ShopPage() {
                           {item.polymer ?? item.supplyType ?? '3D'}
                         </span>
 
-                        {item.isReadyStock && item.stockQty !== null ? (
+                        {isSupply && (item.stockQty ?? 0) <= 0 ? (
+                          <span className="absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold text-red-300 backdrop-blur-sm">
+                            Agotado
+                          </span>
+                        ) : item.isReadyStock && item.stockQty !== null ? (
                           <span
                             className={`absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
                               lowStock ? 'text-amber-300' : 'text-emerald-300'
@@ -1637,10 +1643,10 @@ export default function ShopPage() {
                                   maxStock: item.stockQty,
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-40 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                             >
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>{isEs ? 'Carrito' : 'Add'}</span>
+                              {(item.stockQty ?? 0) > 0 && <Plus className="h-3.5 w-3.5" />}
+                              <span>{(item.stockQty ?? 0) <= 0 ? 'Agotado' : 'Carrito'}</span>
                             </button>
                           ) : (
                             <Link

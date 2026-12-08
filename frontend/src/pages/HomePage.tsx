@@ -186,8 +186,7 @@ export default function HomePage() {
 
   const visibleSupplies = useMemo(() => {
     if (selectedPolymer) {
-      const filtered = supplies.filter((s) => s.polymer === selectedPolymer);
-      return (filtered.length > 0 ? filtered : supplies).slice(0, 4);
+      return supplies.filter((s) => s.polymer === selectedPolymer).slice(0, 4);
     }
     const defaultSkus = [
       'FIL-PETG-BLK-1KG',
@@ -301,11 +300,15 @@ export default function HomePage() {
                     style={{ transform: `translateX(-${activeSlideIdx * 100}%)` }}
                   >
                     {spotlightSlides.map((slide) => (
-                      <div key={slide.href} className="relative h-full w-full shrink-0">
+                      <Link
+                        key={slide.href}
+                        to={slide.href}
+                        className="group relative block h-full w-full shrink-0"
+                      >
                         <img
                           src={slide.imageUrl}
                           alt={slide.title}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/40 to-black/15" />
 
@@ -313,18 +316,15 @@ export default function HomePage() {
                           {slide.badge}
                         </span>
 
-                        <Link
-                          to={slide.href}
-                          className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm hover:bg-[var(--accent)] transition"
-                        >
+                        <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm group-hover:bg-[var(--accent)] transition">
                           <span>{isEs ? 'Ver ficha' : 'View item'}</span>
                           <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
+                        </span>
 
-                        <div className="absolute inset-x-0 bottom-4 px-5 pb-2">
+                        <div className="absolute inset-x-0 bottom-5 px-5 pb-2">
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                             <div>
-                              <h2 className="font-display text-lg sm:text-xl font-bold leading-snug text-white">
+                              <h2 className="font-display text-lg sm:text-xl font-bold leading-snug text-white group-hover:underline">
                                 {slide.title}
                               </h2>
                               <p className="mt-0.5 text-xs text-zinc-300">{slide.meta}</p>
@@ -339,25 +339,29 @@ export default function HomePage() {
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 </div>
 
-                {/* 5 barras de progreso discretas en el borde inferior */}
-                <div className="absolute inset-x-5 bottom-3 z-10 grid grid-cols-5 gap-1.5">
+                {/* 5 barras de progreso discretas en el borde inferior (área táctil amplia) */}
+                <div className="absolute inset-x-5 bottom-1.5 z-10 grid grid-cols-5 gap-1.5">
                   {spotlightSlides.map((slide, idx) => (
                     <button
                       key={slide.href}
                       type="button"
                       aria-label={`Ver ${slide.title}`}
                       onClick={() => setActiveSlideIdx(idx)}
-                      className={`h-1 rounded-full transition-all cursor-pointer ${
-                        idx === activeSlideIdx
-                          ? 'bg-[#ff6a1f]'
-                          : 'bg-white/25 hover:bg-white/50'
-                      }`}
-                    />
+                      className="group/dot py-2 cursor-pointer"
+                    >
+                      <span
+                        className={`block h-1 rounded-full transition-all ${
+                          idx === activeSlideIdx
+                            ? 'bg-[#ff6a1f]'
+                            : 'bg-white/30 group-hover/dot:bg-white/60'
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -370,7 +374,7 @@ export default function HomePage() {
 
       {loadError && (
         <div className="mx-auto mt-6 max-w-6xl px-4 sm:px-6">
-          <div className="rounded-2xl bg-[var(--bg-surface)] p-4 text-sm text-red-400">
+          <div className="alert-danger text-sm">
             {loadError}
           </div>
         </div>
@@ -435,9 +439,11 @@ export default function HomePage() {
 
                   <div className="flex flex-1 flex-col justify-between p-5">
                     <div>
-                      <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
-                        {product.name}
-                      </h3>
+                      <Link to={`/producto/${product.slug}`}>
+                        <h3 className="font-display text-lg font-bold text-[var(--text-primary)] transition hover:text-[var(--accent)]">
+                          {product.name}
+                        </h3>
+                      </Link>
                       <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
                         {product.description}
                       </p>
@@ -645,91 +651,116 @@ export default function HomePage() {
 
         {/* 4 tarjetas de insumos con stock real */}
         <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {loading && visibleSupplies.length === 0
-            ? [1, 2, 3, 4].map((k) => (
-                <div key={k} className="matte-card h-80 rounded-2xl animate-pulse" />
-              ))
-            : visibleSupplies.map((supply) => {
-                const lowStock = supply.stockQty > 0 && supply.stockQty <= supply.minStock;
-                return (
-                  <article
-                    key={supply.id}
-                    data-voice-block="true"
-                    className="matte-card flex flex-col overflow-hidden rounded-2xl hover:-translate-y-0.5"
+          {loading && visibleSupplies.length === 0 ? (
+            [1, 2, 3, 4].map((k) => (
+              <div key={k} className="matte-card h-80 rounded-2xl animate-pulse" />
+            ))
+          ) : visibleSupplies.length === 0 ? (
+            <div className="matte-card col-span-full rounded-2xl p-8 text-center">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                No hay carretes de {selectedPolymer} disponibles en este momento.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedPolymer(null)}
+                className="matte-btn mt-3 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
+                Ver todos los insumos
+              </button>
+            </div>
+          ) : (
+            visibleSupplies.map((supply) => {
+              const outOfStock = supply.stockQty <= 0;
+              const lowStock = !outOfStock && supply.stockQty <= supply.minStock;
+              return (
+                <article
+                  key={supply.id}
+                  data-voice-block="true"
+                  className="matte-card flex flex-col overflow-hidden rounded-2xl hover:-translate-y-0.5"
+                >
+                  <Link
+                    to={`/insumo/${supply.sku}`}
+                    className="relative block aspect-[16/10] overflow-hidden bg-[var(--bg-canvas)]"
                   >
-                    <Link
-                      to={`/insumo/${supply.sku}`}
-                      className="relative block aspect-[16/10] overflow-hidden bg-[var(--bg-canvas)]"
+                    {supply.imageUrl && (
+                      <img
+                        src={supply.imageUrl}
+                        alt={supply.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
+                      />
+                    )}
+                    <span className="absolute left-3 top-3 rounded-full bg-black/80 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+                      {supply.polymer ?? supply.supplyType}
+                    </span>
+                    <span
+                      className={`absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
+                        outOfStock
+                          ? 'text-red-300'
+                          : lowStock
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                      }`}
                     >
-                      {supply.imageUrl && (
-                        <img
-                          src={supply.imageUrl}
-                          alt={supply.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
-                        />
-                      )}
-                      <span className="absolute left-3 top-3 rounded-full bg-black/80 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                        {supply.polymer ?? supply.supplyType}
-                      </span>
-                      <span
-                        className={`absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
-                          lowStock ? 'text-amber-300' : 'text-emerald-300'
-                        }`}
-                      >
-                        {lowStock
-                          ? `${isEs ? 'Quedan' : 'Left'} ${supply.stockQty}`
-                          : `${supply.stockQty} ${isEs ? 'en stock' : 'in stock'}`}
-                      </span>
-                    </Link>
+                      {outOfStock
+                        ? 'Agotado'
+                        : lowStock
+                        ? `Quedan ${supply.stockQty}`
+                        : `${supply.stockQty} en stock`}
+                    </span>
+                  </Link>
 
-                    <div className="flex flex-1 flex-col justify-between p-4">
-                      <div>
-                        <h3 className="font-display text-base font-bold leading-snug text-[var(--text-primary)]">
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <Link to={`/insumo/${supply.sku}`}>
+                        <h3 className="font-display text-base font-bold leading-snug text-[var(--text-primary)] transition hover:text-[var(--accent)]">
                           {supply.name}
                         </h3>
-                        <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          {supply.diameterMm ? `${supply.diameterMm.toFixed(2)} mm · ` : ''}
-                          {supply.colorName ?? supply.supplyType}
+                      </Link>
+                      <p className="mt-1 text-xs text-[var(--text-muted)]">
+                        {supply.diameterMm ? `${supply.diameterMm.toFixed(2)} mm · ` : ''}
+                        {supply.colorName ?? supply.supplyType}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-end justify-between gap-2">
+                      <div>
+                        <p className="font-display text-lg font-bold text-[var(--text-primary)]">
+                          {formatCrc(supply.priceCrc)}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {formatUsdFromCrc(supply.priceCrc, sellRate)}
                         </p>
                       </div>
 
-                      <div className="mt-4 flex items-end justify-between gap-2">
-                        <div>
-                          <p className="font-display text-lg font-bold text-[var(--text-primary)]">
-                            {formatCrc(supply.priceCrc)}
-                          </p>
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            {formatUsdFromCrc(supply.priceCrc, sellRate)}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={supply.stockQty <= 0}
-                          onClick={() =>
-                            addItem({
-                              key: `SUPPLY:${supply.sku}`,
-                              kind: 'SUPPLY',
-                              id: supply.id,
-                              slugOrSku: supply.sku,
-                              name: supply.name,
-                              imageUrl: supply.imageUrl,
-                              polymer: supply.polymer,
-                              unitPriceCrc: supply.priceCrc,
-                              maxStock: supply.stockQty,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-40 cursor-pointer"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>{isEs ? 'Carrito' : 'Add'}</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() =>
+                          addItem({
+                            key: `SUPPLY:${supply.sku}`,
+                            kind: 'SUPPLY',
+                            id: supply.id,
+                            slugOrSku: supply.sku,
+                            name: supply.name,
+                            imageUrl: supply.imageUrl,
+                            polymer: supply.polymer,
+                            unitPriceCrc: supply.priceCrc,
+                            maxStock: supply.stockQty,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                      >
+                        {!outOfStock && <Plus className="h-3.5 w-3.5" />}
+                        <span>{outOfStock ? 'Agotado' : 'Carrito'}</span>
+                      </button>
                     </div>
-                  </article>
-                );
-              })}
+                  </div>
+                </article>
+              );
+            })
+          )}
         </div>
       </section>
     </main>

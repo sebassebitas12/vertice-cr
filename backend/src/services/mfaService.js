@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const bcrypt = require('bcrypt');
 const OTPAuth = require('otpauth');
 const QRCode = require('qrcode');
 const { sequelize, User, MfaBackupCode } = require('../models');
@@ -162,10 +163,71 @@ async function verifyUserMfa({ user, code, transaction = null }) {
   );
 }
 
+async function disableMfa({ userId, currentPassword = null, code, ip = null }) {
+  return sequelize.transaction(async (transaction) => {
+    const user = await User.findByPk(userId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!user || !user.is_active) {
+      throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
+    }
+    if (!user.mfa_enabled || !user.mfa_secret_enc) {
+      throw new AppError(
+        'La verificación en dos pasos ya está desactivada',
+        400,
+        'MFA_NOT_ENABLED'
+      );
+    }
+
+    if (user.password_hash) {
+      if (!currentPassword) {
+        throw new AppError(
+          'Ingresá tu contraseña actual para desactivar la verificación en dos pasos',
+          400,
+          'PASSWORD_REQUIRED'
+        );
+      }
+      const ok = await bcrypt.compare(String(currentPassword), user.password_hash);
+      if (!ok) {
+        throw new AppError('Contraseña actual incorrecta', 401, 'INVALID_PASSWORD');
+      }
+    }
+
+    await verifyUserMfa({ user, code, transaction });
+
+    await user.update(
+      {
+        mfa_enabled: false,
+        mfa_secret_enc: null,
+      },
+      { transaction }
+    );
+
+    await MfaBackupCode.destroy({
+      where: { user_id: userId },
+      transaction,
+    });
+
+    await recordAudit({
+      eventCode: 'AUTH_MFA_DISABLED',
+      entityType: 'users',
+      entityId: userId,
+      actorId: userId,
+      ip,
+      afterData: { mfa_enabled: false },
+      transaction,
+    });
+
+    return { mfaEnabled: false };
+  });
+}
+
 module.exports = {
   generateTotpSetup,
   verifyTotpCode,
   generateBackupCodes,
   enableMfa,
   verifyUserMfa,
+  disableMfa,
 };

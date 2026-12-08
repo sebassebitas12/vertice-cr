@@ -25,6 +25,7 @@ import {
   type AdminQuoteRequest,
   type AdminSupply,
   type QuoteAiEstimateResponse,
+  type QuoteWorkshopRates,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
@@ -35,12 +36,31 @@ const QuoteModelPreview = lazy(() => import('../../components/three/QuoteModelPr
 type QuoteTab = 'pending' | 'sent' | 'accepted' | 'all';
 type PolymerKey = 'PLA+' | 'PETG' | 'ASA' | 'TPU' | 'ABS';
 
-const POLYMER_OPTIONS: Array<{ key: PolymerKey; rate: number; dotClass: string }> = [
-  { key: 'PLA+', rate: 14, dotClass: 'bg-emerald-400' },
-  { key: 'PETG', rate: 18, dotClass: 'bg-sky-400' },
-  { key: 'ASA', rate: 24, dotClass: 'bg-amber-400' },
-  { key: 'TPU', rate: 28, dotClass: 'bg-violet-400' },
+const DEFAULT_POLYMER_RATES: Record<PolymerKey, number> = {
+  'PLA+': 14,
+  PETG: 18,
+  ABS: 22,
+  ASA: 24,
+  TPU: 28,
+};
+
+const POLYMER_META: Array<{ key: PolymerKey; dotClass: string }> = [
+  { key: 'PLA+', dotClass: 'bg-emerald-400' },
+  { key: 'PETG', dotClass: 'bg-sky-400' },
+  { key: 'ABS', dotClass: 'bg-rose-400' },
+  { key: 'ASA', dotClass: 'bg-amber-400' },
+  { key: 'TPU', dotClass: 'bg-violet-400' },
 ];
+
+const QUOTE_VERSION_STATUS_LABELS: Record<string, string> = {
+  BORRADOR: 'Borrador',
+  ENVIADA: 'Enviada',
+  ACEPTADA: 'Aceptada',
+  RECHAZADA: 'Rechazada',
+  VENCIDA: 'Vencida',
+};
+
+const TERMINAL_REQUEST_STATUSES = ['APROBADA', 'RECHAZADA', 'CANCELADA'];
 
 const QUOTE_STATUS_LABELS: Record<string, string> = {
   RECIBIDA: 'Recibida',
@@ -72,23 +92,26 @@ function ceilTo100(n: number): number {
 export default function AdminQuotesPage() {
   const [tab, setTab] = useState<QuoteTab>('pending');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [quotes, setQuotes] = useState<AdminQuoteRequest[]>([]);
   const [supplies, setSupplies] = useState<AdminSupply[]>([]);
+  const [workshopRates, setWorkshopRates] = useState<QuoteWorkshopRates | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [polymer, setPolymer] = useState<PolymerKey>('PETG');
   const [supplyId, setSupplyId] = useState<string>('');
-  const [quantity, setQuantity] = useState<number>(1);
-  const [weightGrams, setWeightGrams] = useState<number>(58);
-  const [printHours, setPrintHours] = useState<number>(2.4);
-  const [wastePct, setWastePct] = useState<number>(8);
-  const [cadFixedCrc, setCadFixedCrc] = useState<number>(0);
-  const [marginPct, setMarginPct] = useState<number>(55);
-  const [validityDays, setValidityDays] = useState<number>(7);
+  const [quantityDraft, setQuantityDraft] = useState<string>('1');
+  const [weightDraft, setWeightDraft] = useState<string>('58');
+  const [hoursDraft, setHoursDraft] = useState<string>('2.4');
+  const [wasteDraft, setWasteDraft] = useState<string>('8');
+  const [cadDraft, setCadDraft] = useState<string>('0');
+  const [marginDraft, setMarginDraft] = useState<string>('55');
+  const [validityDraft, setValidityDraft] = useState<string>('7');
   const [manualTotalInput, setManualTotalInput] = useState<string>('');
   const [clientNote, setClientNote] = useState<string>('');
   const [exchangeRate, setExchangeRate] = useState<number>(512);
+  const [confirmLossOpen, setConfirmLossOpen] = useState(false);
 
   const [aiEstimate, setAiEstimate] = useState<QuoteAiEstimateResponse | null>(null);
   const [estimating, setEstimating] = useState(false);
@@ -97,20 +120,28 @@ export default function AdminQuotesPage() {
   const [rejectReason, setRejectReason] = useState<string>(QUOTE_REJECTION_REASONS[0]);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [qRes, sRes] = await Promise.all([
-        fetchAdminQuotes({ tab, q: search.trim() || undefined }),
+        fetchAdminQuotes({ tab, q: debouncedSearch.trim() || undefined }),
         fetchAdminSupplies(),
       ]);
       setQuotes(qRes.items);
-      setSupplies(sRes.items.filter((s) => s.supplyType === 'FILAMENTO' && s.isActive));
-      if (qRes.items.length > 0 && !qRes.items.some((q) => q.id === selectedId)) {
-        setSelectedId(qRes.items[0].id);
-      } else if (qRes.items.length === 0) {
-        setSelectedId(null);
+      if (qRes.workshopRates) {
+        setWorkshopRates(qRes.workshopRates);
       }
+      setSupplies(sRes.items.filter((s) => s.supplyType === 'FILAMENTO' && s.isActive));
+      setSelectedId((prev) => {
+        if (qRes.items.length === 0) return null;
+        if (prev && qRes.items.some((q) => q.id === prev)) return prev;
+        return qRes.items[0].id;
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -119,7 +150,7 @@ export default function AdminQuotesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, search, selectedId]);
+  }, [tab, debouncedSearch]);
 
   useEffect(() => {
     loadData();
@@ -130,11 +161,22 @@ export default function AdminQuotesPage() {
     [quotes, selectedId]
   );
 
+  const isTerminal = Boolean(selected && TERMINAL_REQUEST_STATUSES.includes(selected.status));
+
+  const quantity = Math.max(1, Math.min(99, Math.round(Number(quantityDraft) || 1)));
+  const weightGrams = Math.max(1, Number(weightDraft) || 1);
+  const printHours = Math.max(0.1, Number(hoursDraft) || 0.1);
+  const wastePct = Math.max(0, Math.min(100, Number(wasteDraft) || 0));
+  const cadFixedCrc = Math.max(0, Math.round(Number(cadDraft) || 0));
+  const marginPct = Math.max(0, Math.min(500, Number(marginDraft) || 0));
+  const validityDays = Math.max(1, Math.min(30, Math.round(Number(validityDraft) || 7)));
+
   // Hidratar calculadora al cambiar de solicitud
   useEffect(() => {
     if (!selected) return;
     setAiEstimate(null);
     setShowReject(false);
+    setConfirmLossOpen(false);
 
     const latest = selected.latestQuote;
     const params = (latest?.calcParams || {}) as Record<string, unknown>;
@@ -145,13 +187,19 @@ export default function AdminQuotesPage() {
         : 'PETG';
 
     setPolymer(validPoly);
-    setQuantity(Number(latest?.quantity || selected.quantity || 1));
-    setWeightGrams(Number(params.weightGrams || 55));
-    setPrintHours(Number(params.printHours || 2.2));
-    setWastePct(Number(params.wastePct ?? 8));
-    setCadFixedCrc(Number(params.cadFixedCrc ?? (selected.attachments.some((a) => a.fileKind === 'MODEL_3D') ? 0 : 4500)));
-    setMarginPct(Number(params.marginPct ?? 55));
-    setValidityDays(Number(params.validityDays ?? 7));
+    setQuantityDraft(String(Math.min(99, Math.max(1, Number(latest?.quantity || selected.quantity || 1)))));
+    setWeightDraft(String(Number(params.weightGrams || 55)));
+    setHoursDraft(String(Number(params.printHours || 2.2)));
+    setWasteDraft(String(Number(params.wastePct ?? workshopRates?.defaultWastePct ?? 10)));
+    setCadDraft(
+      String(
+        Number(
+          params.cadFixedCrc ?? (selected.attachments.some((a) => a.fileKind === 'MODEL_3D') ? 0 : 4500)
+        )
+      )
+    );
+    setMarginDraft(String(Number(params.marginPct ?? workshopRates?.defaultMarginPct ?? 35)));
+    setValidityDraft(String(Number(params.validityDays ?? workshopRates?.quoteValidityDays ?? 7)));
     setManualTotalInput(
       params.manualTotalCrc && Number(params.manualTotalCrc) >= 500
         ? String(Math.round(Number(params.manualTotalCrc)))
@@ -170,15 +218,24 @@ export default function AdminQuotesPage() {
       );
       setSupplyId(matching?.id || supplies[0]?.id || '');
     }
-  }, [selected, supplies]);
+  }, [selected?.id, selected?.updatedAt, supplies, workshopRates]);
 
   // Fórmula contable exacta (alineada al colón con backend/src/services/quoteFormula.js)
+  const polymerOptions = useMemo(
+    () =>
+      POLYMER_META.map((p) => ({
+        ...p,
+        rate: Number(workshopRates?.polymerRatesCrc?.[p.key]) || DEFAULT_POLYMER_RATES[p.key],
+      })),
+    [workshopRates]
+  );
+
   const polyRate =
-    POLYMER_OPTIONS.find((p) => p.key === polymer)?.rate ?? (polymer === 'ABS' ? 22 : 18);
-  const machineRate = 1150;
+    polymerOptions.find((p) => p.key === polymer)?.rate ?? DEFAULT_POLYMER_RATES[polymer] ?? 18;
+  const machineRate = Number(workshopRates?.machineRateCrcHour) || 1150;
 
   const calc = useMemo(() => {
-    const qty = Math.max(1, Math.min(999, quantity || 1));
+    const qty = Math.max(1, Math.min(99, quantity || 1));
     const matUnit = weightGrams * (1 + wastePct / 100) * polyRate;
     const machUnit = printHours * machineRate;
     const variableLot = Math.round((matUnit + machUnit) * qty);
@@ -206,10 +263,10 @@ export default function AdminQuotesPage() {
       refUsd,
       realMarginPct,
     };
-  }, [polyRate, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate, manualTotalInput]);
+  }, [polyRate, machineRate, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate, manualTotalInput]);
 
   const handleEstimateWithAi = async () => {
-    if (!selected) return;
+    if (!selected || isTerminal) return;
     setEstimating(true);
     setFeedback(null);
     try {
@@ -217,12 +274,12 @@ export default function AdminQuotesPage() {
       setAiEstimate(res);
       const s = res.suggestion;
       setPolymer(s.suggestedPolymer);
-      setWeightGrams(s.weightGrams);
-      setPrintHours(s.printHours);
-      setWastePct(s.wastePct);
-      setCadFixedCrc(s.cadFixedCrc);
-      setMarginPct(s.marginPct);
-      setValidityDays(s.validityDays);
+      setWeightDraft(String(s.weightGrams));
+      setHoursDraft(String(s.printHours));
+      setWasteDraft(String(s.wastePct));
+      setCadDraft(String(s.cadFixedCrc));
+      setMarginDraft(String(s.marginPct));
+      setValidityDraft(String(s.validityDays));
       if (s.suggestedSupplyId) setSupplyId(s.suggestedSupplyId);
       if (s.clientNoteDraft && !clientNote.trim()) setClientNote(s.clientNoteDraft);
       setFeedback({
@@ -283,8 +340,13 @@ export default function AdminQuotesPage() {
     }
   };
 
-  const handleSendQuote = async () => {
-    if (!selected) return;
+  const handleSendQuote = async (forceLoss = false) => {
+    if (!selected || isTerminal) return;
+    if (calc.netProfit < 0 && !forceLoss) {
+      setConfirmLossOpen(true);
+      return;
+    }
+    setConfirmLossOpen(false);
     setSaving(true);
     setFeedback(null);
     try {
@@ -349,9 +411,15 @@ export default function AdminQuotesPage() {
       const res = await refreshAdminExchangeRate();
       if (res.sellRate) {
         setExchangeRate(res.sellRate);
+        const srcLabel =
+          res.source === 'HACIENDA_API'
+            ? 'Ministerio de Hacienda CR'
+            : res.source === 'CACHE_FALLBACK'
+            ? 'Caché local'
+            : res.source;
         setFeedback({
           type: 'ok',
-          text: `Tasa Hacienda CR actualizada: ₡${res.sellRate.toFixed(2)} (${res.source}).`,
+          text: `Tipo de cambio actualizado: ₡${res.sellRate.toFixed(2)} (${srcLabel}).`,
         });
       }
     } catch (err) {
@@ -512,7 +580,9 @@ export default function AdminQuotesPage() {
                   </h2>
                   {selected.latestQuote && (
                     <span className="rounded-full border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                      v{selected.latestQuote.versionNum} · {selected.latestQuote.status}
+                      v{selected.latestQuote.versionNum} ·{' '}
+                      {QUOTE_VERSION_STATUS_LABELS[selected.latestQuote.status] ||
+                        selected.latestQuote.status}
                     </span>
                   )}
                   <span className={quoteStatusClass(selected.status)}>
@@ -525,25 +595,27 @@ export default function AdminQuotesPage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowReject((v) => !v)}
-                  className="btn-ghost inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--status-danger)]"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  Rechazar
-                </button>
-                <button
-                  type="button"
-                  disabled={estimating}
-                  onClick={handleEstimateWithAi}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
-                >
-                  <Sparkles className={`h-3.5 w-3.5 ${estimating ? 'animate-spin' : ''}`} />
-                  {estimating ? 'Calculando...' : 'Estimar con IA'}
-                </button>
-              </div>
+              {!isTerminal && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowReject((v) => !v)}
+                    className="btn-ghost inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--status-danger)]"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Rechazar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={estimating}
+                    onClick={handleEstimateWithAi}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
+                  >
+                    <Sparkles className={`h-3.5 w-3.5 ${estimating ? 'animate-spin' : ''}`} />
+                    {estimating ? 'Calculando...' : 'Estimar con IA'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {showReject && (
@@ -603,11 +675,13 @@ export default function AdminQuotesPage() {
                         }`}
                       >
                         {isImage ? (
-                          <img
-                            src={url}
-                            alt={att.originalFilename}
-                            className="h-36 w-full object-cover"
-                          />
+                          <a href={url} target="_blank" rel="noreferrer" className="block">
+                            <img
+                              src={url}
+                              alt={att.originalFilename}
+                              className="h-36 w-full object-cover transition hover:opacity-90"
+                            />
+                          </a>
                         ) : (
                           <div className="p-2.5">
                             <Suspense
@@ -698,15 +772,17 @@ export default function AdminQuotesPage() {
                   <p className="text-xs font-semibold text-[var(--text-secondary)]">
                     Historial de versiones ({selected.quotes.length})
                   </p>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleNewVersion}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Nueva versión
-                  </button>
+                  {!isTerminal && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleNewVersion}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Nueva versión
+                    </button>
+                  )}
                 </div>
                 <div className="mt-2 space-y-1.5">
                   {selected.quotes.map((v) => (
@@ -715,7 +791,8 @@ export default function AdminQuotesPage() {
                       className="flex items-center justify-between rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
                     >
                       <span>
-                        <strong>v{v.versionNum}</strong> · {v.status}
+                        <strong>v{v.versionNum}</strong> ·{' '}
+                        {QUOTE_VERSION_STATUS_LABELS[v.status] || v.status}
                       </span>
                       <span className="font-bold text-[var(--text-primary)]">
                         {formatCrc(v.totalCrc)}
@@ -737,17 +814,27 @@ export default function AdminQuotesPage() {
           <section className="matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
             <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Cálculo de producción</h3>
-              <span className="text-[11px] text-[var(--text-muted)]">Máquina: ₡1 150/h</span>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                Máquina: {formatCrc(machineRate)}/h
+              </span>
             </div>
 
+            {isTerminal && (
+              <div className="alert-info text-xs">
+                Esta solicitud ya se encuentra en estado{' '}
+                <strong>{QUOTE_STATUS_LABELS[selected.status] || selected.status}</strong> y es de solo lectura.
+              </div>
+            )}
+
             {/* Selector visual de polímero */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {POLYMER_OPTIONS.map((p) => (
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+              {polymerOptions.map((p) => (
                 <button
                   key={p.key}
                   type="button"
+                  disabled={isTerminal}
                   onClick={() => setPolymer(p.key)}
-                  className={`rounded-xl border px-2 py-2 text-left transition ${
+                  className={`rounded-xl border px-2 py-2 text-left transition disabled:opacity-60 ${
                     polymer === p.key
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35'
                       : 'border-[var(--hairline)] bg-[var(--bg-elevated)] hover:border-[var(--accent)]/40'
@@ -763,7 +850,7 @@ export default function AdminQuotesPage() {
             </div>
 
             {/* Filamento en bodega + Cantidad */}
-            <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_118px] gap-2.5">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
                   Filamento en bodega
@@ -780,21 +867,33 @@ export default function AdminQuotesPage() {
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                  Cantidad
+                  Cantidad (máx. 99)
                 </label>
-                <div className="flex h-[38px] items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2">
+                <div className="flex h-[38px] items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-1.5">
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="px-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    disabled={isTerminal}
+                    onClick={() => setQuantityDraft(String(Math.max(1, quantity - 1)))}
+                    className="px-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
                   >
                     −
                   </button>
-                  <span className="text-sm font-bold text-[var(--text-primary)]">{quantity}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    disabled={isTerminal}
+                    value={quantityDraft}
+                    onChange={(e) => setQuantityDraft(e.target.value)}
+                    onBlur={() => setQuantityDraft(String(quantity))}
+                    aria-label="Cantidad de unidades"
+                    className="w-10 bg-transparent text-center text-sm font-bold text-[var(--text-primary)] focus:outline-none"
+                  />
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.min(99, q + 1))}
-                    className="px-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    disabled={isTerminal}
+                    onClick={() => setQuantityDraft(String(Math.min(99, quantity + 1)))}
+                    className="px-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
                   >
                     +
                   </button>
@@ -810,8 +909,10 @@ export default function AdminQuotesPage() {
                   type="number"
                   min={1}
                   step={1}
-                  value={weightGrams}
-                  onChange={(e) => setWeightGrams(Math.max(1, Number(e.target.value) || 0))}
+                  disabled={isTerminal}
+                  value={weightDraft}
+                  onChange={(e) => setWeightDraft(e.target.value)}
+                  onBlur={() => setWeightDraft(String(weightGrams))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -821,8 +922,10 @@ export default function AdminQuotesPage() {
                   type="number"
                   min={0.1}
                   step={0.1}
-                  value={printHours}
-                  onChange={(e) => setPrintHours(Math.max(0.1, Number(e.target.value) || 0.1))}
+                  disabled={isTerminal}
+                  value={hoursDraft}
+                  onChange={(e) => setHoursDraft(e.target.value)}
+                  onBlur={() => setHoursDraft(String(printHours))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -831,9 +934,11 @@ export default function AdminQuotesPage() {
                 <input
                   type="number"
                   min={0}
-                  max={50}
-                  value={wastePct}
-                  onChange={(e) => setWastePct(Math.max(0, Number(e.target.value) || 0))}
+                  max={100}
+                  disabled={isTerminal}
+                  value={wasteDraft}
+                  onChange={(e) => setWasteDraft(e.target.value)}
+                  onBlur={() => setWasteDraft(String(wastePct))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -843,8 +948,10 @@ export default function AdminQuotesPage() {
                   type="number"
                   min={0}
                   step={500}
-                  value={cadFixedCrc}
-                  onChange={(e) => setCadFixedCrc(Math.max(0, Number(e.target.value) || 0))}
+                  disabled={isTerminal}
+                  value={cadDraft}
+                  onChange={(e) => setCadDraft(e.target.value)}
+                  onBlur={() => setCadDraft(String(cadFixedCrc))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -853,9 +960,11 @@ export default function AdminQuotesPage() {
                 <input
                   type="number"
                   min={0}
-                  max={300}
-                  value={marginPct}
-                  onChange={(e) => setMarginPct(Math.max(0, Number(e.target.value) || 0))}
+                  max={500}
+                  disabled={isTerminal}
+                  value={marginDraft}
+                  onChange={(e) => setMarginDraft(e.target.value)}
+                  onBlur={() => setMarginDraft(String(marginPct))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -865,8 +974,10 @@ export default function AdminQuotesPage() {
                   type="number"
                   min={1}
                   max={30}
-                  value={validityDays}
-                  onChange={(e) => setValidityDays(Math.max(1, Number(e.target.value) || 7))}
+                  disabled={isTerminal}
+                  value={validityDraft}
+                  onChange={(e) => setValidityDraft(e.target.value)}
+                  onBlur={() => setValidityDraft(String(validityDays))}
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
@@ -878,7 +989,7 @@ export default function AdminQuotesPage() {
                 <label className="text-xs font-semibold text-[var(--text-primary)]">
                   Fijar precio final manual (₡ · opcional)
                 </label>
-                {calc.hasManual && (
+                {calc.hasManual && !isTerminal && (
                   <button
                     type="button"
                     onClick={() => setManualTotalInput('')}
@@ -892,6 +1003,7 @@ export default function AdminQuotesPage() {
                 type="number"
                 min={500}
                 step={100}
+                disabled={isTerminal}
                 value={manualTotalInput}
                 onChange={(e) => setManualTotalInput(e.target.value)}
                 placeholder={`Automático: ${calc.autoTotal} (dejá vacío para calcular por fórmula)`}
@@ -905,8 +1017,14 @@ export default function AdminQuotesPage() {
                 <span className="text-[var(--text-secondary)]">
                   Costo real taller ({quantity} ud.): <strong>{formatCrc(calc.realCost)}</strong>
                 </span>
-                <span className="font-semibold text-[var(--status-ok)]">
-                  Ganancia: +{formatCrc(calc.netProfit)} ({calc.realMarginPct} %)
+                <span
+                  className={`font-semibold ${
+                    calc.netProfit < 0 ? 'text-[var(--status-danger)]' : 'text-[var(--status-ok)]'
+                  }`}
+                >
+                  {calc.netProfit < 0
+                    ? `Pérdida: -${formatCrc(Math.abs(calc.netProfit))} (${calc.realMarginPct} %)`
+                    : `Ganancia: +${formatCrc(calc.netProfit)} (${calc.realMarginPct} %)`}
                 </span>
               </div>
 
@@ -950,10 +1068,22 @@ export default function AdminQuotesPage() {
                 </div>
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-                    Ganancia neta
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        calc.netProfit < 0 ? 'bg-red-500' : 'bg-emerald-400'
+                      }`}
+                    />
+                    {calc.netProfit < 0 ? 'Pérdida neta' : 'Ganancia neta'}
                   </span>
-                  <strong className="font-semibold text-[var(--status-ok)]">{formatCrc(calc.netProfit)}</strong>
+                  <strong
+                    className={`font-semibold ${
+                      calc.netProfit < 0 ? 'text-[var(--status-danger)]' : 'text-[var(--status-ok)]'
+                    }`}
+                  >
+                    {calc.netProfit < 0
+                      ? `-${formatCrc(Math.abs(calc.netProfit))}`
+                      : formatCrc(calc.netProfit)}
+                  </strong>
                 </div>
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5">
@@ -990,6 +1120,13 @@ export default function AdminQuotesPage() {
               </div>
             </div>
 
+            {calc.netProfit < 0 && !isTerminal && (
+              <div className="alert-danger text-xs">
+                El precio fijado está por debajo del costo real del taller (pérdida estimada de{' '}
+                <strong>{formatCrc(Math.abs(calc.netProfit))}</strong>). Revisá el precio manual antes de enviar.
+              </div>
+            )}
+
             {/* Nota para el cliente */}
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
@@ -998,6 +1135,7 @@ export default function AdminQuotesPage() {
               <textarea
                 rows={3}
                 maxLength={1000}
+                disabled={isTerminal}
                 value={clientNote}
                 onChange={(e) => setClientNote(e.target.value)}
                 placeholder="Ej: Incluye impresión en PETG negro mate. Producción en 2 días hábiles tras aprobar."
@@ -1005,25 +1143,50 @@ export default function AdminQuotesPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSaveDraft}
-                className="btn-ghost flex-1 rounded-xl border border-[var(--hairline)] py-2.5 text-xs font-semibold"
-              >
-                Guardar borrador
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSendQuote}
-                className="btn-accent flex-[1.5] rounded-xl py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-              >
-                <Send className="h-3.5 w-3.5" />
-                Aprobar y enviar →
-              </button>
-            </div>
+            {confirmLossOpen && !isTerminal ? (
+              <div className="space-y-2 rounded-xl border border-[var(--status-danger)]/50 bg-[var(--status-danger)]/10 p-3 text-xs">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  ¿Confirmás enviar esta cotización con pérdida de {formatCrc(Math.abs(calc.netProfit))}?
+                </p>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLossOpen(false)}
+                    className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  >
+                    Revisar precio
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleSendQuote(true)}
+                    className="rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Sí, enviar igual
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving || isTerminal}
+                  onClick={handleSaveDraft}
+                  className="btn-ghost flex-1 rounded-xl border border-[var(--hairline)] py-2.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  Guardar borrador
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || isTerminal}
+                  onClick={() => handleSendQuote(false)}
+                  className="btn-accent flex-[1.5] rounded-xl py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Aprobar y enviar →
+                </button>
+              </div>
+            )}
           </section>
         )}
       </div>

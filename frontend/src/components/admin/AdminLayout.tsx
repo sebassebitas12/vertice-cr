@@ -97,6 +97,15 @@ export default function AdminLayout({
   }, [pathname]);
 
   useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
     if (!canAccessPanel || (!isAdmin && !isTaller)) return;
     let active = true;
     fetchDashboardSummary('7d')
@@ -189,14 +198,22 @@ export default function AdminLayout({
       >
         {({ isActive }) => (
           <>
-            <span className="flex min-w-0 items-center gap-2.5">
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  isActive
-                    ? 'text-[var(--accent)]'
-                    : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
-                }`}
-              />
+            <span className="relative flex min-w-0 items-center gap-2.5">
+              <span className="relative shrink-0">
+                <Icon
+                  className={`h-4 w-4 ${
+                    isActive
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+                  }`}
+                />
+                {collapsed && badgeCount > 0 && (
+                  <span
+                    aria-label={`${badgeCount} pendientes`}
+                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-surface)]"
+                  />
+                )}
+              </span>
               {!collapsed && <span className="truncate">{item.label}</span>}
             </span>
             {!collapsed && badgeCount > 0 && (
@@ -321,6 +338,22 @@ export default function AdminLayout({
               </button>
             )}
           </div>
+
+          {collapsed && (
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title="Cambiar tema claro u oscuro"
+              aria-label="Cambiar tema claro u oscuro"
+              className="flex w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] py-2 text-[var(--text-secondary)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
 
           <Link
             to="/"

@@ -424,6 +424,9 @@ async function updateSupply(supplyId, payload, { actorId, actorRole, ip }) {
   const before = formatSupply(supply);
   await supply.update({
     ...(payload.name !== undefined ? { name: payload.name } : {}),
+    ...(payload.supplyType !== undefined ? { supply_type: payload.supplyType } : {}),
+    ...(payload.polymer !== undefined ? { polymer: payload.polymer } : {}),
+    ...(payload.diameterMm !== undefined ? { diameter_mm: payload.diameterMm } : {}),
     ...(payload.costCrc !== undefined ? { cost_crc: payload.costCrc } : {}),
     ...(payload.priceCrc !== undefined ? { price_crc: payload.priceCrc } : {}),
     ...(payload.minStock !== undefined ? { min_stock: payload.minStock } : {}),

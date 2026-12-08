@@ -191,6 +191,20 @@ async function confirmMfa(req, res, next) {
   }
 }
 
+async function disableMfa(req, res, next) {
+  try {
+    const result = await mfaService.disableMfa({
+      userId: req.user.id,
+      currentPassword: req.body.currentPassword || null,
+      code: req.body.code,
+      ip: req.ip,
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function refresh(req, res, next) {
   const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
   try {
@@ -437,6 +451,7 @@ module.exports = {
   verifyMfaLogin,
   setupMfa,
   confirmMfa,
+  disableMfa,
   refresh,
   logout,
   revokeOtherSessions,

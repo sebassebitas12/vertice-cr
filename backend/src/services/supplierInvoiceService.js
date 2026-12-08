@@ -575,12 +575,37 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
         unitsAdded += qty;
         item.supplyId = createdSupply.id;
       }
-      updatedItems.push(item);
+      const lineTotalCrc = qty * unitCostCrc;
+      updatedItems.push({
+        ...item,
+        description: String(item.description || 'Insumo de taller').trim().slice(0, 160),
+        qty,
+        unitCostCrc,
+        lineTotalCrc,
+      });
     }
+
+    const recalcSubtotal = updatedItems.reduce(
+      (sum, it) => sum + Number(it.lineTotalCrc || 0),
+      0
+    );
+    const origSubtotal = Number(inv.subtotal_crc || 0);
+    const linesChanged =
+      updatedItems.length > 0 && Math.abs(recalcSubtotal - origSubtotal) > 1;
+    const nextSubtotal = linesChanged ? recalcSubtotal : origSubtotal;
+    const nextTax = linesChanged
+      ? Math.round(Math.max(0, nextSubtotal - Number(inv.discount_crc || 0)) * 0.13)
+      : Number(inv.tax_crc || 0);
+    const nextTotal = linesChanged
+      ? Math.max(0, nextSubtotal - Number(inv.discount_crc || 0)) + nextTax
+      : Number(inv.total_crc || 0);
 
     await inv.update(
       {
         extracted_items: updatedItems,
+        subtotal_crc: nextSubtotal,
+        tax_crc: nextTax,
+        total_crc: nextTotal,
         status: 'CONTABILIZADA',
       },
       { transaction }
@@ -626,10 +651,37 @@ async function discardSupplierInvoice({ invoiceId, actorId, actorRole, ip }) {
   return formatInvoice(inv);
 }
 
+async function getSupplierInvoiceFile(invoiceId) {
+  const inv = await SupplierInvoice.findByPk(invoiceId);
+  if (!inv || !inv.file_url) {
+    throw new AppError(
+      'Esta factura no tiene archivo original adjunto',
+      404,
+      'INVOICE_FILE_NOT_FOUND'
+    );
+  }
+  const buffer = await storageService.readPrivateFile(inv.file_url);
+  const ext = String(inv.file_url).split('.').pop().toLowerCase();
+  const mimeMap = {
+    pdf: 'application/pdf',
+    xml: 'application/xml',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+  };
+  return {
+    buffer,
+    mimeType: mimeMap[ext] || 'application/octet-stream',
+    filename: `factura-${inv.invoice_number || inv.id.slice(0, 8)}.${ext || 'pdf'}`,
+  };
+}
+
 module.exports = {
   parseHaciendaXml,
   listSupplierInvoices,
   extractAndCreateInvoice,
   confirmSupplierInvoice,
   discardSupplierInvoice,
+  getSupplierInvoiceFile,
 };

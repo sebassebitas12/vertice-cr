@@ -41,6 +41,11 @@ const mfaConfirmSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Código TOTP de 6 dígitos requerido'),
 });
 
+const mfaDisableSchema = z.object({
+  code: z.string().trim().min(6).max(20),
+  currentPassword: z.string().max(128).optional().nullable(),
+});
+
 const resetRequestSchema = z.object({
   email: z.string().trim().email().max(160),
 });
@@ -94,6 +99,14 @@ router.post(
   authenticate,
   validateBody(mfaConfirmSchema),
   authController.confirmMfa
+);
+router.post(
+  '/mfa/disable',
+  authRateLimiter,
+  csrfProtection,
+  authenticate,
+  validateBody(mfaDisableSchema),
+  authController.disableMfa
 );
 router.post('/refresh', csrfProtection, authController.refresh);
 router.post(

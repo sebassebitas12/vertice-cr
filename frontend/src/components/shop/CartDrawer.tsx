@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchExchangeRate, fetchProducts, fetchSupplies } from '../../api/catalogApi';
+import { fetchPublicSettings } from '../../api/clientAreaApi';
 import {
   getCachedExchangeRate,
   getCachedProducts,
@@ -185,6 +186,10 @@ export default function CartDrawer() {
     undoRemove,
   } = useCart();
 
+  const [shippingRates, setShippingRates] = useState<{ gam: number; outside: number }>({
+    gam: SHIPPING_COST_MAP.GAM,
+    outside: SHIPPING_COST_MAP.FUERA_GAM,
+  });
   const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(getCachedExchangeRate);
   const [catalogProducts, setCatalogProducts] = useState<Product3D[]>(
     () => getCachedProducts() ?? []
@@ -239,6 +244,15 @@ export default function CartDrawer() {
         })
         .catch(() => {});
     }
+    fetchPublicSettings()
+      .then((pub) => {
+        if (!active) return;
+        setShippingRates({
+          gam: pub.shippingGamCrc || SHIPPING_COST_MAP.GAM,
+          outside: pub.shippingOutsideGamCrc || SHIPPING_COST_MAP.FUERA_GAM,
+        });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -326,7 +340,12 @@ export default function CartDrawer() {
 
   const pieces = items.filter((i) => i.kind === 'PRODUCT_3D');
   const supplies = items.filter((i) => i.kind === 'SUPPLY');
-  const shippingCrc = SHIPPING_COST_MAP[deliveryEstimate];
+  const shippingCrc =
+    deliveryEstimate === 'RETIRO_TALLER'
+      ? 0
+      : deliveryEstimate === 'GAM'
+      ? shippingRates.gam
+      : shippingRates.outside;
   const estimatedTotalCrc = subtotalCrc + shippingCrc;
 
   const goCheckout = () => {
@@ -488,38 +507,49 @@ export default function CartDrawer() {
                     Complementos útiles en stock hoy
                   </p>
                   <div className="space-y-2">
-                    {crossSellSuggestions.map((sug) => (
-                      <div
-                        key={sug.key}
-                        className="flex items-center gap-3 py-1"
-                      >
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-surface)]">
-                          {sug.imageUrl && (
-                            <img
-                              src={sug.imageUrl}
-                              alt={sug.name}
-                              className="h-full w-full object-cover"
-                            />
-                          )}
+                    {crossSellSuggestions.map((sug) => {
+                      const sugHref =
+                        sug.kind === 'PRODUCT_3D'
+                          ? `/producto/${sug.slugOrSku}`
+                          : `/insumo/${sug.slugOrSku}`;
+                      return (
+                        <div key={sug.key} className="flex items-center gap-3 py-1">
+                          <Link
+                            to={sugHref}
+                            onClick={closeDrawer}
+                            className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-surface)]"
+                          >
+                            {sug.imageUrl && (
+                              <img
+                                src={sug.imageUrl}
+                                alt={sug.name}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </Link>
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              to={sugHref}
+                              onClick={closeDrawer}
+                              className="block truncate text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+                            >
+                              {sug.name}
+                            </Link>
+                            <p className="text-xs font-bold text-[var(--accent)]">
+                              {formatPrice(sug.unitPriceCrc)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addItem(sug, 1, false)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Sumar
+                          </button>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                            {sug.name}
-                          </p>
-                          <p className="text-xs font-bold text-[var(--accent)]">
-                            {formatPrice(sug.unitPriceCrc)}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => addItem(sug, 1, false)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition cursor-pointer"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Sumar
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -534,8 +564,8 @@ export default function CartDrawer() {
               {(
                 [
                   { id: 'RETIRO_TALLER', label: 'Retiro ₡0', icon: Store },
-                  { id: 'GAM', label: 'GAM ₡2 800', icon: Truck },
-                  { id: 'FUERA_GAM', label: 'Fuera ₡3 800', icon: Truck },
+                  { id: 'GAM', label: `GAM ${formatPrice(shippingRates.gam)}`, icon: Truck },
+                  { id: 'FUERA_GAM', label: `Fuera ${formatPrice(shippingRates.outside)}`, icon: Truck },
                 ] as const
               ).map((opt) => {
                 const active = deliveryEstimate === opt.id;

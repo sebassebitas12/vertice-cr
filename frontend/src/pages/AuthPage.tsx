@@ -16,7 +16,7 @@ type AuthMode = 'login' | 'register' | 'mfa' | 'reset';
 
 export default function AuthPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const nextPath = searchParams.get('next') || '/tienda';
   const oauthError = searchParams.get('error');
 
@@ -39,7 +39,9 @@ export default function AuthPage() {
   const [phoneCr, setPhoneCr] = useState('');
   const [acceptLegal, setAcceptLegal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
+  const [mfaDigits, setMfaDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [mfaCode, setMfaCode] = useState('');
   const [useBackupCode, setUseBackupCode] = useState(false);
   const mfaRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -59,7 +61,7 @@ export default function AuthPage() {
   );
 
   useEffect(() => {
-    if (user && mode !== 'mfa') {
+    if (user && mode !== 'mfa' && mode !== 'reset') {
       const safeNext = nextPath.startsWith('/') ? nextPath : '/tienda';
       navigate(safeNext, { replace: true });
     }
@@ -124,7 +126,8 @@ export default function AuthPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await verifyMfaCode(mfaCode.trim());
+      const codeToSend = useBackupCode ? mfaCode.trim() : mfaDigits.join('');
+      await verifyMfaCode(codeToSend);
       await refreshUser();
       navigate(nextPath.startsWith('/') ? nextPath : '/tienda', { replace: true });
     } catch (err) {
@@ -157,6 +160,7 @@ export default function AuthPage() {
     setSubmitting(true);
     try {
       await confirmPasswordReset({ token: resetToken.trim(), newPassword });
+      setSearchParams({}, { replace: true });
       setMode('login');
       setResetSent(false);
       setResetToken('');
@@ -378,9 +382,15 @@ export default function AuthPage() {
                 <input
                   type="tel"
                   inputMode="numeric"
-                  maxLength={8}
+                  maxLength={16}
                   value={phoneCr}
-                  onChange={(e) => setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  onChange={(e) => {
+                    const cleaned = e.target.value
+                      .replace(/\D/g, '')
+                      .replace(/^506(?=[0-9]{8}$)/, '')
+                      .slice(0, 8);
+                    setPhoneCr(cleaned);
+                  }}
                   placeholder="88452190"
                   className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
@@ -420,11 +430,21 @@ export default function AuthPage() {
               />
               <span>
                 Acepto la{' '}
-                <Link to="/legal" className="text-[var(--accent)] hover:underline">
+                <Link
+                  to="/privacidad"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[var(--accent)] hover:underline"
+                >
                   Política de privacidad
                 </Link>{' '}
                 y los{' '}
-                <Link to="/legal?tab=terminos" className="text-[var(--accent)] hover:underline">
+                <Link
+                  to="/terminos"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[var(--accent)] hover:underline"
+                >
                   Términos de servicio
                 </Link>{' '}
                 de Vértice CR.
@@ -456,7 +476,7 @@ export default function AuthPage() {
             {!useBackupCode ? (
               <div className="grid grid-cols-6 gap-2">
                 {Array.from({ length: 6 }).map((_, idx) => {
-                  const char = mfaCode[idx] || '';
+                  const char = mfaDigits[idx] || '';
                   return (
                     <input
                       key={idx}
@@ -471,17 +491,33 @@ export default function AuthPage() {
                       value={char}
                       onChange={(e) => {
                         const digit = e.target.value.replace(/\D/g, '').slice(-1);
-                        const arr = mfaCode.padEnd(6, ' ').slice(0, 6).split('');
-                        arr[idx] = digit || ' ';
-                        const nextCode = arr.join('').replace(/\s+$/g, '');
-                        setMfaCode(nextCode);
+                        setMfaDigits((prev) => {
+                          const next = [...prev];
+                          next[idx] = digit;
+                          return next;
+                        });
                         if (digit && idx < 5) {
                           mfaRefs.current[idx + 1]?.focus();
                         }
                       }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Backspace' && !char && idx > 0) {
-                          mfaRefs.current[idx - 1]?.focus();
+                        if (e.key === 'Backspace') {
+                          if (char) {
+                            e.preventDefault();
+                            setMfaDigits((prev) => {
+                              const next = [...prev];
+                              next[idx] = '';
+                              return next;
+                            });
+                          } else if (idx > 0) {
+                            e.preventDefault();
+                            setMfaDigits((prev) => {
+                              const next = [...prev];
+                              next[idx - 1] = '';
+                              return next;
+                            });
+                            mfaRefs.current[idx - 1]?.focus();
+                          }
                         }
                       }}
                       onPaste={(e) => {
@@ -491,7 +527,8 @@ export default function AuthPage() {
                           .replace(/\D/g, '')
                           .slice(0, 6);
                         if (pasted) {
-                          setMfaCode(pasted);
+                          const next = Array.from({ length: 6 }, (_, i) => pasted[i] || '');
+                          setMfaDigits(next);
                           const focusIdx = Math.min(pasted.length, 5);
                           mfaRefs.current[focusIdx]?.focus();
                         }
@@ -516,7 +553,7 @@ export default function AuthPage() {
 
             <button
               type="submit"
-              disabled={submitting || (!useBackupCode && mfaCode.replace(/\D/g, '').length < 6)}
+              disabled={submitting || (!useBackupCode && mfaDigits.join('').length < 6)}
               className="w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer"
             >
               {submitting ? 'Verificando...' : 'Confirmar código'}
@@ -528,6 +565,7 @@ export default function AuthPage() {
                 onClick={() => {
                   setUseBackupCode((v) => !v);
                   setMfaCode('');
+                  setMfaDigits(['', '', '', '', '', '']);
                   setError(null);
                 }}
                 className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
@@ -539,6 +577,7 @@ export default function AuthPage() {
                 onClick={() => {
                   setMode('login');
                   setMfaCode('');
+                  setMfaDigits(['', '', '', '', '', '']);
                   setUseBackupCode(false);
                 }}
                 className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -603,16 +642,26 @@ export default function AuthPage() {
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                     Nueva contraseña
                   </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Creá una contraseña segura"
-                    className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Creá una contraseña segura"
+                      className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label="Mostrar u ocultar nueva contraseña"
+                      className="absolute right-3 top-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <PasswordStrength password={newPassword} />
                 </div>
                 <button

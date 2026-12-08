@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -110,7 +110,9 @@ function ProductDetailContent({
   const { user } = useAuth();
   const { addItem } = useCart();
   const { locale } = usePreferences();
+  const location = useLocation();
   const isEs = locale === 'es';
+  const loginReturnUrl = `/acceso?next=${encodeURIComponent(location.pathname)}`;
 
   const [product, setProduct] = useState<Product3DDetail | null>(() =>
     mode === 'product' ? buildWarmProductDetail(slug) : null
@@ -368,7 +370,11 @@ function ProductDetailContent({
 
   const handleQuestionSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeProduct || questionText.trim().length < 5) return;
+    if (!activeProduct) return;
+    if (questionText.trim().length < 5) {
+      setQuestionFeedback('Escribí al menos 5 caracteres para enviar tu pregunta.');
+      return;
+    }
     setQuestionSubmitting(true);
     setQuestionFeedback(null);
     try {
@@ -391,7 +397,11 @@ function ProductDetailContent({
 
   const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeProduct || reviewComment.trim().length < 5) return;
+    if (!activeProduct) return;
+    if (reviewComment.trim().length < 5) {
+      setReviewFeedback('Escribí un comentario de al menos 5 caracteres.');
+      return;
+    }
     setReviewSubmitting(true);
     setReviewFeedback(null);
     try {
@@ -504,16 +514,14 @@ function ProductDetailContent({
             {activeSupply && stockQty !== null && (
               <span
                 className={`absolute right-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold backdrop-blur-sm ${
-                  lowStock ? 'text-amber-300' : 'text-emerald-300'
+                  stockQty <= 0 ? 'text-red-300' : lowStock ? 'text-amber-300' : 'text-emerald-300'
                 }`}
               >
                 {stockQty <= 0
-                  ? isEs
-                    ? 'Agotado'
-                    : 'Out of stock'
+                  ? 'Agotado'
                   : lowStock
-                  ? `${isEs ? 'Quedan' : 'Left'} ${stockQty}`
-                  : `${stockQty} ${isEs ? 'en stock' : 'in stock'}`}
+                  ? `Quedan ${stockQty}`
+                  : `${stockQty} en stock`}
               </span>
             )}
 
@@ -592,18 +600,20 @@ function ProductDetailContent({
           <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
               <span>SKU: {skuLabel}</span>
-              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
+                  activeSupply && (stockQty ?? 0) <= 0
+                    ? 'border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 text-[var(--status-danger)]'
+                    : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
                 {activeProduct
                   ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
-                    ? isEs
-                      ? `Entrega hoy · ${activeProduct.stockQty} en vitrina`
-                      : `Ready today · ${activeProduct.stockQty} in stock`
-                    : isEs
-                    ? 'Producción 1–2 días hábiles'
-                    : 'Printed in 1–2 business days'
-                  : isEs
-                  ? 'Listo para entrega hoy'
-                  : 'Ready to ship today'}
+                    ? `Entrega hoy · ${activeProduct.stockQty} disponibles`
+                    : 'Producción 1–2 días hábiles'
+                  : (stockQty ?? 0) <= 0
+                  ? 'Agotado temporalmente'
+                  : 'Listo para entrega hoy'}
               </span>
             </div>
 
@@ -763,8 +773,14 @@ function ProductDetailContent({
                 )}
                 <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3">
                   <p className="text-[11px] text-[var(--text-muted)]">Disponibilidad real</p>
-                  <p className="mt-0.5 font-display text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                    {activeSupply.stockQty} unidades
+                  <p
+                    className={`mt-0.5 font-display text-sm font-bold ${
+                      activeSupply.stockQty <= 0
+                        ? 'text-[var(--status-danger)]'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
+                    {activeSupply.stockQty <= 0 ? 'Agotado' : `${activeSupply.stockQty} unidades`}
                   </p>
                 </div>
               </div>
@@ -804,10 +820,11 @@ function ProductDetailContent({
                 type="button"
                 disabled={Boolean(activeSupply) && (stockQty ?? 0) <= 0}
                 onClick={handleAddToCart}
-                className="accent-btn flex-1 rounded-full py-3 px-5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                className="accent-btn flex-1 rounded-full py-3 px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
               >
-                {isEs ? 'Agregar al carrito' : 'Add to cart'} ·{' '}
-                {formatCrc(finalUnitPriceCrc * quantity)}
+                {activeSupply && (stockQty ?? 0) <= 0
+                  ? 'Agotado'
+                  : `Agregar al carrito · ${formatCrc(finalUnitPriceCrc * quantity)}`}
               </button>
             </div>
 
@@ -934,7 +951,7 @@ function ProductDetailContent({
                   )}
                   {activeSupply && (
                     <div className="flex justify-between py-2.5">
-                      <dt className="text-[var(--text-muted)]">Compatibilidad FDM</dt>
+                      <dt className="text-[var(--text-muted)]">Impresoras compatibles</dt>
                       <dd className="font-medium text-[var(--text-primary)]">
                         Bambu Lab, Prusa, Creality, Anycubic
                       </dd>
@@ -1001,6 +1018,7 @@ function ProductDetailContent({
                         <button
                           key={n}
                           type="button"
+                          aria-label={`Calificar con ${n} ${n === 1 ? 'estrella' : 'estrellas'}`}
                           onClick={() => setReviewRating(n)}
                           className={`p-1 cursor-pointer ${
                             n <= reviewRating ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
@@ -1017,10 +1035,10 @@ function ProductDetailContent({
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
                       placeholder="Contá qué te pareció el acabado y resistencia..."
-                      className="w-full rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      className="w-full resize-none rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                     />
                     {reviewFeedback && (
-                      <p className="text-xs text-[var(--accent)]">{reviewFeedback}</p>
+                      <p className="text-xs font-medium text-[var(--accent)]">{reviewFeedback}</p>
                     )}
                     <button
                       type="submit"
@@ -1039,7 +1057,7 @@ function ProductDetailContent({
                       Iniciá sesión con tu cuenta para calificar piezas que ya recibiste.
                     </p>
                     <Link
-                      to="/acceso"
+                      to={loginReturnUrl}
                       className="accent-btn inline-flex rounded-full px-5 py-2 text-xs font-semibold"
                     >
                       Iniciar sesión
@@ -1098,10 +1116,10 @@ function ProductDetailContent({
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
                       placeholder="¿Duda sobre medidas, colores o resistencia?"
-                      className="w-full rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      className="w-full resize-none rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                     />
                     {questionFeedback && (
-                      <p className="text-xs text-[var(--accent)]">{questionFeedback}</p>
+                      <p className="text-xs font-medium text-[var(--accent)]">{questionFeedback}</p>
                     )}
                     <button
                       type="submit"
@@ -1120,7 +1138,7 @@ function ProductDetailContent({
                       Iniciá sesión para escribirle directo al taller y recibir respuesta en tu cuenta.
                     </p>
                     <Link
-                      to="/acceso"
+                      to={loginReturnUrl}
                       className="accent-btn inline-flex rounded-full px-5 py-2 text-xs font-semibold"
                     >
                       Iniciar sesión

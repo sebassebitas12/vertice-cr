@@ -43,6 +43,7 @@ export interface DashboardSummary {
     salesCrc: number;
     paidOrdersCount: number;
     sinpePendingCount: number;
+    sinpePendingTotalCrc?: number;
     quotesPendingCount: number;
     lowStockCount: number;
   };
@@ -301,12 +302,22 @@ export function getAdminPaymentProofUrl(paymentId: string) {
   return `/api/v1/admin/payments/${paymentId}/proof`;
 }
 
+export interface QuoteWorkshopRates {
+  machineRateCrcHour: number;
+  defaultMarginPct: number;
+  defaultWastePct: number;
+  quoteValidityDays: number;
+  polymerRatesCrc: Record<string, number>;
+}
+
 export function fetchAdminQuotes(params?: { tab?: 'pending' | 'sent' | 'accepted' | 'all'; q?: string }) {
   const sp = new URLSearchParams();
   if (params?.tab) sp.set('tab', params.tab);
   if (params?.q) sp.set('q', params.q);
   const qs = sp.toString();
-  return apiRequest<{ items: AdminQuoteRequest[] }>(`/admin/quotes${qs ? `?${qs}` : ''}`);
+  return apiRequest<{ items: AdminQuoteRequest[]; workshopRates?: QuoteWorkshopRates | null }>(
+    `/admin/quotes${qs ? `?${qs}` : ''}`
+  );
 }
 
 export function saveAdminQuoteDraft(requestId: string, payload: QuoteCalcPayload) {
@@ -468,6 +479,7 @@ export function createAdminSupply(payload: {
   priceCrc: number;
   stockQty?: number;
   minStock?: number;
+  imageUrl?: string | null;
 }) {
   return apiRequest<{ supply: AdminSupply }>('/admin/supplies', {
     method: 'POST',
@@ -479,10 +491,14 @@ export function updateAdminSupply(
   supplyId: string,
   payload: {
     name?: string;
+    supplyType?: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
+    polymer?: string | null;
+    diameterMm?: number | null;
     costCrc?: number;
     priceCrc?: number;
     minStock?: number;
     colorName?: string | null;
+    imageUrl?: string | null;
     isActive?: boolean;
   }
 ) {
@@ -663,6 +679,10 @@ export function discardSupplierInvoice(invoiceId: string) {
       body: JSON.stringify({}),
     }
   );
+}
+
+export function getSupplierInvoiceFileUrl(invoiceId: string) {
+  return `/api/v1/admin/supplier-invoices/${invoiceId}/file`;
 }
 
 // Pantalla 14 · Costos y Reportes (AG-06 Valeria)

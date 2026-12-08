@@ -106,6 +106,19 @@ async function resubmitSinpeProof(req, res, next) {
   }
 }
 
+async function cancelOrder(req, res, next) {
+  try {
+    const order = await orderService.cancelMyPendingOrder({
+      userId: req.user.id,
+      orderId: req.params.id,
+      ip: req.ip,
+    });
+    res.status(200).json({ order });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function listQuotes(req, res, next) {
   try {
     const items = await quoteService.listMyQuoteRequests(req.user.id);
@@ -225,6 +238,7 @@ module.exports = {
   getOrder,
   downloadInvoicePdf,
   resubmitSinpeProof,
+  cancelOrder,
   listQuotes,
   getQuote,
   rejectQuote,

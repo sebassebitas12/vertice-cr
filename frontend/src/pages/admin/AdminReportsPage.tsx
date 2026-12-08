@@ -27,12 +27,25 @@ const CATEGORY_OPTIONS = [
   { value: 'SUPPLY', label: 'Filamentos e insumos' },
 ];
 
+const GATEWAY_LABELS: Record<string, string> = {
+  PAYPAL_SANDBOX: 'PayPal / Tarjeta',
+  PAYPAL: 'PayPal / Tarjeta',
+  SINPE: 'SINPE Móvil',
+};
+
+const RATE_SOURCE_LABELS: Record<string, string> = {
+  HACIENDA_API: 'Ministerio de Hacienda CR',
+  CACHE_FALLBACK: 'Última tasa registrada',
+  MANUAL: 'Registro manual',
+};
+
 export default function AdminReportsPage() {
   const [range, setRange] = useState<'7d' | '30d' | '90d' | '365d'>('30d');
   const [category, setCategory] = useState('all');
   const [report, setReport] = useState<FinancialReportResponse | null>(null);
   const [valeria, setValeria] = useState<ValeriaBriefResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [runningAi, setRunningAi] = useState(false);
   const [confirmRateOpen, setConfirmRateOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -73,8 +86,9 @@ export default function AdminReportsPage() {
   };
 
   const handleConfirmRate = async () => {
-    if (!valeria?.suggestedRateChange) return;
+    if (!valeria?.suggestedRateChange || busy) return;
     const { polymer, suggestedCrcG } = valeria.suggestedRateChange;
+    setBusy(true);
     try {
       await applyPolymerRateChange(polymer, suggestedCrcG);
       setConfirmRateOpen(false);
@@ -88,11 +102,14 @@ export default function AdminReportsPage() {
         type: 'err',
         text: err instanceof Error ? err.message : 'No pudimos aplicar la tarifa',
       });
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleToggleWeekly = async () => {
-    if (!report) return;
+    if (!report || busy) return;
+    setBusy(true);
     try {
       const res = await setWeeklyReportPreference(!report.notifyWeeklyReport);
       setReport({ ...report, notifyWeeklyReport: res.notifyWeeklyReport });
@@ -107,6 +124,8 @@ export default function AdminReportsPage() {
         type: 'err',
         text: err instanceof Error ? err.message : 'No pudimos actualizar la preferencia',
       });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -242,8 +261,9 @@ export default function AdminReportsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              disabled={busy}
               onClick={handleToggleWeekly}
-              className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]"
+              className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] disabled:opacity-60"
             >
               <span
                 className={`h-4 w-8 rounded-full p-0.5 transition ${
@@ -308,6 +328,7 @@ export default function AdminReportsPage() {
                       </button>
                       <button
                         type="button"
+                        disabled={busy}
                         onClick={handleConfirmRate}
                         className="btn-accent inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold"
                       >
@@ -360,13 +381,17 @@ export default function AdminReportsPage() {
                   <div className="flex h-36 w-full items-end justify-center gap-1.5">
                     <div
                       title={`Base: ${formatCrc(bar.baseCrc)}`}
-                      className="w-5 rounded-t-md bg-sky-400 transition-all"
-                      style={{ height: `${Math.max(8, (bar.baseCrc / maxBar) * 100)}%` }}
+                      className="w-5 rounded-t-md bg-sky-500 dark:bg-sky-400 transition-all"
+                      style={{
+                        height: `${bar.baseCrc <= 0 ? 2 : Math.max(8, (bar.baseCrc / maxBar) * 100)}%`,
+                      }}
                     />
                     <div
                       title={`Costo: ${formatCrc(bar.costCrc)}`}
                       className="w-5 rounded-t-md bg-zinc-500/80 transition-all"
-                      style={{ height: `${Math.max(6, (bar.costCrc / maxBar) * 100)}%` }}
+                      style={{
+                        height: `${bar.costCrc <= 0 ? 2 : Math.max(6, (bar.costCrc / maxBar) * 100)}%`,
+                      }}
                     />
                   </div>
                   <span className="text-[10px] text-[var(--text-muted)]">{bar.label}</span>
@@ -385,7 +410,7 @@ export default function AdminReportsPage() {
                   className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
                 >
                   <span>
-                    <strong>{g.method}</strong> · {g.ordersCount} ped.
+                    <strong>{GATEWAY_LABELS[g.method] || g.method}</strong> · {g.ordersCount} ped.
                   </span>
                   <strong>{formatCrc(g.totalCrc)}</strong>
                 </div>
@@ -399,7 +424,9 @@ export default function AdminReportsPage() {
                   key={r.id}
                   className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
                 >
-                  <span className="text-[var(--text-muted)]">{r.source}</span>
+                  <span className="text-[var(--text-muted)]">
+                    {RATE_SOURCE_LABELS[r.source] || r.source}
+                  </span>
                   <strong className="text-[var(--status-ok)]">₡{r.sellRate.toFixed(2)}</strong>
                 </div>
               ))}
@@ -412,32 +439,39 @@ export default function AdminReportsPage() {
           <h2 className="text-sm font-bold text-[var(--text-primary)]">
             Rentabilidad por categoría
           </h2>
-          <div className="space-y-4">
-            {(report?.categoryBreakdown || []).map((cat) => (
-              <button
-                key={cat.key}
-                type="button"
-                onClick={() => setCategory(category === cat.key ? 'all' : cat.key)}
-                className="w-full text-left"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[var(--text-primary)]">{cat.label}</span>
-                  <span className="font-bold text-[var(--status-ok)]">{cat.marginPct} %</span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--accent)]"
-                    style={{ width: `${Math.min(100, Math.max(4, cat.sharePct))}%` }}
-                  />
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                  <span>
-                    {formatCrc(cat.baseCrc)} ({cat.sharePct} %)
-                  </span>
-                  <span>Ganancia: {formatCrc(cat.profitCrc)}</span>
-                </div>
-              </button>
-            ))}
+          <div className="space-y-2.5">
+            {(report?.categoryBreakdown || []).map((cat) => {
+              const isSelected = category === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => setCategory(isSelected ? 'all' : cat.key)}
+                  className={`w-full rounded-xl border p-3 text-left transition ${
+                    isSelected
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30'
+                      : 'border-transparent hover:border-[var(--hairline)] hover:bg-[var(--bg-elevated)]/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[var(--text-primary)]">{cat.label}</span>
+                    <span className="font-bold text-[var(--status-ok)]">{cat.marginPct} %</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)]"
+                      style={{ width: `${cat.sharePct <= 0 ? 0 : Math.min(100, Math.max(4, cat.sharePct))}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                    <span>
+                      {formatCrc(cat.baseCrc)} ({cat.sharePct} %)
+                    </span>
+                    <span>Ganancia: {formatCrc(cat.profitCrc)}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>
