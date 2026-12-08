@@ -238,38 +238,82 @@ function parse3mf(buffer) {
     );
   }
 
-  const xml = modelEntries[0].getData().toString('utf8');
-  const unitMatch = xml.match(/<model[^>]*\bunit=["']([a-zA-Z]+)["']/i);
-  const unitKey = unitMatch ? unitMatch[1].toLowerCase() : 'millimeter';
-  const scale = UNIT_TO_MM[unitKey] || 1;
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  let volSum = 0;
+  let totalTriangles = 0;
+  let totalVertices = 0;
 
-  const vertices = [];
-  const vertexRegex =
-    /<vertex\b[^>]*\bx=["']([^"']+)["'][^>]*\by=["']([^"']+)["'][^>]*\bz=["']([^"']+)["']/gi;
-  let vMatch;
-  while ((vMatch = vertexRegex.exec(xml)) !== null) {
-    const x = Number.parseFloat(vMatch[1]) * scale;
-    const y = Number.parseFloat(vMatch[2]) * scale;
-    const z = Number.parseFloat(vMatch[3]) * scale;
-    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-      vertices.push([x, y, z]);
+  const meshRegex = /<mesh\b[^>]*>([\s\S]*?)<\/mesh>/gi;
+  const vertexRegex = /<vertex\b([^>]*)\/?>/gi;
+  const triRegex = /<triangle\b([^>]*)\/?>/gi;
+
+  function parseAttr(attrs, name) {
+    const m = attrs.match(new RegExp(`\\b${name}=["']([^"']+)["']`, 'i'));
+    return m ? m[1] : null;
+  }
+
+  for (const entry of modelEntries) {
+    const xml = entry.getData().toString('utf8');
+    const unitMatch = xml.match(/<model[^>]*\bunit=["']([a-zA-Z]+)["']/i);
+    const unitKey = unitMatch ? unitMatch[1].toLowerCase() : 'millimeter';
+    const scale = UNIT_TO_MM[unitKey] || 1;
+
+    const meshBlocks = [];
+    let mMatch;
+    meshRegex.lastIndex = 0;
+    while ((mMatch = meshRegex.exec(xml)) !== null) {
+      meshBlocks.push(mMatch[1]);
+    }
+    if (meshBlocks.length === 0) {
+      meshBlocks.push(xml);
+    }
+
+    for (const block of meshBlocks) {
+      const vertices = [];
+      let vMatch;
+      vertexRegex.lastIndex = 0;
+      while ((vMatch = vertexRegex.exec(block)) !== null) {
+        const xRaw = parseAttr(vMatch[1], 'x');
+        const yRaw = parseAttr(vMatch[1], 'y');
+        const zRaw = parseAttr(vMatch[1], 'z');
+        if (xRaw === null || yRaw === null || zRaw === null) continue;
+        const x = Number.parseFloat(xRaw) * scale;
+        const y = Number.parseFloat(yRaw) * scale;
+        const z = Number.parseFloat(zRaw) * scale;
+        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+          vertices.push([x, y, z]);
+          if (x < min[0]) min[0] = x;
+          if (y < min[1]) min[1] = y;
+          if (z < min[2]) min[2] = z;
+          if (x > max[0]) max[0] = x;
+          if (y > max[1]) max[1] = y;
+          if (z > max[2]) max[2] = z;
+        }
+      }
+
+      if (vertices.length < 3) continue;
+      totalVertices += vertices.length;
+
+      let tMatch;
+      triRegex.lastIndex = 0;
+      while ((tMatch = triRegex.exec(block)) !== null) {
+        const i1Raw = parseAttr(tMatch[1], 'v1');
+        const i2Raw = parseAttr(tMatch[1], 'v2');
+        const i3Raw = parseAttr(tMatch[1], 'v3');
+        if (i1Raw === null || i2Raw === null || i3Raw === null) continue;
+        const i1 = Number.parseInt(i1Raw, 10);
+        const i2 = Number.parseInt(i2Raw, 10);
+        const i3 = Number.parseInt(i3Raw, 10);
+        if (vertices[i1] && vertices[i2] && vertices[i3]) {
+          volSum += signedTetraVolume(vertices[i1], vertices[i2], vertices[i3]);
+          totalTriangles += 1;
+        }
+      }
     }
   }
 
-  const triangles = [];
-  const triRegex =
-    /<triangle\b[^>]*\bv1=["'](\d+)["'][^>]*\bv2=["'](\d+)["'][^>]*\bv3=["'](\d+)["']/gi;
-  let tMatch;
-  while ((tMatch = triRegex.exec(xml)) !== null) {
-    const i1 = Number.parseInt(tMatch[1], 10);
-    const i2 = Number.parseInt(tMatch[2], 10);
-    const i3 = Number.parseInt(tMatch[3], 10);
-    if (vertices[i1] && vertices[i2] && vertices[i3]) {
-      triangles.push([vertices[i1], vertices[i2], vertices[i3]]);
-    }
-  }
-
-  if (vertices.length < 3 || triangles.length === 0) {
+  if (totalVertices < 3 || totalTriangles === 0) {
     throw new AppError(
       'El modelo .3MF no contiene malla de triángulos válida',
       400,
@@ -277,23 +321,7 @@ function parse3mf(buffer) {
     );
   }
 
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  for (const [x, y, z] of vertices) {
-    if (x < min[0]) min[0] = x;
-    if (y < min[1]) min[1] = y;
-    if (z < min[2]) min[2] = z;
-    if (x > max[0]) max[0] = x;
-    if (y > max[1]) max[1] = y;
-    if (z > max[2]) max[2] = z;
-  }
-
-  let volSum = 0;
-  for (const [v1, v2, v3] of triangles) {
-    volSum += signedTetraVolume(v1, v2, v3);
-  }
-
-  return summarizeGeometry(min, max, volSum, triangles.length, '3MF', '3mf');
+  return summarizeGeometry(min, max, volSum, totalTriangles, '3MF', '3mf');
 }
 
 function parseAndValidate3dModel(buffer, originalFilename) {
