@@ -130,9 +130,15 @@ async function verifyPayment(req, res, next) {
         orderCode: order.orderCode,
         status: order.status,
         totalCrc: order.totalCrc,
+        taxIvaCrc: order.taxIvaCrc || 0,
         deliveryMethod: order.deliveryMethod,
         customerEmail: order.customer?.email || null,
         customerName: order.customer?.fullName || null,
+        items: (order.items || []).map((i) => ({
+          label: i.itemLabel,
+          qty: i.qty,
+          unitPriceCrc: i.unitPriceCrc,
+        })),
       },
     });
     res.status(200).json({ order });
@@ -153,6 +159,9 @@ async function rejectPayment(req, res, next) {
       eventName: 'PAYMENT_SINPE_REJECTED',
       payload: {
         paymentId: req.params.id,
+        orderCode: result.orderCode || null,
+        customerEmail: result.customerEmail || null,
+        customerName: result.customerName || null,
         rejectionReason: req.body.reason,
       },
     });

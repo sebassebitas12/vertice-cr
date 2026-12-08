@@ -13,7 +13,11 @@
   --text-primary: #f3f2ef;
   --text-secondary: #b4b4bd;
   --text-muted: #7c7c88;
-  --hairline: rgba(255, 255, 255, 0.07);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --status-ok: #34d399;
+  --status-warn: #fbbf24;
+  --status-danger: #f87171;
   --shadow-soft: 0 18px 48px rgba(0, 0, 0, 0.36);
   --font-display: 'Chakra Petch', sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
@@ -33,6 +37,10 @@
   --text-secondary: #4a4a52;
   --text-muted: #686873;
   --hairline: rgba(24, 24, 27, 0.13);
+  --hairline-strong: rgba(24, 24, 27, 0.24);
+  --status-ok: #059669;
+  --status-warn: #d97706;
+  --status-danger: #dc2626;
   --shadow-soft: 0 12px 32px rgba(24, 24, 27, 0.08);
 }
 
@@ -101,15 +109,78 @@ body {
   transform: translateY(-1px);
 }
 
-.accent-btn {
+.accent-btn,
+.btn-accent {
   background-color: var(--accent);
   color: #ffffff;
-  transition: background-color 160ms ease, transform 160ms ease;
+  border: 1px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(255, 106, 31, 0.28);
+  transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
 
-.accent-btn:hover {
+.accent-btn:hover:not(:disabled),
+.btn-accent:hover:not(:disabled) {
   background-color: var(--accent-hover);
+  box-shadow: 0 8px 22px rgba(255, 106, 31, 0.38);
   transform: translateY(-1px);
+}
+
+.accent-btn:active:not(:disabled),
+.btn-accent:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.accent-btn:disabled,
+.btn-accent:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-ghost {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+  border-color: rgba(255, 106, 31, 0.45);
+  transform: translateY(-1px);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  background-color: rgba(239, 68, 68, 0.12);
+  color: var(--status-danger);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.7);
+}
+
+.input-matte {
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--hairline-strong);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.input-matte:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* Eliminar flechas blancas nativas de inputs numÃƒÂ©ricos */

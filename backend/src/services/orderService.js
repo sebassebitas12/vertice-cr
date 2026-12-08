@@ -945,7 +945,7 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
       { transaction }
     );
 
-    await order.update({ status: 'EN_PRODUCCION' }, { transaction });
+    await order.update({ status: 'PAGADO' }, { transaction });
     await deductOrderSuppliesInTransaction(order, actorId, transaction);
     await markQuoteAcceptedInTransaction(order.quote_id, transaction);
 
@@ -958,7 +958,7 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
       ip,
       afterData: {
         orderCode: order.order_code,
-        orderStatus: 'EN_PRODUCCION',
+        orderStatus: 'PAGADO',
         amountCrc: Number(payment.amount_crc),
       },
       transaction,
@@ -1018,7 +1018,19 @@ async function rejectSinpePayment({ paymentId, reason, actorId, actorRole, ip })
       transaction,
     });
 
-    return { ok: true, status: 'RECHAZADO', rejectionReason: reason };
+    const orderWithUser = await Order.findByPk(payment.order_id, {
+      include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'email'] }],
+      transaction,
+    });
+
+    return {
+      ok: true,
+      status: 'RECHAZADO',
+      rejectionReason: reason,
+      orderCode: orderWithUser?.order_code || null,
+      customerEmail: orderWithUser?.user?.email || null,
+      customerName: orderWithUser?.user?.full_name || null,
+    };
   });
 }
 

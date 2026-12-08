@@ -160,12 +160,16 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     setBusyId(paymentId);
     setFeedback(null);
     try {
-      await verifySinpePayment(paymentId);
+      const updated = await verifySinpePayment(paymentId);
       setFeedback({
         type: 'ok',
-        text: 'Pago SINPE verificado. El pedido pasó a producción y se descontó el stock.',
+        text: `Pago SINPE aprobado para ${updated.order.orderCode}. El recibo se envió por correo y el pedido quedó en "Pagado" listo para iniciar producción.`,
       });
-      await loadData();
+      if (stage === 'sinpe') {
+        handleStageChange('production');
+      } else {
+        await loadData();
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -833,12 +837,73 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </button>
             </div>
 
-            {/* Comprobante SINPE pendiente */}
+            {/* Barra visual de progreso del pedido (5 pasos claros) */}
+            {selectedOrder.status === 'CANCELADO' ? (
+              <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 px-4 py-3 text-xs font-semibold text-[var(--status-danger)]">
+                <XCircle className="h-4 w-4 shrink-0" />
+                <span>Este pedido fue cancelado y ya no admite cambios.</span>
+              </div>
+            ) : (
+              (() => {
+                const steps = [
+                  { key: 'PENDIENTE_PAGO', label: 'Validación' },
+                  { key: 'PAGADO', label: 'Pagado' },
+                  { key: 'EN_PRODUCCION', label: 'En taller' },
+                  { key: 'LISTO', label: 'Listo' },
+                  { key: 'ENTREGADO', label: selectedOrder.status === 'ENVIADO' ? 'En camino' : 'Entregado' },
+                ];
+                const rankMap: Record<string, number> = {
+                  PENDIENTE_PAGO: 0,
+                  PAGADO: 1,
+                  EN_PRODUCCION: 2,
+                  LISTO: 3,
+                  ENVIADO: 4,
+                  ENTREGADO: 4,
+                };
+                const currentIdx = rankMap[selectedOrder.status] ?? 0;
+                return (
+                  <div className="mt-4 grid grid-cols-5 gap-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-2.5">
+                    {steps.map((st, idx) => {
+                      const done = idx < currentIdx || (selectedOrder.status === 'ENTREGADO' && idx === 4);
+                      const active = idx === currentIdx && selectedOrder.status !== 'ENTREGADO';
+                      return (
+                        <div key={st.key} className="flex flex-col items-center gap-1 text-center">
+                          <div
+                            className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition ${
+                              done
+                                ? 'bg-[var(--status-ok)] text-[#09120e]'
+                                : active
+                                ? 'bg-[var(--accent)] text-white ring-4 ring-[var(--accent-soft)]'
+                                : 'border border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {done ? '✓' : idx + 1}
+                          </div>
+                          <span
+                            className={`text-[10px] font-semibold leading-tight ${
+                              active
+                                ? 'text-[var(--accent)]'
+                                : done
+                                ? 'text-[var(--text-primary)]'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {st.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
+
+            {/* Paso 1: Comprobante SINPE pendiente de aprobación */}
             {isPendingSinpePayment(selectedOrder.latestPayment) && selectedOrder.latestPayment && (
-                <div className="mt-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)] p-4">
+                <div className="mt-4 rounded-2xl border border-[var(--accent)]/45 bg-[var(--bg-elevated)] p-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-                      Verificación de comprobante SINPE
+                      Paso 1 · Revisar comprobante SINPE
                     </h3>
                     <span className="text-sm font-bold text-[var(--text-primary)]">
                       {formatCrc(selectedOrder.totalCrc)}
@@ -852,7 +917,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   )}
 
                   {selectedOrder.latestPayment.hasProof && (
-                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--hairline)] bg-black/30">
+                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--hairline)] bg-black/35">
                       <img
                         src={getAdminPaymentProofUrl(selectedOrder.latestPayment.id)}
                         alt={`Comprobante SINPE ${selectedOrder.orderCode}`}
@@ -870,23 +935,25 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     </div>
                   )}
 
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2.5">
                     <button
                       type="button"
                       disabled={busyId === selectedOrder.latestPayment.id}
                       onClick={() => handleVerifySinpe(selectedOrder.latestPayment!.id)}
-                      className="btn-accent flex-1 rounded-xl px-4 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                      className="btn-accent flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      Confirmar pago → En producción
+                      {busyId === selectedOrder.latestPayment.id
+                        ? 'Aprobando pago...'
+                        : 'Aprobar pago SINPE'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowRejectBox((v) => !v)}
-                      className="btn-ghost rounded-xl border border-[var(--status-danger)]/40 px-3.5 py-2.5 text-xs font-semibold text-[var(--status-danger)] inline-flex items-center gap-1"
+                      className="btn-danger rounded-xl px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <XCircle className="h-4 w-4" />
-                      Rechazar
+                      Rechazar comprobante
                     </button>
                   </div>
 
@@ -904,7 +971,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                         type="button"
                         disabled={busyId === selectedOrder.latestPayment.id}
                         onClick={() => handleRejectSinpe(selectedOrder.latestPayment!.id)}
-                        className="w-full rounded-xl bg-[var(--status-danger)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+                        className="w-full cursor-pointer rounded-xl bg-[var(--status-danger)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
                       >
                         Confirmar rechazo del comprobante
                       </button>
@@ -917,96 +984,86 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
             {selectedOrder.status === 'PENDIENTE_PAGO' &&
               selectedOrder.latestPayment?.method !== 'SINPE' && (
                 <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-4 text-xs text-[var(--text-secondary)]">
-                  Este pedido inició con <strong>PayPal</strong> y el cliente aún no completó la confirmación del cobro. Cuando PayPal confirme, pasará automáticamente a <strong>Pagado</strong>.
+                  Este pedido inició con <strong>PayPal</strong> y el cliente aún no completó el pago en la ventana de PayPal. Cuando lo complete, pasará automáticamente a <strong>Pagado</strong>.
                 </div>
               )}
 
-            {/* Avance de orden en taller */}
-            <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Avance de orden en taller
-              </h3>
+            {/* Siguiente acción del taller (solo pasos hacia adelante, nunca Cancelar aquí) */}
+            {(() => {
+              const forwardStatuses = (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).filter(
+                (st) => st !== 'CANCELADO'
+              );
+              const filteredForward =
+                selectedOrder.deliveryMethod === 'RETIRO_TALLER'
+                  ? forwardStatuses.filter((st) => st !== 'ENVIADO')
+                  : forwardStatuses;
 
-              {selectedOrder.deliveryMethod === 'CORREOS_CR' &&
-                (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).includes('ENVIADO') && (
-                  <div className="mt-3">
-                    <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                      Número de guía Correos de Costa Rica *
-                    </label>
-                    <input
-                      type="text"
-                      value={trackingDraft}
-                      onChange={(e) => setTrackingDraft(e.target.value)}
-                      placeholder="Ej: CR-2026-884210"
-                      className="input-matte w-full rounded-xl px-3 py-2 text-sm"
-                    />
-                  </div>
-                )}
+              const actionLabel = (st: string) => {
+                if (st === 'EN_PRODUCCION') return 'Iniciar producción 3D';
+                if (st === 'LISTO') return 'Marcar como listo para entrega';
+                if (st === 'ENVIADO') return 'Despachar por Correos de Costa Rica';
+                if (st === 'ENTREGADO')
+                  return selectedOrder.deliveryMethod === 'RETIRO_TALLER'
+                    ? 'Confirmar retiro en taller'
+                    : 'Confirmar entrega al cliente';
+                return `Pasar a ${ORDER_STATUS_LABELS[st] || st}`;
+              };
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Este pedido ya se encuentra en estado final.
-                  </p>
-                ) : (
-                  (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).map((nextStatus) =>
-                    nextStatus === 'CANCELADO' ? (
-                      !confirmCancelOpen ? (
-                        <button
-                          key={nextStatus}
-                          type="button"
-                          onClick={() => setConfirmCancelOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--status-danger)]/40 px-3.5 py-2 text-xs font-semibold text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/10"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Cancelar pedido
-                        </button>
-                      ) : (
-                        <div
-                          key={nextStatus}
-                          className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-danger)]/50 bg-[var(--status-danger)]/10 p-3 text-xs"
-                        >
-                          <span className="font-semibold text-[var(--text-primary)]">
-                            ¿Seguro que querés cancelar {selectedOrder.orderCode}? Esta acción no se puede deshacer.
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmCancelOpen(false)}
-                              className="btn-ghost rounded-lg px-3 py-1.5 text-xs"
-                            >
-                              No, mantener
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === selectedOrder.id}
-                              onClick={() => {
-                                setConfirmCancelOpen(false);
-                                handleAdvanceStatus(selectedOrder, 'CANCELADO');
-                              }}
-                              className="rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white"
-                            >
-                              Sí, cancelar pedido
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    ) : (
+              if (filteredForward.length === 0) {
+                if (selectedOrder.status === 'ENTREGADO') {
+                  return (
+                    <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--status-ok)]/35 bg-[var(--status-ok)]/10 px-4 py-3 text-xs font-semibold text-[var(--status-ok)]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>Pedido completado y entregado al cliente.</span>
+                    </div>
+                  );
+                }
+                return null;
+              }
+
+              return (
+                <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/80 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Siguiente paso en taller
+                  </h3>
+
+                  {selectedOrder.deliveryMethod === 'CORREOS_CR' &&
+                    filteredForward.includes('ENVIADO') && (
+                      <div className="mt-3">
+                        <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                          Número de guía Correos de Costa Rica *
+                        </label>
+                        <input
+                          type="text"
+                          value={trackingDraft}
+                          onChange={(e) => setTrackingDraft(e.target.value)}
+                          placeholder="Ej: CR-2026-884210"
+                          className="input-matte w-full rounded-xl px-3 py-2 text-sm"
+                        />
+                      </div>
+                    )}
+
+                  <div className="mt-3 flex flex-wrap gap-2.5">
+                    {filteredForward.map((nextStatus, idx) => (
                       <button
                         key={nextStatus}
                         type="button"
                         disabled={busyId === selectedOrder.id}
                         onClick={() => handleAdvanceStatus(selectedOrder, nextStatus)}
-                        className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition"
+                        className={`${
+                          idx === 0 ? 'btn-accent flex-1' : 'btn-ghost'
+                        } inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold`}
                       >
-                        <span>Pasar a {ORDER_STATUS_LABELS[nextStatus] || nextStatus}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <span>
+                          {busyId === selectedOrder.id ? 'Actualizando...' : actionLabel(nextStatus)}
+                        </span>
+                        <ArrowRight className="h-4 w-4" />
                       </button>
-                    )
-                  )
-                )}
-              </div>
-            </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Detalle de ítems y montos */}
             <div className="mt-4 space-y-2 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/40 p-4">
@@ -1064,6 +1121,53 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 </div>
               </div>
             </div>
+
+            {/* Zona de cancelación separada al pie (con confirmación en 2 pasos) */}
+            {(ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).includes('CANCELADO') && (
+              <div className="mt-4 border-t border-[var(--hairline)] pt-3.5">
+                {!confirmCancelOpen ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      ¿El cliente desistió o el pedido es duplicado?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelOpen(true)}
+                      className="btn-danger inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Cancelar pedido
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-danger)]/50 bg-[var(--status-danger)]/10 p-3 text-xs">
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      ¿Seguro que querés cancelar {selectedOrder.orderCode}? Esta acción no se puede deshacer.
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelOpen(false)}
+                        className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                      >
+                        No, mantener
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() => {
+                          setConfirmCancelOpen(false);
+                          handleAdvanceStatus(selectedOrder, 'CANCELADO');
+                        }}
+                        className="cursor-pointer rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                      >
+                        Sí, cancelar pedido
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
