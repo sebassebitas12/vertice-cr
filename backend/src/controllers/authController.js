@@ -346,6 +346,20 @@ async function googleCallback(req, res, next) {
       userAgent: req.get('user-agent'),
     });
 
+    if (result.mfaRequired) {
+      res.cookie(MFA_CHALLENGE_COOKIE, result.mfaChallengeToken, {
+        httpOnly: true,
+        secure: env.cookieSecure,
+        sameSite: 'lax',
+        maxAge: 5 * 60 * 1000,
+        path: '/api',
+      });
+      if (req.accepts('json') && !req.accepts('html')) {
+        return res.status(200).json({ mfaRequired: true });
+      }
+      return res.redirect(302, `${env.frontendOrigins[0]}/acceso?mfa=1`);
+    }
+
     setAuthCookies(res, {
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,

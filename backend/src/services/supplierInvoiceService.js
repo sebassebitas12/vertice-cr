@@ -523,7 +523,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
           await InventoryMovement.create(
             {
               supply_id: supply.id,
-              movement_type: 'ENTRADA',
+              movement_type: 'IN',
               reason_code: 'SUPPLIER_RESTOCK',
               qty_delta: qty,
               reference_type: 'SUPPLIER_INVOICE',
@@ -536,7 +536,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
           unitsAdded += qty;
         }
       } else if (action === 'CREATE_SUPPLY') {
-        const sku = `${String(item.sku || 'INS').slice(0, 26)}-${Date.now().toString().slice(-4)}`;
+        const sku = `${String(item.sku || 'INS').slice(0, 22)}-${Date.now().toString().slice(-4)}-${updatedItems.length + 1}`;
         const createdSupply = await Supply.create(
           {
             sku,
@@ -562,7 +562,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
         await InventoryMovement.create(
           {
             supply_id: createdSupply.id,
-            movement_type: 'ENTRADA',
+            movement_type: 'IN',
             reason_code: 'SUPPLIER_RESTOCK',
             qty_delta: qty,
             reference_type: 'SUPPLIER_INVOICE',

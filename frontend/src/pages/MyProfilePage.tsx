@@ -1151,11 +1151,15 @@ export default function MyProfilePage() {
                   )}
 
                   {backupCodes && backupCodes.length > 0 && (
-                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-2">
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        Códigos de recuperación (guardalos en un lugar seguro; cada uno sirve una
-                        vez):
-                      </p>
+                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-[var(--text-primary)]">
+                          Códigos de emergencia (respaldo)
+                        </p>
+                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                          Para iniciar sesión normalmente (con correo o con Google) usarás el código temporal de <strong>6 dígitos</strong> de tu app (Google Authenticator / Authy). Estos 8 códigos <strong>no</strong> se piden cada vez: son solo de emergencia por si perdés o cambiás el celular (cada uno sirve una sola vez).
+                        </p>
+                      </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {backupCodes.map((c) => (
                           <span
@@ -1165,6 +1169,41 @@ export default function MyProfilePage() {
                             {c}
                           </span>
                         ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(backupCodes.join('\n')).catch(() => {});
+                            setNotice('Códigos de respaldo copiados al portapapeles.');
+                          }}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Copiar códigos
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const blob = new Blob(
+                              [
+                                'Vértice CR · Códigos de emergencia (Verificación en dos pasos)\n',
+                                'Guardá este archivo en un lugar seguro. Cada código sirve una única vez.\n\n',
+                                backupCodes.join('\n'),
+                                '\n',
+                              ],
+                              { type: 'text/plain;charset=utf-8' }
+                            );
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'vertice-cr-codigos-respaldo-2fa.txt';
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Descargar .txt
+                        </button>
                       </div>
                     </div>
                   )}

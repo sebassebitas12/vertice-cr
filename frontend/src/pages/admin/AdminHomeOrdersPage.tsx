@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Download,
   ExternalLink,
   FileText,
   Package,
@@ -22,6 +23,7 @@ import {
   fetchDashboardSummary,
   getAdminOrderInvoicePdfUrl,
   getAdminPaymentProofUrl,
+  getAdminQuoteAttachmentUrl,
   ORDER_NEXT_TRANSITIONS,
   rejectSinpePayment,
   SINPE_REJECTION_REASONS,
@@ -33,6 +35,8 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { useAuth } from '../../context/AuthContext';
 import { formatCrc } from '../../utils/format';
+
+const QuoteModelPreview = lazy(() => import('../../components/three/QuoteModelPreview'));
 
 interface AdminHomeOrdersPageProps {
   mode: 'overview' | 'orders';
@@ -1082,6 +1086,78 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 </div>
               );
             })()}
+
+            {/* Archivos 3D e imágenes de la cotización vinculada (para imprimir en taller) */}
+            {selectedOrder.quoteAttachments && selectedOrder.quoteAttachments.length > 0 && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-[var(--accent)]/35 bg-[var(--bg-elevated)]/70 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                    Archivos de producción ({selectedOrder.quoteAttachments[0].quoteCode})
+                  </h3>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {selectedOrder.quoteAttachments.length} archivo(s) listos para taller
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {selectedOrder.quoteAttachments.map((att) => {
+                    const url = getAdminQuoteAttachmentUrl(att.requestId, att.id);
+                    const is3d =
+                      att.fileKind === 'MODEL_3D' || /\.(stl|3mf)$/i.test(att.fileName);
+                    const isImg =
+                      att.fileKind === 'PHOTO' ||
+                      att.fileKind === 'IMAGE' ||
+                      /^image\//i.test(att.mimeType);
+                    return (
+                      <div
+                        key={att.id}
+                        className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]"
+                      >
+                        {is3d ? (
+                          <Suspense
+                            fallback={
+                              <div className="flex h-48 items-center justify-center text-xs text-[var(--text-muted)]">
+                                Cargando vista previa 3D...
+                              </div>
+                            }
+                          >
+                            <QuoteModelPreview
+                              fileUrl={url}
+                              fileName={att.fileName}
+                              compact
+                            />
+                          </Suspense>
+                        ) : isImg ? (
+                          <a href={url} target="_blank" rel="noreferrer" className="block bg-black/25">
+                            <img
+                              src={url}
+                              alt={att.fileName}
+                              className="max-h-52 w-full object-contain"
+                            />
+                          </a>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] px-3 py-2 text-xs">
+                          <span className="truncate font-mono text-[11px] text-[var(--text-primary)]">
+                            {att.fileName}
+                          </span>
+                          <a
+                            href={url}
+                            download={att.fileName}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-accent inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            {is3d ? 'Descargar para imprimir' : 'Abrir / descargar'}
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Detalle de ítems y montos */}
             <div className="mt-4 space-y-2 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/40 p-4">
