@@ -673,6 +673,18 @@ export default function MyOrdersPage() {
                         <p className="line-clamp-2 text-sm text-[var(--text-secondary)]">
                           {qr.description}
                         </p>
+                        {photos.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                            {photos.slice(0, 3).map((att) => (
+                              <img
+                                key={att.id}
+                                src={`/api/v1/me/quotes/${qr.id}/attachments/${att.id}`}
+                                alt={att.originalFilename}
+                                className="h-11 w-11 rounded-lg border border-[var(--hairline)] object-cover"
+                              />
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
@@ -1157,7 +1169,20 @@ export default function MyOrdersPage() {
                               <tr key={it.id}>
                                 <td className="px-4 py-3 font-medium text-[var(--text-primary)]">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span>{it.itemLabel}</span>
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      {it.imageUrl ? (
+                                        <img
+                                          src={it.imageUrl}
+                                          alt={it.itemLabel}
+                                          className="h-10 w-10 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                                          <Package className="h-4 w-4" />
+                                        </div>
+                                      )}
+                                      <span className="truncate">{it.itemLabel}</span>
+                                    </div>
                                     {order.status === 'ENTREGADO' &&
                                       it.itemKind !== 'CUSTOM' && (
                                         <button

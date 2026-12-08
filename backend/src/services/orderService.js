@@ -58,6 +58,7 @@ function formatOrder(order, { includeInternal = false } = {}) {
     supplyId: i.supply_id,
     product3dId: i.product_3d_id,
     itemLabel: i.item_label,
+    imageUrl: i._imageUrl || null,
     qty: i.qty,
     unitPriceCrc: Number(i.unit_price_crc),
   }));
@@ -713,6 +714,42 @@ async function listMyOrders(userId) {
     ],
     order: [['created_at', 'DESC']],
   });
+
+  const productIds = new Set();
+  const supplyIds = new Set();
+  for (const ord of rows) {
+    for (const it of ord.items || []) {
+      if (it.product_3d_id) productIds.add(it.product_3d_id);
+      if (it.supply_id) supplyIds.add(it.supply_id);
+    }
+  }
+
+  const [products, supplies] = await Promise.all([
+    productIds.size > 0
+      ? Product3D.findAll({
+          where: { id: { [Op.in]: [...productIds] } },
+          attributes: ['id', 'image_url'],
+        })
+      : [],
+    supplyIds.size > 0
+      ? Supply.findAll({
+          where: { id: { [Op.in]: [...supplyIds] } },
+          attributes: ['id', 'image_url'],
+        })
+      : [],
+  ]);
+
+  const prodImgMap = new Map(products.map((p) => [p.id, p.image_url]));
+  const supImgMap = new Map(supplies.map((s) => [s.id, s.image_url]));
+
+  for (const ord of rows) {
+    for (const it of ord.items || []) {
+      it._imageUrl =
+        (it.product_3d_id && prodImgMap.get(it.product_3d_id)) ||
+        (it.supply_id && supImgMap.get(it.supply_id)) ||
+        null;
+    }
+  }
 
   return rows.map((o) => formatOrder(o));
 }

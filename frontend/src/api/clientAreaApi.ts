@@ -43,6 +43,7 @@ export interface OrderItemDto {
   supplyId: string | null;
   product3dId: string | null;
   itemLabel: string;
+  imageUrl?: string | null;
   qty: number;
   unitPriceCrc: number;
 }
