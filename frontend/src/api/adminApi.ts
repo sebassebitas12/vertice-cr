@@ -740,3 +740,192 @@ export function updateAdminCampaignStatus(
     body: JSON.stringify({ status }),
   });
 }
+
+// Pantalla 16 · Agentes IA y Seguridad (AG-08 Dante)
+export interface AiAgentRosterItem {
+  code: string;
+  shortCode: string;
+  name: string;
+  roleDesc: string;
+  badge: string;
+  alwaysOn: boolean;
+  active: boolean;
+  tasks30d: number;
+  costUsdMonth: number;
+  blocked30d: number;
+}
+
+export interface AiSecurityOverviewResponse {
+  kpis: {
+    totalTasks30d: number;
+    activeAgentsCount: number;
+    monthlyCostUsd: number;
+    monthlyBudgetUsd: number;
+    budgetUsedPct: number;
+    blockedCount: number;
+    avgLatencySec: number;
+  };
+  controls: {
+    commercialPaused: boolean;
+    securityAlertsEnabled: boolean;
+  };
+  roster: AiAgentRosterItem[];
+  liveActivity: Array<{
+    id: string;
+    agentCode: string;
+    providerModel: string;
+    status: string;
+    inputSummary: string;
+    outputSummary: string;
+    latencyMs: number;
+    costUsd: number;
+    createdAt: string;
+  }>;
+  attackAlerts: Array<{
+    id: string;
+    agentCode: string;
+    inputSummary: string;
+    outputSummary: string;
+    createdAt: string;
+  }>;
+}
+
+export function fetchAiSecurityOverview() {
+  return apiRequest<AiSecurityOverviewResponse>('/admin/ai/overview');
+}
+
+export function setCommercialAiPaused(paused: boolean) {
+  return apiRequest<{ commercialPaused: boolean; danteShieldActive: boolean }>(
+    '/admin/ai/pause-all',
+    {
+      method: 'POST',
+      body: JSON.stringify({ paused }),
+    }
+  );
+}
+
+export function setSecurityAlertsEnabled(enabled: boolean) {
+  return apiRequest<{ securityAlertsEnabled: boolean }>('/admin/settings/security-alerts', {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function askDanteSecurityChat(question: string) {
+  return apiRequest<{ agentCode: string; agentName: string; readOnly: boolean; answer: string }>(
+    '/admin/ai/dante-chat',
+    {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }
+  );
+}
+
+// Pantalla 17 · Configuración del Taller y Roles
+export interface AdminWorkshopSettings {
+  machineRateCrcHour: number;
+  defaultMarginPct: number;
+  defaultWastePct: number;
+  quoteValidityDays: number;
+  minOrderCrc: number;
+  polymerRatesCrc: Record<string, number>;
+  sinpePhone: string;
+  sinpeHolder: string;
+  workshopHours: string;
+  shippingGamCrc: number;
+  shippingOutsideGamCrc: number;
+  aiMonthlyBudgetUsd: number;
+  aiCommercialPaused: boolean;
+  notifyWeeklyReport: boolean;
+  notifySecurityAlerts: boolean;
+  notifyLowStock: boolean;
+}
+
+export interface AdminSettingsResponse {
+  settings: AdminWorkshopSettings;
+  team: Array<{ id: string; fullName: string; email: string; roles: string[] }>;
+  invitations: Array<{ id: string; email: string; roleCode: string; expiresAt: string }>;
+}
+
+export function fetchAdminSettings() {
+  return apiRequest<AdminSettingsResponse>('/admin/settings');
+}
+
+export function updateAdminSettings(payload: Partial<AdminWorkshopSettings>) {
+  return apiRequest<AdminSettingsResponse>('/admin/settings', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminNotifications(payload: {
+  notifyWeeklyReport?: boolean;
+  notifySecurityAlerts?: boolean;
+  notifyLowStock?: boolean;
+}) {
+  return apiRequest<AdminSettingsResponse>('/admin/settings/notifications', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function inviteAdminTeamMember(email: string, roleCode: 'taller' | 'admin' | 'auditor') {
+  return apiRequest<{
+    invitation: { id: string; email: string; roleCode: string; assignedImmediately: boolean };
+  }>('/admin/team/invite', {
+    method: 'POST',
+    body: JSON.stringify({ email, roleCode }),
+  });
+}
+
+// Pantalla 18 · Auditoría Inmutable OWASP A09
+export interface AuditEntryItem {
+  id: string;
+  eventCode?: string;
+  entityType?: string;
+  entityId?: string | null;
+  actorName?: string;
+  actorRole?: string;
+  ipMasked?: string;
+  beforeData?: Record<string, unknown> | null;
+  afterData?: Record<string, unknown> | null;
+  workflowCode?: string;
+  eventName?: string;
+  eventId?: string;
+  httpStatus?: number | null;
+  retryCount?: number;
+  deliveryState?: string;
+  error?: string | null;
+  payloadMeta?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export function fetchAuditLogs(params: {
+  tab?: 'all' | 'security' | 'webhooks';
+  type?: string;
+  q?: string;
+  range?: string;
+}) {
+  const sp = new URLSearchParams();
+  if (params.tab) sp.set('tab', params.tab);
+  if (params.type) sp.set('type', params.type);
+  if (params.q) sp.set('q', params.q);
+  if (params.range) sp.set('range', params.range);
+  return apiRequest<{ tab: string; total: number; items: AuditEntryItem[] }>(
+    `/admin/audit?${sp.toString()}`
+  );
+}
+
+export function retryAdminWebhook(logId: string) {
+  return apiRequest<{ id: string; deliveryState: string; httpStatus: number }>(
+    `/admin/webhooks/${logId}/retry`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
+}
+
+export function getAuditExportCsvUrl(range = '30d') {
+  return `/api/v1/admin/audit/export.csv?range=${encodeURIComponent(range)}`;
+}

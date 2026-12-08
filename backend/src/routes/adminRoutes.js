@@ -156,7 +156,90 @@ const testWebhookSchema = z.object({
   payload: z.record(z.string(), z.any()).optional(),
 });
 
-router.use(authenticate, requierePermiso(['taller', 'admin']));
+const pauseAiSchema = z.object({
+  paused: z.boolean(),
+});
+
+const securityAlertsSchema = z.object({
+  enabled: z.boolean(),
+});
+
+const danteChatSchema = z.object({
+  question: z.string().trim().max(400).optional().default(''),
+});
+
+const inviteTeamSchema = z.object({
+  email: z.string().trim().email().max(160),
+  roleCode: z.enum(['taller', 'admin', 'auditor']),
+});
+
+router.use(authenticate);
+
+// Rutas de lectura accesibles a admin y auditor (Pantallas 16 y 18)
+router.get(
+  '/ai/overview',
+  requierePermiso(['admin', 'auditor']),
+  adminController.getAiSecurityOverview
+);
+router.post(
+  '/ai/dante-chat',
+  csrfProtection,
+  requierePermiso(['admin', 'auditor']),
+  validateBody(danteChatSchema),
+  adminController.askDanteChat
+);
+router.get(
+  '/audit',
+  requierePermiso(['admin', 'auditor']),
+  adminController.listAuditLogs
+);
+router.get(
+  '/audit/export.csv',
+  requierePermiso(['admin', 'auditor']),
+  adminController.exportAuditCsv
+);
+
+router.use(requierePermiso(['taller', 'admin']));
+
+// Controles exclusivos de admin para Pantallas 16 y 17
+router.post(
+  '/ai/pause-all',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(pauseAiSchema),
+  adminController.pauseAllCommercialAi
+);
+router.patch(
+  '/settings/security-alerts',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(securityAlertsSchema),
+  adminController.toggleSecurityAlerts
+);
+router.get(
+  '/settings',
+  requierePermiso(['admin']),
+  adminController.getAdminSettings
+);
+router.patch(
+  '/settings',
+  csrfProtection,
+  requierePermiso(['admin']),
+  adminController.updateAdminSettings
+);
+router.patch(
+  '/settings/notifications',
+  csrfProtection,
+  requierePermiso(['admin']),
+  adminController.updateAdminNotifications
+);
+router.post(
+  '/team/invite',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(inviteTeamSchema),
+  adminController.inviteTeamMember
+);
 
 // Dashboard y Pedidos (Pantalla 10)
 router.get('/dashboard/summary', adminController.getDashboardSummary);
