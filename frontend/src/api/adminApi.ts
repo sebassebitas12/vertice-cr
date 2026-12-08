@@ -83,6 +83,7 @@ export interface AdminOrderItem {
   id: string;
   itemKind: string;
   itemLabel: string;
+  imageUrl?: string | null;
   qty: number;
   unitPriceCrc: number;
 }
@@ -191,6 +192,7 @@ export interface AdminSupply {
   priceCrc: number;
   stockQty: number;
   minStock: number;
+  imageUrl?: string | null;
   isActive: boolean;
 }
 
@@ -214,6 +216,7 @@ export interface AdminProduct {
   estHours: number;
   stockMode: string;
   stockQty: number;
+  imageUrl?: string | null;
   isFeatured: boolean;
   isPublished: boolean;
 }
@@ -223,6 +226,7 @@ export interface KardexMovement {
   supplyId: string;
   sku: string | null;
   supplyName: string | null;
+  supplyImageUrl?: string | null;
   movementType: string;
   reasonCode: string;
   qtyDelta: number;

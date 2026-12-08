@@ -40,6 +40,17 @@ type StockFilter = 'all' | 'low' | 'critical' | 'ok';
 
 const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ASA', 'TPU', 'Repuestos'] as const;
 
+const KARDEX_REASON_LABELS: Record<string, string> = {
+  SUPPLIER_RESTOCK: 'Reposición de proveedor',
+  PRODUCTION_CONSUMPTION: 'Consumo en producción',
+  DAMAGED_SPOILED: 'Merma o bobina dañada',
+  CUSTOMER_RETURN: 'Devolución de cliente',
+  PHYSICAL_COUNT: 'Conteo físico de bodega',
+  INTERNAL_CALIBRATION: 'Calibración interna',
+  ORDER_SALE: 'Venta en tienda',
+  ORDER_CANCEL_RESTORE: 'Reintegro por cancelación',
+};
+
 const STOCK_FILTER_OPTIONS = [
   { value: 'all', label: 'Todos los estados' },
   { value: 'low', label: 'Bajo mínimo y críticos' },
@@ -350,14 +361,14 @@ export default function AdminCatalogPage() {
   };
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       <button
         type="button"
         onClick={() => handleTabChange('supplies')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'supplies'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Filamentos e insumos ({supplies.length})
@@ -365,10 +376,10 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('products')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'products'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Piezas 3D ({products.length})
@@ -376,10 +387,10 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('kardex')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'kardex'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Kardex
@@ -671,11 +682,26 @@ export default function AdminCatalogPage() {
                     return (
                       <tr key={s.id} className="hover:bg-[var(--bg-elevated)]/40">
                         <td className="py-3 pr-3">
-                          <p className="font-semibold text-[var(--text-primary)]">{s.name}</p>
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            {s.sku}
-                            {s.diameterMm ? ` · ${s.diameterMm} mm` : ''}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            {s.imageUrl ? (
+                              <img
+                                src={s.imageUrl}
+                                alt={s.name}
+                                className="h-10 w-10 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                                <Boxes className="h-4 w-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[var(--text-primary)]">{s.name}</p>
+                              <p className="text-[11px] text-[var(--text-muted)]">
+                                {s.sku}
+                                {s.diameterMm ? ` · ${s.diameterMm} mm` : ''}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3 px-3 text-[var(--text-secondary)]">
                           {s.polymer || s.supplyType}
@@ -830,11 +856,24 @@ export default function AdminCatalogPage() {
                 key={p.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">{p.name}</p>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {p.category} · {p.defaultPolymer} · {formatCrc(p.basePriceCrc)} · {p.estHours} h
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  {p.imageUrl ? (
+                    <img
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="h-12 w-12 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                      <Boxes className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{p.name}</p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {p.category} · {p.defaultPolymer} · {formatCrc(p.basePriceCrc)} · {p.estHours} h
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={p.isPublished ? 'badge-success' : 'badge-warn'}>
@@ -900,14 +939,27 @@ export default function AdminCatalogPage() {
                   key={m.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/55 p-3 text-xs"
                 >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[var(--text-primary)]">
-                      {m.supplyName || m.sku || 'Insumo'}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      {m.reasonCode} · {m.actorName}
-                      {m.notes ? ` · ${m.notes}` : ''}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {m.supplyImageUrl ? (
+                      <img
+                        src={m.supplyImageUrl}
+                        alt={m.supplyName || 'Insumo'}
+                        className="h-10 w-10 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                        <Boxes className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--text-primary)]">
+                        {m.supplyName || m.sku || 'Insumo'}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {KARDEX_REASON_LABELS[m.reasonCode] || m.reasonCode} · {m.actorName}
+                        {m.notes ? ` · ${m.notes}` : ''}
+                      </p>
+                    </div>
                   </div>
                   <div className="text-right">
                     <span className={m.qtyDelta > 0 ? 'badge-success' : 'badge-danger'}>
