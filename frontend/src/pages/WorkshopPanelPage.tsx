@@ -1444,9 +1444,9 @@ export default function WorkshopPanelPage() {
                 </h2>
                 <form
                   onSubmit={handleRecordKardex}
-                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
                 >
-                  <div className="space-y-1 text-xs text-[var(--text-secondary)]">
+                  <div className="space-y-1 text-xs text-[var(--text-secondary)] sm:col-span-2 lg:col-span-2">
                     <span>Insumo</span>
                     <CustomSelect
                       ariaLabel="Insumo para movimiento de Kardex"
@@ -1454,11 +1454,11 @@ export default function WorkshopPanelPage() {
                       onChange={setMovSupplyId}
                       options={(suppliesData?.items ?? []).map((s) => ({
                         value: s.id,
-                        label: `${s.sku} · ${s.name} (${s.stockQty})`,
+                        label: `${s.name} — ${s.stockQty} uds (${s.sku})`,
                       }))}
                     />
                   </div>
-                  <div className="space-y-1 text-xs text-[var(--text-secondary)]">
+                  <div className="space-y-1 text-xs text-[var(--text-secondary)] lg:col-span-2">
                     <span>Motivo</span>
                     <CustomSelect
                       ariaLabel="Motivo del movimiento"
@@ -1489,7 +1489,7 @@ export default function WorkshopPanelPage() {
                       className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
                     />
                   </label>
-                  <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-3 pt-1">
                     <button
                       type="submit"
                       disabled={busyKey === 'kardex-submit' || !movSupplyId}
