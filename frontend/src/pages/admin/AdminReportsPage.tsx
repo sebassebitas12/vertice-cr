@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  RefreshCw,
+  Sparkles,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import {
+  applyPolymerRateChange,
+  fetchFinancialReport,
+  getFinancialExportCsvUrl,
+  runValeriaBrief,
+  setWeeklyReportPreference,
+  type FinancialReportResponse,
+  type ValeriaBriefResponse,
+} from '../../api/adminApi';
+import AdminLayout from '../../components/admin/AdminLayout';
+import CustomSelect from '../../components/ui/CustomSelect';
+import { formatCrc } from '../../utils/format';
+
+const CATEGORY_OPTIONS = [
+  { value: 'all', label: 'Categoría: Todas' },
+  { value: 'PRODUCT_3D', label: 'Piezas 3D catálogo' },
+  { value: 'QUOTE_CUSTOM', label: 'Cotizaciones a medida' },
+  { value: 'SUPPLY', label: 'Filamentos e insumos' },
+];
+
+export default function AdminReportsPage() {
+  const [range, setRange] = useState<'7d' | '30d' | '90d' | '365d'>('30d');
+  const [category, setCategory] = useState('all');
+  const [report, setReport] = useState<FinancialReportResponse | null>(null);
+  const [valeria, setValeria] = useState<ValeriaBriefResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [runningAi, setRunningAi] = useState(false);
+  const [confirmRateOpen, setConfirmRateOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const loadReport = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchFinancialReport(range, category);
+      setReport(data);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos cargar el reporte financiero',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [range, category]);
+
+  useEffect(() => {
+    loadReport();
+  }, [loadReport]);
+
+  const handleRunValeria = async () => {
+    setRunningAi(true);
+    setFeedback(null);
+    try {
+      const res = await runValeriaBrief(range);
+      setValeria(res);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Valeria no pudo generar el diagnóstico',
+      });
+    } finally {
+      setRunningAi(false);
+    }
+  };
+
+  const handleConfirmRate = async () => {
+    if (!valeria?.suggestedRateChange) return;
+    const { polymer, suggestedCrcG } = valeria.suggestedRateChange;
+    try {
+      await applyPolymerRateChange(polymer, suggestedCrcG);
+      setConfirmRateOpen(false);
+      setFeedback({
+        type: 'ok',
+        text: `Tarifa ${polymer} actualizada a ₡${suggestedCrcG}/g (las cotizaciones ya enviadas se mantienen intactas).`,
+      });
+      await loadReport();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos aplicar la tarifa',
+      });
+    }
+  };
+
+  const handleToggleWeekly = async () => {
+    if (!report) return;
+    try {
+      const res = await setWeeklyReportPreference(!report.notifyWeeklyReport);
+      setReport({ ...report, notifyWeeklyReport: res.notifyWeeklyReport });
+      setFeedback({
+        type: 'ok',
+        text: res.notifyWeeklyReport
+          ? 'Resumen semanal de los lunes activado.'
+          : 'Resumen semanal de los lunes pausado.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos actualizar la preferencia',
+      });
+    }
+  };
+
+  const headerCenter = (
+    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+      {(
+        [
+          ['7d', '7 días'],
+          ['30d', '30 días'],
+          ['90d', 'Trimestre'],
+          ['365d', 'Año'],
+        ] as const
+      ).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => setRange(key)}
+          className={`rounded-full px-3 py-1 font-medium transition ${
+            range === key
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const headerRight = (
+    <>
+      <div className="w-48">
+        <CustomSelect value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
+      </div>
+      <a
+        href={getFinancialExportCsvUrl(range, 'summary')}
+        className="btn-ghost inline-flex items-center gap-1.5 rounded-full border border-[var(--hairline)] px-3.5 py-1.5 text-xs font-medium"
+      >
+        <Download className="h-3.5 w-3.5" />
+        CSV Ventas
+      </a>
+      <a
+        href={getFinancialExportCsvUrl(range, 'iva')}
+        className="btn-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold"
+      >
+        <Download className="h-3.5 w-3.5" />
+        CSV IVA 13 %
+      </a>
+    </>
+  );
+
+  const maxBar = Math.max(
+    1,
+    ...(report?.series || []).map((s) => Math.max(s.baseCrc, s.costCrc))
+  );
+
+  return (
+    <AdminLayout title="Costos y reportes" headerCenter={headerCenter} headerRight={headerRight}>
+      {feedback && (
+        <div
+          role="status"
+          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === 'ok'
+              ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 text-[var(--text-primary)]'
+              : 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--text-primary)]'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* 4 KPIs Financieros (Mockup 14) */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="matte-card rounded-2xl p-4">
+          <p className="text-xs text-[var(--text-muted)]">Ingresos brutos (IVA inc.)</p>
+          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+            {report ? formatCrc(report.kpis.grossCrc) : '—'}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {report?.kpis.paidOrdersCount ?? 0} pedidos · Base {report ? formatCrc(report.kpis.taxableBaseCrc) : '—'}
+          </p>
+        </div>
+
+        <div className="matte-card rounded-2xl p-4">
+          <p className="text-xs text-[var(--text-muted)]">Costos de producción</p>
+          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+            {report ? formatCrc(report.kpis.productionCostCrc) : '—'}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Compras proveedores: {report ? formatCrc(report.kpis.supplierSpendCrc) : '—'}
+          </p>
+        </div>
+
+        <div className="matte-card rounded-2xl border-[var(--status-ok)]/40 bg-[var(--status-ok)]/5 p-4">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">Ganancia neta real</span>
+            <span className="font-bold text-[var(--status-ok)]">
+              {report?.kpis.netMarginPct ?? 0} %
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[var(--status-ok)]">
+            {report ? formatCrc(report.kpis.netProfitCrc) : '—'}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Libre de costos e IVA 13 % Hacienda CR
+          </p>
+        </div>
+
+        <div className="matte-card rounded-2xl p-4">
+          <p className="text-xs text-[var(--text-muted)]">IVA 13 % recaudado</p>
+          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+            {report ? formatCrc(report.kpis.taxIvaCrc) : '—'}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Tasa venta: ₡{report?.exchangeHistory[0]?.sellRate?.toFixed(2) || '512.00'}
+          </p>
+        </div>
+      </section>
+
+      {/* Banner Valeria (AG-06) + Confirmación de tarifa en 1 clic */}
+      <section className="mt-5 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/20 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              Diagnóstico de márgenes y costos con Valeria (AG-06)
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleToggleWeekly}
+              className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]"
+            >
+              <span
+                className={`h-4 w-8 rounded-full p-0.5 transition ${
+                  report?.notifyWeeklyReport ? 'bg-[var(--accent)]' : 'bg-[var(--bg-elevated)]'
+                }`}
+              >
+                <span
+                  className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                    report?.notifyWeeklyReport ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </span>
+              <span>Resumen cada lunes a mi correo</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={runningAi}
+              onClick={handleRunValeria}
+              className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${runningAi ? 'animate-spin' : ''}`} />
+              {runningAi ? 'Analizando...' : 'Regenerar diagnóstico'}
+            </button>
+          </div>
+        </div>
+
+        {valeria ? (
+          <div className="mt-3 space-y-3">
+            <p className="text-xs leading-relaxed text-[var(--text-primary)]">{valeria.summary}</p>
+            {valeria.suggestedRateChange &&
+              valeria.suggestedRateChange.suggestedCrcG !== valeria.suggestedRateChange.currentCrcG && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3 text-xs">
+                  <div>
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      Sugerencia de tarifa {valeria.suggestedRateChange.polymer}: ₡
+                      {valeria.suggestedRateChange.currentCrcG}/g →{' '}
+                      <strong className="text-[var(--accent)]">
+                        ₡{valeria.suggestedRateChange.suggestedCrcG}/g
+                      </strong>
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {valeria.suggestedRateChange.reason}
+                    </p>
+                  </div>
+                  {!confirmRateOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRateOpen(true)}
+                      className="btn-ghost rounded-lg border border-[var(--accent)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--accent)]"
+                    >
+                      Revisar y aplicar →
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRateOpen(false)}
+                        className="btn-ghost rounded-lg px-2.5 py-1 text-xs"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmRate}
+                        className="btn-accent inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Confirmar cambio
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            Pulsá <strong>Regenerar diagnóstico</strong> para que Valeria analice tus márgenes reales y sugiera ajustes de tarifa.
+          </p>
+        )}
+      </section>
+
+      {/* Gráfica semanal + Rentabilidad por categoría */}
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="matte-card rounded-2xl p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+              <TrendingUp className="h-4 w-4 text-[var(--accent)]" />
+              Ingresos base vs costos de taller
+            </h2>
+            <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" /> Base sin IVA
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs bg-zinc-500" /> Costo taller
+              </span>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="mt-6 h-48 animate-pulse rounded-xl bg-[var(--bg-elevated)]" />
+          ) : !report || report.series.length === 0 ? (
+            <div className="mt-6 rounded-xl border border-dashed border-[var(--hairline)] p-10 text-center text-xs text-[var(--text-muted)]">
+              Aún no hay pedidos pagados en este rango de fechas para graficar.
+            </div>
+          ) : (
+            <div className="mt-6 flex h-52 items-end gap-4 overflow-x-auto pb-2">
+              {report.series.map((bar) => (
+                <div key={bar.label} className="flex min-w-[64px] flex-1 flex-col items-center gap-2">
+                  <span className="text-[10px] font-semibold text-[var(--status-ok)]">
+                    {bar.marginPct}%
+                  </span>
+                  <div className="flex h-36 w-full items-end justify-center gap-1.5">
+                    <div
+                      title={`Base: ${formatCrc(bar.baseCrc)}`}
+                      className="w-5 rounded-t-md bg-sky-400 transition-all"
+                      style={{ height: `${Math.max(8, (bar.baseCrc / maxBar) * 100)}%` }}
+                    />
+                    <div
+                      title={`Costo: ${formatCrc(bar.costCrc)}`}
+                      className="w-5 rounded-t-md bg-zinc-500/80 transition-all"
+                      style={{ height: `${Math.max(6, (bar.costCrc / maxBar) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] text-[var(--text-muted)]">{bar.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Cobros por pasarela + Histórico Hacienda */}
+          <div className="mt-5 grid gap-3 border-t border-[var(--hairline)] pt-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[var(--text-primary)]">Cobros por pasarela</p>
+              {(report?.gateways || []).map((g) => (
+                <div
+                  key={g.method}
+                  className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
+                >
+                  <span>
+                    <strong>{g.method}</strong> · {g.ordersCount} ped.
+                  </span>
+                  <strong>{formatCrc(g.totalCrc)}</strong>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[var(--text-primary)]">Histórico Hacienda CR</p>
+              {(report?.exchangeHistory || []).slice(0, 2).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
+                >
+                  <span className="text-[var(--text-muted)]">{r.source}</span>
+                  <strong className="text-[var(--status-ok)]">₡{r.sellRate.toFixed(2)}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Rentabilidad por categoría */}
+        <section className="matte-card rounded-2xl p-5 space-y-4">
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">
+            Rentabilidad por categoría
+          </h2>
+          <div className="space-y-4">
+            {(report?.categoryBreakdown || []).map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategory(category === cat.key ? 'all' : cat.key)}
+                className="w-full text-left"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[var(--text-primary)]">{cat.label}</span>
+                  <span className="font-bold text-[var(--status-ok)]">{cat.marginPct} %</span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)]"
+                    style={{ width: `${Math.min(100, Math.max(4, cat.sharePct))}%` }}
+                  />
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                  <span>
+                    {formatCrc(cat.baseCrc)} ({cat.sharePct} %)
+                  </span>
+                  <span>Ganancia: {formatCrc(cat.profitCrc)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </AdminLayout>
+  );
+}

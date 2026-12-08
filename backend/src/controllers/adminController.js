@@ -6,6 +6,9 @@ const communityService = require('../services/communityService');
 const { estimateQuoteForWorkshop } = require('../services/aiQuoteEstimatorService');
 const { runInventoryAssistant: runInventoryAssistantService } = require('../services/aiInventoryAnalystService');
 const n8nWebhookService = require('../services/n8nWebhookService');
+const supplierInvoiceService = require('../services/supplierInvoiceService');
+const financialReportService = require('../services/financialReportService');
+const campaignService = require('../services/campaignService');
 const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 function actorCtx(req) {
@@ -493,6 +496,175 @@ async function testWebhook(req, res, next) {
   }
 }
 
+async function listSupplierInvoices(req, res, next) {
+  try {
+    const items = await supplierInvoiceService.listSupplierInvoices({
+      status: req.query.status || null,
+    });
+    res.status(200).json({ items });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function extractSupplierInvoice(req, res, next) {
+  try {
+    let manual = null;
+    if (req.body && Object.keys(req.body).length > 0) {
+      manual = {
+        ...req.body,
+        lines:
+          typeof req.body.lines === 'string'
+            ? JSON.parse(req.body.lines)
+            : req.body.lines,
+      };
+    }
+    const invoice = await supplierInvoiceService.extractAndCreateInvoice({
+      file: req.file || null,
+      manual,
+      ...actorCtx(req),
+    });
+    res.status(201).json({ invoice });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function confirmSupplierInvoice(req, res, next) {
+  try {
+    const result = await supplierInvoiceService.confirmSupplierInvoice({
+      invoiceId: req.params.id,
+      itemsMapping: req.body?.items || [],
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function discardSupplierInvoice(req, res, next) {
+  try {
+    const invoice = await supplierInvoiceService.discardSupplierInvoice({
+      invoiceId: req.params.id,
+      ...actorCtx(req),
+    });
+    res.status(200).json({ invoice });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getFinancialReport(req, res, next) {
+  try {
+    const report = await financialReportService.getFinancialReport({
+      range: req.query.range || '30d',
+      category: req.query.category || 'all',
+    });
+    res.status(200).json(report);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function runValeriaReportBrief(req, res, next) {
+  try {
+    const brief = await financialReportService.runValeriaBrief({
+      range: req.body?.range || '30d',
+      ...actorCtx(req),
+    });
+    res.status(200).json(brief);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updatePolymerRate(req, res, next) {
+  try {
+    const result = await financialReportService.applyPolymerRate({
+      polymer: req.body.polymer,
+      newRateCrcG: req.body.newRateCrcG,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleWeeklyReport(req, res, next) {
+  try {
+    const result = await financialReportService.toggleWeeklyReport({
+      enabled: req.body.enabled,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportFinancialCsv(req, res, next) {
+  try {
+    const mode = req.query.mode === 'iva' ? 'iva' : 'summary';
+    const csv = await financialReportService.exportFinancialCsv({
+      range: req.query.range || '30d',
+      mode,
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="vertice-${mode}-${req.query.range || '30d'}.csv"`
+    );
+    res.status(200).send(csv);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listCampaigns(req, res, next) {
+  try {
+    const data = await campaignService.listCampaigns({ tab: req.query.tab || 'active' });
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createCampaign(req, res, next) {
+  try {
+    const campaign = await campaignService.createCampaign(req.body, actorCtx(req));
+    res.status(201).json({ campaign });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function regenerateCampaignCopy(req, res, next) {
+  try {
+    const result = await campaignService.generateMetaAdKitWithLucas({
+      campaignId: req.params.id,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateCampaignStatus(req, res, next) {
+  try {
+    const campaign = await campaignService.updateCampaignStatus({
+      campaignId: req.params.id,
+      status: req.body.status,
+      ...actorCtx(req),
+    });
+    res.status(200).json({ campaign });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDashboardSummary,
   listOrders,
@@ -528,4 +700,17 @@ module.exports = {
   listWebhookLogs,
   retryWebhook,
   testWebhook,
+  listSupplierInvoices,
+  extractSupplierInvoice,
+  confirmSupplierInvoice,
+  discardSupplierInvoice,
+  getFinancialReport,
+  runValeriaReportBrief,
+  updatePolymerRate,
+  toggleWeeklyReport,
+  exportFinancialCsv,
+  listCampaigns,
+  createCampaign,
+  regenerateCampaignCopy,
+  updateCampaignStatus,
 };

@@ -24,6 +24,9 @@ const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
 const AdminHomeOrdersPage = lazy(() => import('./pages/admin/AdminHomeOrdersPage'));
 const AdminQuotesPage = lazy(() => import('./pages/admin/AdminQuotesPage'));
 const AdminCatalogPage = lazy(() => import('./pages/admin/AdminCatalogPage'));
+const AdminSuppliersPage = lazy(() => import('./pages/admin/AdminSuppliersPage'));
+const AdminReportsPage = lazy(() => import('./pages/admin/AdminReportsPage'));
+const AdminCampaignsPage = lazy(() => import('./pages/admin/AdminCampaignsPage'));
 const AdminUpcomingModulePage = lazy(() => import('./pages/admin/AdminUpcomingModulePage'));
 
 function ScrollToTop() {
@@ -95,36 +98,9 @@ function AppShell() {
               <Route path="/panel/pedidos" element={<AdminHomeOrdersPage mode="orders" />} />
               <Route path="/panel/cotizaciones" element={<AdminQuotesPage />} />
               <Route path="/panel/catalogo" element={<AdminCatalogPage />} />
-              <Route
-                path="/panel/proveedores"
-                element={
-                  <AdminUpcomingModulePage
-                    title="Proveedores y facturas"
-                    phaseLabel="Fase 3 · Próxima entrega"
-                    description="Aquí se integrará el lector de Factura Electrónica Hacienda CR v4.4 y fotos con Elena (AG-04) para sumar compras directo a bodega."
-                  />
-                }
-              />
-              <Route
-                path="/panel/reportes"
-                element={
-                  <AdminUpcomingModulePage
-                    title="Costos y reportes"
-                    phaseLabel="Fase 3 · Próxima entrega"
-                    description="Aquí se integrarán las gráficas de ventas, IVA 13 %, margen por categoría, exportaciones CSV/PDF y el análisis de Valeria (AG-06)."
-                  />
-                }
-              />
-              <Route
-                path="/panel/campanas"
-                element={
-                  <AdminUpcomingModulePage
-                    title="Campañas y cupones"
-                    phaseLabel="Fase 3 · Próxima entrega"
-                    description="Aquí se gestionarán campañas con rastreo UTM, cupones de tienda y la ficha lista para Meta Ads con Lucas (AG-07)."
-                  />
-                }
-              />
+              <Route path="/panel/proveedores" element={<AdminSuppliersPage />} />
+              <Route path="/panel/reportes" element={<AdminReportsPage />} />
+              <Route path="/panel/campanas" element={<AdminCampaignsPage />} />
               <Route
                 path="/panel/agentes"
                 element={

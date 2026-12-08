@@ -501,3 +501,242 @@ export function refreshAdminExchangeRate() {
     }
   );
 }
+
+// Pantalla 13 · Proveedores y Facturas (AG-04 Elena)
+export interface SupplierInvoiceItem {
+  index: number;
+  sku: string;
+  description: string;
+  qty: number;
+  unitPriceOrig: number;
+  lineTotalOrig: number;
+  unitCostCrc: number;
+  lineTotalCrc: number;
+  action: 'LINK_SUPPLY' | 'CREATE_SUPPLY' | 'EXPENSE_ONLY';
+  supplyId: string | null;
+}
+
+export interface SupplierInvoice {
+  id: string;
+  supplierName: string;
+  supplierTaxId: string | null;
+  haciendaVerified: boolean;
+  invoiceNumber: string | null;
+  invoiceDate: string;
+  currency: 'CRC' | 'USD';
+  exchangeRateUsed: number | null;
+  subtotalCrc: number;
+  discountCrc: number;
+  taxCrc: number;
+  totalCrc: number;
+  extractedItems: SupplierInvoiceItem[];
+  status: 'BORRADOR' | 'VALIDADA' | 'CONTABILIZADA' | 'RECHAZADA';
+  fileUrl: string | null;
+  createdAt: string;
+}
+
+export function fetchSupplierInvoices(status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return apiRequest<{ items: SupplierInvoice[] }>(`/admin/supplier-invoices${qs}`);
+}
+
+export function extractSupplierInvoiceFile(file: File) {
+  const fd = new FormData();
+  fd.append('file', file);
+  return apiRequest<{ invoice: SupplierInvoice }>('/admin/supplier-invoices/extract', {
+    method: 'POST',
+    body: fd,
+  });
+}
+
+export function createManualSupplierInvoice(payload: {
+  supplierName: string;
+  supplierTaxId?: string;
+  invoiceNumber?: string;
+  currency: 'CRC' | 'USD';
+  lines: Array<{ sku: string; description: string; qty: number; unitPriceOrig: number }>;
+}) {
+  return apiRequest<{ invoice: SupplierInvoice }>('/admin/supplier-invoices/extract', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function confirmSupplierInvoice(invoiceId: string, items: SupplierInvoiceItem[]) {
+  return apiRequest<{ invoice: SupplierInvoice; unitsAdded: number }>(
+    `/admin/supplier-invoices/${invoiceId}/confirm`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }
+  );
+}
+
+export function discardSupplierInvoice(invoiceId: string) {
+  return apiRequest<{ invoice: SupplierInvoice }>(
+    `/admin/supplier-invoices/${invoiceId}/discard`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
+}
+
+// Pantalla 14 · Costos y Reportes (AG-06 Valeria)
+export interface FinancialReportResponse {
+  range: string;
+  category: string;
+  kpis: {
+    grossCrc: number;
+    taxableBaseCrc: number;
+    taxIvaCrc: number;
+    productionCostCrc: number;
+    supplierSpendCrc: number;
+    netProfitCrc: number;
+    netMarginPct: number;
+    paidOrdersCount: number;
+  };
+  series: Array<{ label: string; baseCrc: number; costCrc: number; marginPct: number }>;
+  categoryBreakdown: Array<{
+    key: string;
+    label: string;
+    grossCrc: number;
+    baseCrc: number;
+    costCrc: number;
+    profitCrc: number;
+    marginPct: number;
+    sharePct: number;
+    ordersCount: number;
+  }>;
+  gateways: Array<{ method: string; ordersCount: number; totalCrc: number }>;
+  exchangeHistory: Array<{
+    id: string;
+    buyRate: number;
+    sellRate: number;
+    source: string;
+    fetchedAt: string;
+  }>;
+  polymerRatesCrc: Record<string, number>;
+  notifyWeeklyReport: boolean;
+}
+
+export interface ValeriaBriefResponse {
+  agentCode: string;
+  agentName: string;
+  summary: string;
+  bestCategory: { label: string; marginPct: number; profitCrc: number } | null;
+  suggestedRateChange: {
+    polymer: string;
+    currentCrcG: number;
+    suggestedCrcG: number;
+    reason: string;
+  };
+}
+
+export function fetchFinancialReport(range = '30d', category = 'all') {
+  return apiRequest<FinancialReportResponse>(
+    `/admin/reports/financial?range=${encodeURIComponent(range)}&category=${encodeURIComponent(category)}`
+  );
+}
+
+export function runValeriaBrief(range = '30d') {
+  return apiRequest<ValeriaBriefResponse>('/admin/reports/ai-brief', {
+    method: 'POST',
+    body: JSON.stringify({ range }),
+  });
+}
+
+export function applyPolymerRateChange(polymer: string, newRateCrcG: number) {
+  return apiRequest<{ polymerRatesCrc: Record<string, number> }>('/admin/settings/polymer-rates', {
+    method: 'PATCH',
+    body: JSON.stringify({ polymer, newRateCrcG }),
+  });
+}
+
+export function setWeeklyReportPreference(enabled: boolean) {
+  return apiRequest<{ notifyWeeklyReport: boolean }>('/admin/settings/weekly-report', {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function getFinancialExportCsvUrl(range = '30d', mode: 'summary' | 'iva' = 'summary') {
+  return `/api/v1/admin/reports/financial/export.csv?range=${encodeURIComponent(range)}&mode=${mode}`;
+}
+
+// Pantalla 15 · Campañas y Meta Ads (AG-07 Lucas)
+export interface AdminCampaign {
+  id: string;
+  name: string;
+  slug: string;
+  targetType: string;
+  destinationPath: string;
+  objective: string;
+  budgetCrc: number;
+  couponCode: string | null;
+  discountPct: number;
+  maxUses: number | null;
+  usesCount: number;
+  clicksCount: number;
+  status: string;
+  attributedOrdersCount: number;
+  attributedSalesCrc: number;
+  roas: number | null;
+  metaKit: {
+    utmUrl: string;
+    primaryText: string;
+    headline: string;
+    descriptionAndCta: string;
+  };
+  createdAt: string;
+}
+
+export interface AdminCampaignsResponse {
+  kpis: {
+    totalBudgetCrc: number;
+    totalClicks: number;
+    totalOrders: number;
+    totalSalesCrc: number;
+    roas: number;
+  };
+  items: AdminCampaign[];
+}
+
+export function fetchAdminCampaigns(tab: 'active' | 'coupons' | 'ended' = 'active') {
+  return apiRequest<AdminCampaignsResponse>(`/admin/campaigns?tab=${tab}`);
+}
+
+export function createAdminCampaign(payload: {
+  name: string;
+  destinationPath: string;
+  objective: string;
+  budgetCrc: number;
+  couponCode?: string | null;
+  discountPct?: number;
+  maxUses?: number | null;
+}) {
+  return apiRequest<{ campaign: AdminCampaign }>('/admin/campaigns', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function regenerateCampaignWithLucas(campaignId: string) {
+  return apiRequest<{ agentCode: string; agentName: string; campaign: AdminCampaign }>(
+    `/admin/campaigns/${campaignId}/ai-kit`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
+}
+
+export function updateAdminCampaignStatus(
+  campaignId: string,
+  status: 'BORRADOR' | 'ACTIVA' | 'PAUSADA' | 'FINALIZADA'
+) {
+  return apiRequest<{ campaign: AdminCampaign }>(`/admin/campaigns/${campaignId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}

@@ -1,6 +1,12 @@
 const express = require('express');
+const multer = require('multer');
 const { z } = require('zod');
 const adminController = require('../controllers/adminController');
+
+const invoiceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 const {
   authenticate,
   requierePermiso,
@@ -118,6 +124,30 @@ const moderateQuestionSchema = z.object({
 
 const inventoryAssistantSchema = z.object({
   question: z.string().trim().max(400).optional().default(''),
+});
+
+const polymerRateSchema = z.object({
+  polymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
+  newRateCrcG: z.coerce.number().positive().max(500),
+});
+
+const weeklyReportSchema = z.object({
+  enabled: z.boolean(),
+});
+
+const createCampaignSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  destinationPath: z.string().trim().max(160).optional().default('/'),
+  targetType: z.enum(['PRODUCT_3D', 'SUPPLY', 'GENERAL']).optional().default('GENERAL'),
+  objective: z.string().trim().min(2).max(160).optional().default('Ventas en tienda web'),
+  budgetCrc: z.coerce.number().min(0).optional().default(0),
+  couponCode: z.string().trim().max(32).optional().nullable(),
+  discountPct: z.coerce.number().min(0).max(80).optional().default(0),
+  maxUses: z.coerce.number().int().min(1).optional().nullable(),
+});
+
+const campaignStatusSchema = z.object({
+  status: z.enum(['BORRADOR', 'ACTIVA', 'PAUSADA', 'FINALIZADA']),
 });
 
 const testWebhookSchema = z.object({
@@ -283,6 +313,84 @@ router.post(
   requierePermiso(['admin']),
   validateBody(testWebhookSchema),
   adminController.testWebhook
+);
+
+// Pantalla 13 · Proveedores y Facturas (taller y admin)
+router.get('/supplier-invoices', adminController.listSupplierInvoices);
+router.post(
+  '/supplier-invoices/extract',
+  csrfProtection,
+  invoiceUpload.single('file'),
+  adminController.extractSupplierInvoice
+);
+router.post(
+  '/supplier-invoices/:id/confirm',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.confirmSupplierInvoice
+);
+router.post(
+  '/supplier-invoices/:id/discard',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.discardSupplierInvoice
+);
+
+// Pantalla 14 · Costos y Reportes (Solo admin)
+router.get(
+  '/reports/financial',
+  requierePermiso(['admin']),
+  adminController.getFinancialReport
+);
+router.get(
+  '/reports/financial/export.csv',
+  requierePermiso(['admin']),
+  adminController.exportFinancialCsv
+);
+router.post(
+  '/reports/ai-brief',
+  csrfProtection,
+  requierePermiso(['admin']),
+  adminController.runValeriaReportBrief
+);
+router.patch(
+  '/settings/polymer-rates',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(polymerRateSchema),
+  adminController.updatePolymerRate
+);
+router.patch(
+  '/settings/weekly-report',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(weeklyReportSchema),
+  adminController.toggleWeeklyReport
+);
+
+// Pantalla 15 · Campañas y Meta Ads (Solo admin)
+router.get('/campaigns', requierePermiso(['admin']), adminController.listCampaigns);
+router.post(
+  '/campaigns',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(createCampaignSchema),
+  adminController.createCampaign
+);
+router.post(
+  '/campaigns/:id/ai-kit',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  adminController.regenerateCampaignCopy
+);
+router.patch(
+  '/campaigns/:id/status',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  validateBody(campaignStatusSchema),
+  adminController.updateCampaignStatus
 );
 
 // Hacienda CR (tasa y contribuyentes)
