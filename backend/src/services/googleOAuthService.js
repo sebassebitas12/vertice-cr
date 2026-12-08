@@ -13,7 +13,11 @@ const {
 } = require('../utils/crypto');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
-const { signAccessToken, createRefreshSession } = require('./tokenService');
+const {
+  signAccessToken,
+  signMfaChallengeToken,
+  createRefreshSession,
+} = require('./tokenService');
 
 function ensureGoogleConfigured() {
   if (!env.googleClientId || !env.googleClientSecret) {
@@ -228,6 +232,14 @@ async function handleGoogleCallback({
     }
 
     const roles = (user.roles || []).map((r) => r.code);
+
+    if (user.mfa_enabled) {
+      return {
+        mfaRequired: true,
+        mfaChallengeToken: signMfaChallengeToken({ userId: user.id }),
+      };
+    }
+
     const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,

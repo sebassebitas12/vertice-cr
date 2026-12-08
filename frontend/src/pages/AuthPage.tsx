@@ -23,8 +23,15 @@ export default function AuthPage() {
   const { user, refreshUser } = useAuth();
 
   const linkResetToken = searchParams.get('reset') || '';
+  const mfaFromQuery = searchParams.get('mfa') === '1';
   const [mode, setMode] = useState<AuthMode>(
-    linkResetToken ? 'reset' : searchParams.get('modo') === 'registro' ? 'register' : 'login'
+    mfaFromQuery
+      ? 'mfa'
+      : linkResetToken
+      ? 'reset'
+      : searchParams.get('modo') === 'registro'
+      ? 'register'
+      : 'login'
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,7 +52,11 @@ export default function AuthPage() {
   const [error, setError] = useState<string | null>(
     oauthError ? 'No pudimos completar el inicio de sesión con Google. Intentá de nuevo.' : null
   );
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(
+    mfaFromQuery
+      ? 'Tu cuenta tiene verificación en dos pasos activa. Ingresá el código de 6 dígitos de tu app autenticadora (o un código de respaldo si no tenés el celular).'
+      : null
+  );
 
   useEffect(() => {
     if (user && mode !== 'mfa') {

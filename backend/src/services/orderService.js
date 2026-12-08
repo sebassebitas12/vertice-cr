@@ -9,6 +9,7 @@ const {
   Supply,
   Quote,
   QuoteRequest,
+  RequestAttachment,
   UserAddress,
   WorkshopSetting,
   Campaign,
@@ -93,6 +94,7 @@ function formatOrder(order, { includeInternal = false } = {}) {
           }
         : undefined,
     quoteId: order.quote_id,
+    quoteAttachments: includeInternal ? order._quoteAttachments || [] : undefined,
     deliveryMethod: order.delivery_method,
     shippingAddress: order.shipping_address || {},
     trackingCode: order.tracking_code || null,
@@ -845,6 +847,84 @@ async function getDashboardSummary({ range = '7d' } = {}) {
   };
 }
 
+async function attachOrderMedia(orders, transaction = null) {
+  if (!Array.isArray(orders) || orders.length === 0) return;
+  const productIds = new Set();
+  const supplyIds = new Set();
+  const quoteIds = new Set();
+  for (const ord of orders) {
+    if (ord.quote_id) quoteIds.add(ord.quote_id);
+    for (const it of ord.items || []) {
+      if (it.product_3d_id) productIds.add(it.product_3d_id);
+      if (it.supply_id) supplyIds.add(it.supply_id);
+    }
+  }
+  const txOpt = transaction ? { transaction } : {};
+  const [products, supplies, quotes] = await Promise.all([
+    productIds.size > 0
+      ? Product3D.findAll({
+          where: { id: { [Op.in]: [...productIds] } },
+          attributes: ['id', 'image_url'],
+          ...txOpt,
+        })
+      : [],
+    supplyIds.size > 0
+      ? Supply.findAll({
+          where: { id: { [Op.in]: [...supplyIds] } },
+          attributes: ['id', 'image_url'],
+          ...txOpt,
+        })
+      : [],
+    quoteIds.size > 0
+      ? Quote.findAll({
+          where: { id: { [Op.in]: [...quoteIds] } },
+          include: [
+            {
+              model: QuoteRequest,
+              as: 'request',
+              attributes: ['id', 'code', 'description'],
+              include: [
+                {
+                  model: RequestAttachment,
+                  as: 'attachments',
+                  attributes: ['id', 'file_name', 'file_kind', 'mime_type', 'size_bytes', 'parsed_meta'],
+                },
+              ],
+            },
+          ],
+          ...txOpt,
+        })
+      : [],
+  ]);
+
+  const prodImgMap = new Map(products.map((p) => [p.id, p.image_url]));
+  const supImgMap = new Map(supplies.map((s) => [s.id, s.image_url]));
+  const quoteAttachMap = new Map();
+  for (const q of quotes) {
+    const reqObj = q.request;
+    const atts = (reqObj?.attachments || []).map((a) => ({
+      id: a.id,
+      requestId: reqObj.id,
+      quoteCode: reqObj.code,
+      fileName: a.file_name,
+      fileKind: a.file_kind,
+      mimeType: a.mime_type,
+      sizeBytes: Number(a.size_bytes || 0),
+    }));
+    quoteAttachMap.set(q.id, atts);
+  }
+
+  for (const ord of orders) {
+    ord._quoteAttachments = ord.quote_id ? quoteAttachMap.get(ord.quote_id) || [] : [];
+    for (const it of ord.items || []) {
+      it._imageUrl =
+        (it.product_3d_id && prodImgMap.get(it.product_3d_id)) ||
+        (it.supply_id && supImgMap.get(it.supply_id)) ||
+        null;
+    }
+  }
+}
+
 async function listAdminOrders({ stage, status, q } = {}) {
   const where = {};
   if (status) {
@@ -871,38 +951,7 @@ async function listAdminOrders({ stage, status, q } = {}) {
     order: [['created_at', 'DESC']],
   });
 
-  const productIds = new Set();
-  const supplyIds = new Set();
-  for (const ord of rows) {
-    for (const it of ord.items || []) {
-      if (it.product_3d_id) productIds.add(it.product_3d_id);
-      if (it.supply_id) supplyIds.add(it.supply_id);
-    }
-  }
-  const [products, supplies] = await Promise.all([
-    productIds.size > 0
-      ? Product3D.findAll({
-          where: { id: { [Op.in]: [...productIds] } },
-          attributes: ['id', 'image_url'],
-        })
-      : [],
-    supplyIds.size > 0
-      ? Supply.findAll({
-          where: { id: { [Op.in]: [...supplyIds] } },
-          attributes: ['id', 'image_url'],
-        })
-      : [],
-  ]);
-  const prodImgMap = new Map(products.map((p) => [p.id, p.image_url]));
-  const supImgMap = new Map(supplies.map((s) => [s.id, s.image_url]));
-  for (const ord of rows) {
-    for (const it of ord.items || []) {
-      it._imageUrl =
-        (it.product_3d_id && prodImgMap.get(it.product_3d_id)) ||
-        (it.supply_id && supImgMap.get(it.supply_id)) ||
-        null;
-    }
-  }
+  await attachOrderMedia(rows);
 
   const formatted = rows.map((o) => formatOrder(o, { includeInternal: true }));
   if (stage === 'sinpe') {
@@ -973,6 +1022,7 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
       transaction,
     });
 
+    await attachOrderMedia([fullOrder], transaction);
     return formatOrder(fullOrder, { includeInternal: true });
   });
 }
@@ -1103,6 +1153,7 @@ async function advanceOrderStatus({
       transaction,
     });
 
+    await attachOrderMedia([reloaded], transaction);
     return formatOrder(reloaded, { includeInternal: true });
   });
 }

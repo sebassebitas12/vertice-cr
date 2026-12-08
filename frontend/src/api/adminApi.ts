@@ -88,6 +88,16 @@ export interface AdminOrderItem {
   unitPriceCrc: number;
 }
 
+export interface AdminOrderQuoteAttachment {
+  id: string;
+  requestId: string;
+  quoteCode: string;
+  fileName: string;
+  fileKind: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface AdminOrder {
   id: string;
   orderCode: string;
@@ -98,6 +108,8 @@ export interface AdminOrder {
     email: string;
     phoneCr: string | null;
   };
+  quoteId?: string | null;
+  quoteAttachments?: AdminOrderQuoteAttachment[];
   deliveryMethod: string;
   shippingAddress: Record<string, string | undefined>;
   trackingCode: string | null;
