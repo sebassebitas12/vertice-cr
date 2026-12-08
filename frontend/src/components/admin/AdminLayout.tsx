@@ -19,6 +19,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { fetchDashboardSummary } from '../../api/adminApi';
+import AdminScreenBackdrop, { resolveAdminBackdrop } from './AdminScreenBackdrop';
 import { useAuth } from '../../context/AuthContext';
 import { usePreferences } from '../../context/PreferencesContext';
 import { getInitials } from '../../utils/format';
@@ -218,7 +219,7 @@ export default function AdminLayout({
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-[var(--hairline)] px-3.5">
-          <Link to="/panel" className="flex items-center gap-2 overflow-hidden">
+          <Link to="/" title="Volver a la tienda pública" className="flex items-center gap-2 overflow-hidden">
             {collapsed ? (
               <img
                 src="/brand/vertice-isotipo-v-flat.png"
@@ -328,10 +329,11 @@ export default function AdminLayout({
       </aside>
 
       {/* Columna principal */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-x-clip">
+        <AdminScreenBackdrop kind={resolveAdminBackdrop(pathname)} />
         {/* Barra superior móvil */}
-        <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden">
-          <Link to="/panel" className="flex items-center gap-2">
+        <div className="relative z-10 flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden">
+          <Link to="/" title="Volver a la tienda pública" className="flex items-center gap-2">
             <img
               src={
                 resolvedTheme === 'light'
@@ -382,7 +384,7 @@ export default function AdminLayout({
         </header>
 
         {/* Contenido principal */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+        <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
           {children}
         </main>
       </div>
