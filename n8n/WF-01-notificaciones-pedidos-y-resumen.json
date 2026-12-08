@@ -144,16 +144,18 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'notificaciones@verticecr.app' }}",
-        "toEmail": "={{ $json.to }}",
+        "sendTo": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "html": "={{ $json.html }}",
-        "options": {}
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "wf01-email-client",
-      "name": "Enviar Correo Cliente (SMTP)",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
+      "name": "Enviar Correo Cliente (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
       "position": [1440, 240],
       "onError": "continueRegularOutput"
     },
@@ -211,16 +213,18 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'notificaciones@verticecr.app' }}",
-        "toEmail": "={{ $json.to }}",
+        "sendTo": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "html": "={{ $json.html }}",
-        "options": {}
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "wf01-email-weekly",
-      "name": "Enviar Resumen al Admin (SMTP)",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
+      "name": "Enviar Resumen al Admin (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
       "position": [900, 720],
       "onError": "continueRegularOutput"
     }
@@ -247,18 +251,18 @@
       ]
     },
     "Plantilla: Pago Confirmado": {
-      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: SINPE Rechazado": {
-      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Avance de Pedido": {
-      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Cotización Lista": {
-      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
-    "Enviar Correo Cliente (SMTP)": {
+    "Enviar Correo Cliente (Gmail)": {
       "main": [[{ "node": "Responder 200 OK", "type": "main", "index": 0 }]]
     },
     "Lunes 07:00 CR (Resumen Semanal)": {
@@ -268,7 +272,7 @@
       "main": [[{ "node": "Armar Resumen Ejecutivo HTML", "type": "main", "index": 0 }]]
     },
     "Armar Resumen Ejecutivo HTML": {
-      "main": [[{ "node": "Enviar Resumen al Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Resumen al Admin (Gmail)", "type": "main", "index": 0 }]]
     }
   },
   "active": false,

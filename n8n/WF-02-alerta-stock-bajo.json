@@ -111,16 +111,18 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'alertas@verticecr.app' }}",
-        "toEmail": "={{ $json.to }}",
+        "sendTo": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "html": "={{ $json.html }}",
-        "options": {}
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "wf02-email-admin",
-      "name": "Enviar Alerta a Taller y Admin (SMTP)",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
+      "name": "Enviar Alerta a Taller y Admin (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
       "position": [1640, 180],
       "onError": "continueRegularOutput"
     },
@@ -160,12 +162,12 @@
       ]
     },
     "Plantilla: Alerta Crítica Inmediata": {
-      "main": [[{ "node": "Enviar Alerta a Taller y Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Alerta a Taller y Admin (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Aviso Reposición Bodega": {
-      "main": [[{ "node": "Enviar Alerta a Taller y Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Alerta a Taller y Admin (Gmail)", "type": "main", "index": 0 }]]
     },
-    "Enviar Alerta a Taller y Admin (SMTP)": {
+    "Enviar Alerta a Taller y Admin (Gmail)": {
       "main": [[{ "node": "Responder 200 Alerta Enviada", "type": "main", "index": 0 }]]
     }
   },

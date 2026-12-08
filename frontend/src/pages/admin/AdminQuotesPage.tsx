@@ -375,10 +375,18 @@ export default function AdminQuotesPage() {
 
   const supplyOptions = useMemo(
     () =>
-      supplies.map((s) => ({
-        value: s.id,
-        label: `${s.name} — ${s.stockQty} en stock (${s.polymer || 'Filamento'})`,
-      })),
+      supplies.map((s) => {
+        const clean = s.name
+          .replace(/^filamento\s+/i, '')
+          .replace(/\b(automotriz|solar\s*uv|estructural|ingenier[ií]a|flexible|profesional|alta\s*velocidad)\b/gi, '')
+          .replace(/\b(1\s*kg|500\s*g|250\s*g|1\.75\s*mm)\b/gi, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return {
+          value: s.id,
+          label: `${clean || s.polymer || s.sku} · ${s.stockQty} uds.`,
+        };
+      }),
     [supplies]
   );
 

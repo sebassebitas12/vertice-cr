@@ -118,16 +118,18 @@
     },
     {
       "parameters": {
-        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'seguridad@verticecr.app' }}",
-        "toEmail": "={{ $json.to }}",
+        "sendTo": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "html": "={{ $json.html }}",
-        "options": {}
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "wf03-email-admin",
-      "name": "Enviar Alerta Inmediata Admin (SMTP)",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
+      "name": "Enviar Alerta Inmediata Admin (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
       "position": [1440, 220],
       "onError": "continueRegularOutput"
     },
@@ -165,15 +167,15 @@
       ]
     },
     "Plantilla: Fuerza Bruta Login": {
-      "main": [[{ "node": "Enviar Alerta Inmediata Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Alerta Inmediata Admin (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Archivo Malicioso": {
-      "main": [[{ "node": "Enviar Alerta Inmediata Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Alerta Inmediata Admin (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Inyección Prompt / Bot": {
-      "main": [[{ "node": "Enviar Alerta Inmediata Admin (SMTP)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Enviar Alerta Inmediata Admin (Gmail)", "type": "main", "index": 0 }]]
     },
-    "Enviar Alerta Inmediata Admin (SMTP)": {
+    "Enviar Alerta Inmediata Admin (Gmail)": {
       "main": [[{ "node": "Responder 200 Alerta Dante", "type": "main", "index": 0 }]]
     }
   },
