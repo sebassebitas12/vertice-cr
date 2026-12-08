@@ -219,24 +219,31 @@
     },
     {
       "parameters": {
-        "url": "https://vertice-cr.up.railway.app/api/v1/health",
+        "url": "https://vertice-cr.up.railway.app/api/v1/webhooks/n8n/digest?range=1d",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Vertice-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET || '' }}" }
+          ]
+        },
         "options": { "timeout": 10000 }
       },
       "id": "wf01-http-health",
-      "name": "Consultar Estado Vértice CR",
+      "name": "Consultar Resumen Diario API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [380, 720]
+      "position": [380, 760],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "const health = $json || {};\nconst now = new Date();\nconst isMonday = now.getDay() === 1;\nconst fecha = now.toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nconst tipo = isMonday ? 'Resumen Diario y Semanal' : 'Resumen Diario de Operación';\nreturn [{ json: {\n  to: 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · ${tipo} (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · ${tipo}</h2><p>Fecha: <strong>${fecha}</strong> · Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Checklist rápido de hoy en Desamparados:</p><ul style=\"padding-left:18px;line-height:1.6\"><li>Validar comprobantes SINPE pendientes en <strong>Pedidos y pagos</strong>.</li><li>Revisar solicitudes nuevas en <strong>Cotizaciones</strong> con Tomás IA.</li><li>Confirmar filamentos bajo mínimo en <strong>Catálogo e inventario</strong>.</li></ul><p style=\"margin-top:16px\"><a href=\"https://vertice-cr.up.railway.app/panel\" style=\"color:#ff6a1f;font-weight:bold\">Abrir Panel de Taller →</a></p></div>`\n} }];"
+        "jsCode": "const d = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nconst sales = d.sales || {};\nconst pending = d.pending || {};\nconst ws = d.workshop || {};\nconst inv = d.inventory || {};\nconst rows = Array.isArray(inv.lowStockItems) && inv.lowStockItems.length > 0\n  ? `<table style=\"width:100%;border-collapse:collapse;margin-top:8px;font-size:13px\"><thead><tr style=\"border-bottom:1px solid #27272a;color:#a1a1aa\"><th align=\"left\" style=\"padding:6px 0\">Insumo</th><th align=\"right\">Stock</th><th align=\"right\">Pedir</th><th align=\"right\">Est.</th></tr></thead><tbody>${inv.lowStockItems.map(i => `<tr style=\"border-bottom:1px solid #27272a\"><td style=\"padding:6px 0\">${i.name}</td><td align=\"right\" style=\"color:${i.urgency === 'CRITICO' ? '#ef4444' : '#f59e0b'}\"><strong>${i.stockQty}</strong> / ${i.minStock}</td><td align=\"right\">+${i.recommendedQty}</td><td align=\"right\">₡${Number(i.estimatedReorderCrc || 0).toLocaleString('es-CR')}</td></tr>`).join('')}</tbody></table>`\n  : '<p style=\"color:#4ade80\">Todos los filamentos están sobre el mínimo.</p>';\nreturn [{ json: {\n  to: 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · Hoja de ruta de hoy (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · Resumen Diario (${fecha})</h2><p><strong>Pendientes urgentes:</strong> ${pending.sinpePendingCount ?? 0} SINPE por validar · ${pending.quotesPendingCount ?? 0} cotizaciones esperando precio.</p><p><strong>Planta y entregas hoy:</strong> ${ws.printingCount ?? 0} imprimiendo 3D · ${ws.pickupToday ?? 0} retiros Desamparados · ${ws.correosToday ?? 0} Correos CR.</p><p><strong>Ventas últimas 24 h:</strong> ₡${Number(sales.salesCrc || 0).toLocaleString('es-CR')} (${sales.paidOrdersCount ?? 0} pedidos).</p><h3 style=\"color:#ff6a1f;margin:18px 0 6px;font-size:14px\">Filamentos bajo mínimo (${inv.lowStockCount ?? 0})</h3>${rows}<p style=\"margin-top:18px\"><a href=\"https://vertice-cr.up.railway.app/panel\" style=\"color:#ff6a1f;font-weight:bold\">Abrir Panel de Taller →</a></p></div>`\n} }];"
       },
       "id": "wf01-format-weekly",
-      "name": "Armar Resumen Ejecutivo HTML",
+      "name": "Armar Resumen Diario HTML",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [640, 720]
+      "position": [640, 760]
     },
     {
       "parameters": {
@@ -249,10 +256,72 @@
         }
       },
       "id": "wf01-email-weekly",
-      "name": "Enviar Resumen al Admin (Gmail)",
+      "name": "Enviar Resumen Diario (Gmail)",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
-      "position": [900, 720],
+      "position": [900, 760],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "wf01-cron-weekly",
+      "name": "Resumen Semanal Lunes 07:00 CR",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [120, 940]
+    },
+    {
+      "parameters": {
+        "url": "https://vertice-cr.up.railway.app/api/v1/webhooks/n8n/digest?range=7d",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Vertice-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET || '' }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf01-http-weekly",
+      "name": "Consultar Resumen Semanal API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [380, 940],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { day: 'numeric', month: 'long' });\nconst s = d.sales || {};\nconst inv = d.inventory || {};\nconst ai = d.aiAndSecurity || {};\nreturn [{ json: {\n  to: 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · Reporte Semanal de Negocio (semana al ${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Reporte Semanal · Vértice CR</h2><p><strong>Ventas 7 días:</strong> ₡${Number(s.salesCrc || 0).toLocaleString('es-CR')} (${s.paidOrdersCount ?? 0} pedidos · Ticket promedio ₡${Number(s.avgTicketCrc || 0).toLocaleString('es-CR')})</p><p><strong>IVA 13 % estimado:</strong> ₡${Number(s.taxIvaCrc || 0).toLocaleString('es-CR')} · Base gravable: ₡${Number(s.taxableBaseCrc || 0).toLocaleString('es-CR')}</p><p><strong>Bodega:</strong> ₡${Number(inv.investedTotalCrc || 0).toLocaleString('es-CR')} invertidos · Presupuesto sugerido de reposición: <strong>₡${Number(inv.estimatedReorderTotalCrc || 0).toLocaleString('es-CR')}</strong> (${inv.lowStockCount ?? 0} insumos bajo mínimo).</p><p><strong>IA y Escudo Dante (mes):</strong> $${Number(ai.monthlySpentUsd || 0).toFixed(3)} / $${ai.monthlyBudgetUsd ?? 15} USD · ${ai.blockedThreatsMonth ?? 0} intentos bloqueados.</p><p style=\"margin-top:18px\"><a href=\"https://vertice-cr.up.railway.app/panel/reportes\" style=\"color:#ff6a1f;font-weight:bold\">Abrir Costos y Reportes →</a></p></div>`\n} }];"
+      },
+      "id": "wf01-format-monday",
+      "name": "Armar Resumen Semanal HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 940]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "wf01-email-monday",
+      "name": "Enviar Resumen Semanal (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [900, 940],
       "onError": "continueRegularOutput"
     }
   ],
@@ -301,13 +370,22 @@
       "main": [[{ "node": "Responder 200 OK", "type": "main", "index": 0 }]]
     },
     "Resumen Diario 07:00 CR": {
-      "main": [[{ "node": "Consultar Estado Vértice CR", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Consultar Resumen Diario API", "type": "main", "index": 0 }]]
     },
-    "Consultar Estado Vértice CR": {
-      "main": [[{ "node": "Armar Resumen Ejecutivo HTML", "type": "main", "index": 0 }]]
+    "Consultar Resumen Diario API": {
+      "main": [[{ "node": "Armar Resumen Diario HTML", "type": "main", "index": 0 }]]
     },
-    "Armar Resumen Ejecutivo HTML": {
-      "main": [[{ "node": "Enviar Resumen al Admin (Gmail)", "type": "main", "index": 0 }]]
+    "Armar Resumen Diario HTML": {
+      "main": [[{ "node": "Enviar Resumen Diario (Gmail)", "type": "main", "index": 0 }]]
+    },
+    "Resumen Semanal Lunes 07:00 CR": {
+      "main": [[{ "node": "Consultar Resumen Semanal API", "type": "main", "index": 0 }]]
+    },
+    "Consultar Resumen Semanal API": {
+      "main": [[{ "node": "Armar Resumen Semanal HTML", "type": "main", "index": 0 }]]
+    },
+    "Armar Resumen Semanal HTML": {
+      "main": [[{ "node": "Enviar Resumen Semanal (Gmail)", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
