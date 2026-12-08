@@ -258,7 +258,13 @@ async function callGemini(userPrompt) {
   };
 }
 
-async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) {
+async function estimateQuoteForWorkshop({
+  quoteRequestId,
+  operatorNote = '',
+  history = [],
+  actorId,
+  actorRole,
+}) {
   const startedAt = Date.now();
   const quoteRequest = await QuoteRequest.findByPk(quoteRequestId, {
     include: [{ model: RequestAttachment, as: 'attachments' }],
@@ -275,7 +281,26 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     }),
   ]);
 
+  const cleanNote = String(operatorNote || '').trim();
   const fallback = buildDeterministicEstimate(quoteRequest, settings);
+  if (cleanNote) {
+    const lowerNote = normalizeText(cleanNote);
+    if (/\basa\b/.test(lowerNote)) fallback.suggestedPolymer = 'ASA';
+    else if (/\babs\b/.test(lowerNote)) fallback.suggestedPolymer = 'ABS';
+    else if (/\btpu\b/.test(lowerNote)) fallback.suggestedPolymer = 'TPU';
+    else if (/\bpetg\b/.test(lowerNote)) fallback.suggestedPolymer = 'PETG';
+    else if (/\bpla\b/.test(lowerNote)) fallback.suggestedPolymer = 'PLA+';
+
+    if (/0\.6|boquilla 0\.6|mas rapido/.test(lowerNote)) {
+      fallback.printHours = Number(Math.max(0.4, fallback.printHours * 0.72).toFixed(1));
+    }
+    if (/relleno|solido|reforz|torque|fuerza|engranaje/.test(lowerNote)) {
+      fallback.weightGrams = Math.round(fallback.weightGrams * 1.25);
+      fallback.printHours = Number((fallback.printHours * 1.2).toFixed(1));
+    }
+    fallback.rationale = `Sobre tu consulta ("${cleanNote}"): ajusté la sugerencia a ${fallback.suggestedPolymer} (${fallback.weightGrams} g · ${fallback.printHours} h · ${fallback.wastePct} % merma). Revisá los valores en la calculadora antes de enviar al cliente.`;
+  }
+
   let estimate = fallback;
   let providerModel = 'deterministic-fdm-estimator';
   let tokensIn = 0;
@@ -293,6 +318,12 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       filename: a.original_filename,
       parsedMeta: a.parsed_meta || {},
     }));
+    const historyLines = Array.isArray(history)
+      ? history
+          .slice(-6)
+          .map((h) => `${h.role === 'user' ? 'Operador' : 'Tomás'}: ${String(h.text || '').slice(0, 220)}`)
+          .join('\n')
+      : '';
     const userPrompt = [
       `Código: ${quoteRequest.code}`,
       `Cantidad solicitada: ${quoteRequest.quantity || 1}`,
@@ -301,7 +332,13 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       `Descripción del cliente: "${quoteRequest.description}"`,
       `Adjuntos: ${JSON.stringify(attachmentsSummary)}`,
       `Estimación base de referencia: ${JSON.stringify(fallback)}`,
-    ].join('\n');
+      historyLines ? `Historial del debate técnico:\n${historyLines}` : '',
+      cleanNote
+        ? `Pregunta o criterio del operador del taller para debatir: "${cleanNote}". Respondé directamente a su duda en "rationale" (en voseo tico, práctico y técnico) y ajustá los parámetros si corresponde.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     try {
       const llmRes = env.deepseekApiKey

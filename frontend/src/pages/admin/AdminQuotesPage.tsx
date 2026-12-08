@@ -90,6 +90,8 @@ export default function AdminQuotesPage() {
   const [exchangeRate, setExchangeRate] = useState<number>(512);
 
   const [aiEstimate, setAiEstimate] = useState<QuoteAiEstimateResponse | null>(null);
+  const [debateMessages, setDebateMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
+  const [debateInput, setDebateInput] = useState('');
   const [estimating, setEstimating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showReject, setShowReject] = useState(false);
@@ -133,6 +135,8 @@ export default function AdminQuotesPage() {
   useEffect(() => {
     if (!selected) return;
     setAiEstimate(null);
+    setDebateMessages([]);
+    setDebateInput('');
     setShowReject(false);
 
     const latest = selected.latestQuote;
@@ -195,13 +199,30 @@ export default function AdminQuotesPage() {
     };
   }, [polymer, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate]);
 
-  const handleEstimateWithAi = async () => {
+  const handleEstimateWithAi = async (operatorNote = '') => {
     if (!selected) return;
+    const cleanNote = operatorNote.trim();
+    const nextHistory = cleanNote
+      ? [...debateMessages, { role: 'user' as const, text: cleanNote }]
+      : debateMessages;
+
+    if (cleanNote) {
+      setDebateMessages(nextHistory);
+      setDebateInput('');
+    }
+
     setEstimating(true);
     setFeedback(null);
     try {
-      const res = await estimateAdminQuoteWithAi(selected.id);
+      const res = await estimateAdminQuoteWithAi(selected.id, {
+        operatorNote: cleanNote || undefined,
+        history: nextHistory,
+      });
       setAiEstimate(res);
+      setDebateMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: res.suggestion.rationale },
+      ]);
       const s = res.suggestion;
       setPolymer(s.suggestedPolymer);
       setWeightGrams(s.weightGrams);
@@ -214,7 +235,9 @@ export default function AdminQuotesPage() {
       if (s.clientNoteDraft && !clientNote.trim()) setClientNote(s.clientNoteDraft);
       setFeedback({
         type: 'ok',
-        text: 'Estimación de Tomás (AG-03) cargada en la calculadora. Revisá los números antes de enviar.',
+        text: cleanNote
+          ? 'Tomás respondió tu consulta y actualizó la sugerencia en la calculadora.'
+          : 'Estimación de Tomás (AG-03) cargada en la calculadora. Revisá los números antes de enviar.',
       });
     } catch (err) {
       setFeedback({
@@ -517,7 +540,7 @@ export default function AdminQuotesPage() {
                 <button
                   type="button"
                   disabled={estimating}
-                  onClick={handleEstimateWithAi}
+                  onClick={() => handleEstimateWithAi()}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
                 >
                   <Sparkles className={`h-3.5 w-3.5 ${estimating ? 'animate-spin' : ''}`} />
@@ -648,25 +671,70 @@ export default function AdminQuotesPage() {
               </div>
             </div>
 
-            {/* Sugerencia del asistente IA (AG-03 Tomás) */}
-            {aiEstimate && (
-              <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/25 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent)]">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Sugerencia de {aiEstimate.agentName}
-                  </span>
-                  <span className="badge-success">Aplicada al formulario</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                  {aiEstimate.suggestion.rationale}
-                </p>
-                <p className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                  <span>La IA nunca publica ni envía precios sola.</span>
-                  <span className="font-semibold text-[var(--accent)]">Validación humana</span>
-                </p>
+            {/* Asistente y debate técnico con Tomás (AG-03) */}
+            <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/20 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent)]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {aiEstimate ? aiEstimate.agentName : 'Debate técnico con Tomás (AG-03)'}
+                </span>
+                {aiEstimate && <span className="badge-success">Aplicada al formulario</span>}
               </div>
-            )}
+
+              {debateMessages.length > 0 ? (
+                <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
+                  {debateMessages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`rounded-lg px-3 py-2 text-xs leading-relaxed ${
+                        msg.role === 'user'
+                          ? 'ml-6 bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--hairline)]'
+                          : 'mr-4 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--accent)]/25'
+                      }`}
+                    >
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {msg.role === 'user' ? 'Taller' : 'Tomás IA'}
+                      </span>
+                      {msg.text}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Escribí una duda sobre material, relleno, boquilla o resistencia para debatir con Tomás antes de cotizar.
+                </p>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!debateInput.trim() || estimating) return;
+                  handleEstimateWithAi(debateInput);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={debateInput}
+                  onChange={(e) => setDebateInput(e.target.value)}
+                  placeholder="Ej: ¿Aguanta mejor ASA o PETG con 40% relleno y boquilla 0.6?"
+                  className="input-matte flex-1 rounded-xl px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={estimating || !debateInput.trim()}
+                  className="btn-accent inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  <Send className="h-3 w-3" />
+                  {estimating ? '...' : 'Debatir'}
+                </button>
+              </form>
+
+              <p className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span>La IA nunca publica ni envía precios sola.</span>
+                <span className="font-semibold text-[var(--accent)]">Validación humana</span>
+              </p>
+            </div>
 
             {/* Historial de versiones */}
             {selected.quotes.length > 0 && (

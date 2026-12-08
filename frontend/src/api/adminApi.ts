@@ -394,10 +394,16 @@ export interface QuoteAiEstimateResponse {
   };
 }
 
-export function estimateAdminQuoteWithAi(requestId: string) {
+export function estimateAdminQuoteWithAi(
+  requestId: string,
+  payload?: {
+    operatorNote?: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  }
+) {
   return apiRequest<QuoteAiEstimateResponse>(`/admin/quotes/${requestId}/ai-estimate`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(payload || {}),
   });
 }
 

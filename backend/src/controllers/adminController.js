@@ -436,6 +436,8 @@ async function estimateQuoteWithAi(req, res, next) {
   try {
     const result = await estimateQuoteForWorkshop({
       quoteRequestId: req.params.id,
+      operatorNote: req.body?.operatorNote || '',
+      history: Array.isArray(req.body?.history) ? req.body.history : [],
       ...actorCtx(req),
     });
     res.status(200).json(result);
