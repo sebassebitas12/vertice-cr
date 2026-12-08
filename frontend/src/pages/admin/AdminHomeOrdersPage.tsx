@@ -97,7 +97,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [rejectReason, setRejectReason] = useState<string>(SINPE_REJECTION_REASONS[0]);
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
@@ -136,18 +136,13 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     loadData();
   }, [loadData]);
 
-  const selectedOrder = useMemo(
-    () => orders.find((o) => o.id === selectedOrderId) || null,
-    [orders, selectedOrderId]
-  );
-
   useEffect(() => {
     if (selectedOrder) {
       setTrackingDraft(selectedOrder.trackingCode || '');
       setShowRejectBox(false);
       setConfirmCancelOpen(false);
     }
-  }, [selectedOrder]);
+  }, [selectedOrder?.id, selectedOrder?.status]);
 
   const handleStageChange = (next: OrderStage) => {
     setStage(next);
@@ -161,15 +156,12 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     setFeedback(null);
     try {
       const updated = await verifySinpePayment(paymentId);
+      setSelectedOrder(updated.order);
       setFeedback({
         type: 'ok',
-        text: `Pago SINPE aprobado para ${updated.order.orderCode}. El recibo se envió por correo y el pedido quedó en "Pagado" listo para iniciar producción.`,
+        text: `Pago SINPE aprobado para ${updated.order.orderCode}. El recibo se envió por correo y el pedido pasó a "Pagado".`,
       });
-      if (stage === 'sinpe') {
-        handleStageChange('production');
-      } else {
-        await loadData();
-      }
+      await loadData();
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -190,6 +182,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         text: `Comprobante rechazado (${rejectReason}). El cliente ya puede subir uno nuevo.`,
       });
       setShowRejectBox(false);
+      setSelectedOrder(null);
       await loadData();
     } catch (err) {
       setFeedback({
@@ -217,13 +210,14 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     setBusyId(order.id);
     setFeedback(null);
     try {
-      await advanceAdminOrderStatus(order.id, {
+      const res = await advanceAdminOrderStatus(order.id, {
         nextStatus,
         trackingCode: trackingDraft.trim() || undefined,
       });
+      setSelectedOrder(res.order);
       setFeedback({
         type: 'ok',
-        text: `Pedido ${order.orderCode} actualizado a ${ORDER_STATUS_LABELS[nextStatus] || nextStatus}.`,
+        text: `Pedido ${res.order.orderCode} actualizado a ${ORDER_STATUS_LABELS[res.order.status] || res.order.status}.`,
       });
       await loadData();
     } catch (err) {
@@ -539,7 +533,10 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   ? 'PayPal sin confirmar'
                   : paymentStatus || 'Registrado';
 
-                const openOrder = () => setSelectedOrderId(order.id);
+                const openOrder = () => {
+                  setFeedback(null);
+                  setSelectedOrder(order);
+                };
                 return (
                   <article
                     key={order.id}
@@ -800,7 +797,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
       {selectedOrder && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-          onClick={() => setSelectedOrderId(null)}
+          onClick={() => setSelectedOrder(null)}
         >
           <div
             role="dialog"
@@ -829,13 +826,34 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedOrderId(null)}
+                onClick={() => setSelectedOrder(null)}
                 aria-label="Cerrar panel de pedido"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {feedback && (
+              <div
+                role="status"
+                className={`mt-3 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  feedback.type === 'ok'
+                    ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 text-[var(--text-primary)]'
+                    : 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--status-danger)]'
+                }`}
+              >
+                <span>{feedback.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setFeedback(null)}
+                  aria-label="Cerrar aviso"
+                  className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Barra visual de progreso del pedido (5 pasos claros) */}
             {selectedOrder.status === 'CANCELADO' ? (
