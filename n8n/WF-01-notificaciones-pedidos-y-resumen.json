@@ -179,13 +179,13 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 7 * * 1"
+              "expression": "0 7 * * *"
             }
           ]
         }
       },
       "id": "wf01-cron-monday",
-      "name": "Lunes 07:00 CR (Resumen Semanal)",
+      "name": "Resumen Diario 07:00 CR",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [120, 720]
@@ -203,7 +203,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const health = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nreturn [{ json: {\n  to: 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · Resumen semanal de operación (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · Resumen semanal Vértice CR</h2><p>Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Revisá tus métricas de ventas, IVA 13 %, cotizaciones pendientes y alertas de filamento en el panel de administración.</p></div>`\n} }];"
+        "jsCode": "const health = $json || {};\nconst now = new Date();\nconst isMonday = now.getDay() === 1;\nconst fecha = now.toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nconst tipo = isMonday ? 'Resumen Diario y Semanal' : 'Resumen Diario de Operación';\nreturn [{ json: {\n  to: 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · ${tipo} (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · ${tipo}</h2><p>Fecha: <strong>${fecha}</strong> · Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Checklist rápido de hoy en Desamparados:</p><ul style=\"padding-left:18px;line-height:1.6\"><li>Validar comprobantes SINPE pendientes en <strong>Pedidos y pagos</strong>.</li><li>Revisar solicitudes nuevas en <strong>Cotizaciones</strong> con Tomás IA.</li><li>Confirmar filamentos bajo mínimo en <strong>Catálogo e inventario</strong>.</li></ul><p style=\"margin-top:16px\"><a href=\"https://vertice-cr.up.railway.app/panel\" style=\"color:#ff6a1f;font-weight:bold\">Abrir Panel de Taller →</a></p></div>`\n} }];"
       },
       "id": "wf01-format-weekly",
       "name": "Armar Resumen Ejecutivo HTML",
@@ -265,7 +265,7 @@
     "Enviar Correo Cliente (Gmail)": {
       "main": [[{ "node": "Responder 200 OK", "type": "main", "index": 0 }]]
     },
-    "Lunes 07:00 CR (Resumen Semanal)": {
+    "Resumen Diario 07:00 CR": {
       "main": [[{ "node": "Consultar Estado Vértice CR", "type": "main", "index": 0 }]]
     },
     "Consultar Estado Vértice CR": {
