@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
+const n8nWebhookService = require('../services/n8nWebhookService');
 const env = require('../config/env');
 const { AppError } = require('../utils/errors');
 
@@ -128,6 +129,21 @@ async function createOrder(req, res, next) {
       ip: req.ip,
     });
 
+    if (!result.idempotentReplay && parsed.data.paymentMethod === 'SINPE' && result.order) {
+      n8nWebhookService.dispatchN8nEventAsync({
+        workflowCode: 'WF-01',
+        eventName: 'ORDER_CREATED_SINPE_WAITING',
+        payload: {
+          orderId: result.order.id,
+          orderCode: result.order.orderCode,
+          totalCrc: result.order.totalCrc,
+          deliveryMethod: result.order.deliveryMethod,
+          customerEmail: req.user?.email || null,
+          customerName: req.user?.fullName || req.user?.full_name || null,
+        },
+      });
+    }
+
     return res
       .status(result.idempotentReplay ? 200 : 201)
       .json(result);
@@ -144,6 +160,27 @@ async function capturePayPal(req, res, next) {
       paypalOrderId: req.body?.paypalOrderId || null,
       ip: req.ip,
     });
+    if (order) {
+      n8nWebhookService.dispatchN8nEventAsync({
+        workflowCode: 'WF-01',
+        eventName: 'ORDER_PAID_PRODUCTION',
+        payload: {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          status: order.status,
+          totalCrc: order.totalCrc,
+          taxIvaCrc: order.taxIvaCrc || 0,
+          deliveryMethod: order.deliveryMethod,
+          customerEmail: req.user?.email || order.customer?.email || null,
+          customerName: req.user?.fullName || order.customer?.fullName || null,
+          items: (order.items || []).map((i) => ({
+            label: i.itemLabel,
+            qty: i.qty,
+            unitPriceCrc: i.unitPriceCrc,
+          })),
+        },
+      });
+    }
     res.status(200).json({ order });
   } catch (err) {
     next(err);

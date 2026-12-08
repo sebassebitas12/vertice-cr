@@ -176,7 +176,8 @@
         "emailType": "html",
         "message": "={{ $json.html }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-client",
@@ -252,7 +253,8 @@
         "emailType": "html",
         "message": "={{ $json.html }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-weekly",
@@ -314,7 +316,8 @@
         "emailType": "html",
         "message": "={{ $json.html }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-monday",
