@@ -152,7 +152,7 @@ async function resolveDeliveryAndShipping({
     !addr.canton ||
     !addr.district ||
     !addr.addressDetails ||
-    String(addr.addressDetails).trim().length < 10 ||
+    String(addr.addressDetails).trim().length < 5 ||
     !/^[0-9]{8}$/.test(String(addr.phoneCr || ''))
   ) {
     throw new AppError(
@@ -332,8 +332,8 @@ async function createCheckoutOrder({
 
     for (const rawItem of items) {
       const qty = Number.parseInt(rawItem.qty, 10);
-      if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
-        throw new AppError('Cantidad inválida en el carrito', 400, 'INVALID_QTY');
+      if (!Number.isInteger(qty) || qty < 1 || qty > 999) {
+        throw new AppError('La cantidad por producto debe estar entre 1 y 999 unidades', 400, 'INVALID_QTY');
       }
 
       if (rawItem.itemKind === 'SUPPLY') {
@@ -904,7 +904,17 @@ async function listAdminOrders({ stage, status, q } = {}) {
     }
   }
 
-  return rows.map((o) => formatOrder(o, { includeInternal: true }));
+  const formatted = rows.map((o) => formatOrder(o, { includeInternal: true }));
+  if (stage === 'sinpe') {
+    return formatted.filter(
+      (o) =>
+        o.latestPayment &&
+        o.latestPayment.method === 'SINPE' &&
+        (o.latestPayment.status === 'PENDIENTE' ||
+          o.latestPayment.status === 'PENDIENTE_VERIFICACION')
+    );
+  }
+  return formatted;
 }
 
 async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {

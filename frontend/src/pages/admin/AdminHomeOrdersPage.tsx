@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   ExternalLink,
   FileText,
@@ -519,13 +520,38 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     : 'Retiro en Desamparados';
 
                 const firstImg = order.items.find((i) => i.imageUrl)?.imageUrl || null;
+                const paymentMethod = order.latestPayment?.method;
+                const paymentStatus = order.latestPayment?.status;
+                const paymentHint = isPendingSinpe
+                  ? 'SINPE por aprobar'
+                  : paymentMethod === 'SINPE' && paymentStatus === 'CONFIRMADO'
+                  ? 'SINPE aprobado'
+                  : paymentMethod === 'SINPE' && paymentStatus === 'RECHAZADO'
+                  ? 'SINPE rechazado'
+                  : (paymentMethod === 'PAYPAL' || paymentMethod === 'PAYPAL_SANDBOX') &&
+                    paymentStatus === 'CONFIRMADO'
+                  ? 'PayPal confirmado'
+                  : paymentMethod === 'PAYPAL' || paymentMethod === 'PAYPAL_SANDBOX'
+                  ? 'PayPal sin confirmar'
+                  : paymentStatus || 'Registrado';
+
+                const openOrder = () => setSelectedOrderId(order.id);
                 return (
                   <article
                     key={order.id}
-                    className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition sm:flex-row sm:items-center ${
+                    role="button"
+                    tabIndex={0}
+                    onClick={openOrder}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openOrder();
+                      }
+                    }}
+                    className={`group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:flex-row sm:items-center ${
                       isPendingSinpe
-                        ? 'border-[var(--accent)]/40 bg-[var(--bg-elevated)]/90'
-                        : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/55 hover:border-[var(--accent)]/30'
+                        ? 'border-[var(--accent)]/45 bg-[var(--bg-elevated)]/90 hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)] hover:shadow-md'
+                        : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/55 hover:border-[var(--accent)]/50 hover:bg-[var(--bg-elevated)] hover:shadow-md'
                     }`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -542,7 +568,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                       )}
                       <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono font-bold text-[var(--accent)]">
+                        <span className="font-mono font-bold text-[var(--accent)] group-hover:underline">
                           {order.orderCode}
                         </span>
                         <span className="text-[var(--text-muted)]">
@@ -567,25 +593,35 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                         <p className="text-sm font-bold text-[var(--text-primary)]">
                           {formatCrc(order.totalCrc)}
                         </p>
-                        <p className="text-[11px] font-medium text-[var(--accent)]">
-                          {isPendingSinpe
-                            ? 'SINPE recibido'
-                            : order.latestPayment?.method === 'PAYPAL'
-                            ? 'PayPal confirmado'
-                            : order.latestPayment?.status || 'Registrado'}
+                        <p
+                          className={`text-[11px] font-medium ${
+                            isPendingSinpe
+                              ? 'text-[var(--accent)]'
+                              : paymentStatus === 'CONFIRMADO'
+                              ? 'text-[var(--status-ok)]'
+                              : paymentStatus === 'RECHAZADO'
+                              ? 'text-[var(--status-danger)]'
+                              : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {paymentHint}
                         </p>
                       </div>
 
                       <button
                         type="button"
-                        onClick={() => setSelectedOrderId(order.id)}
-                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openOrder();
+                        }}
+                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 ${
                           isPendingSinpe
-                            ? 'btn-accent'
-                            : 'btn-ghost border border-[var(--hairline)]'
+                            ? 'btn-accent shadow-sm hover:brightness-110'
+                            : 'border border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)]/60 hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]'
                         }`}
                       >
-                        {isPendingSinpe ? 'Revisar comprobante' : 'Gestionar'}
+                        <span>{isPendingSinpe ? 'Revisar comprobante' : 'Gestionar'}</span>
+                        <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                       </button>
                     </div>
                   </article>
