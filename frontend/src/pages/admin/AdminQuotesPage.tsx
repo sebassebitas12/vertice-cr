@@ -910,29 +910,58 @@ export default function AdminQuotesPage() {
                 </span>
               </div>
 
-              <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
                 <div
-                  className="bg-sky-400"
+                  title={`Material y máquina: ${formatCrc(calc.variableLot)}`}
+                  className="bg-sky-400 transition-all"
                   style={{ width: `${Math.min(100, (calc.variableLot / Math.max(1, calc.totalClient)) * 100)}%` }}
                 />
                 <div
-                  className="bg-amber-400"
+                  title={`Diseño CAD: ${formatCrc(cadFixedCrc)}`}
+                  className="bg-amber-400 transition-all"
                   style={{ width: `${Math.min(100, (cadFixedCrc / Math.max(1, calc.totalClient)) * 100)}%` }}
                 />
                 <div
-                  className="bg-emerald-400"
+                  title={`Ganancia neta: ${formatCrc(Math.max(0, calc.netProfit))}`}
+                  className="bg-emerald-400 transition-all"
                   style={{ width: `${Math.min(100, (Math.max(0, calc.netProfit) / Math.max(1, calc.totalClient)) * 100)}%` }}
                 />
                 <div
-                  className="bg-violet-400"
+                  title={`IVA 13 %: ${formatCrc(calc.taxIva)}`}
+                  className="bg-violet-400 transition-all"
                   style={{ width: `${Math.min(100, (calc.taxIva / Math.max(1, calc.totalClient)) * 100)}%` }}
                 />
               </div>
 
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[var(--text-muted)]">
-                <span>Mat.+máq. {formatCrc(calc.variableLot)}</span>
-                <span>CAD {formatCrc(cadFixedCrc)}</span>
-                <span>IVA 13 % {formatCrc(calc.taxIva)}</span>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-[var(--text-secondary)]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-sky-400" />
+                    Mat. y máq.
+                  </span>
+                  <strong className="font-semibold text-[var(--text-primary)]">{formatCrc(calc.variableLot)}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+                    Diseño CAD
+                  </span>
+                  <strong className="font-semibold text-[var(--text-primary)]">{formatCrc(cadFixedCrc)}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                    Ganancia neta
+                  </span>
+                  <strong className="font-semibold text-[var(--status-ok)]">{formatCrc(calc.netProfit)}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-violet-400" />
+                    IVA 13 %
+                  </span>
+                  <strong className="font-semibold text-[var(--text-primary)]">{formatCrc(calc.taxIva)}</strong>
+                </div>
               </div>
 
               <div className="flex items-end justify-between border-t border-[var(--hairline)] pt-2.5">
@@ -967,11 +996,12 @@ export default function AdminQuotesPage() {
                 Nota para el cliente (opcional)
               </label>
               <textarea
-                rows={2}
+                rows={3}
+                maxLength={1000}
                 value={clientNote}
                 onChange={(e) => setClientNote(e.target.value)}
                 placeholder="Ej: Incluye impresión en PETG negro mate. Producción en 2 días hábiles tras aprobar."
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                className="input-matte min-h-[76px] max-h-40 w-full resize-y rounded-xl px-3 py-2 text-xs"
               />
             </div>
 

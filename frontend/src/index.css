@@ -183,6 +183,11 @@ body {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+textarea.input-matte {
+  resize: vertical;
+  max-height: 14rem;
+}
+
 /* Eliminar flechas blancas nativas de inputs numÃƒÂ©ricos */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {
