@@ -27,7 +27,9 @@ const AdminCatalogPage = lazy(() => import('./pages/admin/AdminCatalogPage'));
 const AdminSuppliersPage = lazy(() => import('./pages/admin/AdminSuppliersPage'));
 const AdminReportsPage = lazy(() => import('./pages/admin/AdminReportsPage'));
 const AdminCampaignsPage = lazy(() => import('./pages/admin/AdminCampaignsPage'));
-const AdminUpcomingModulePage = lazy(() => import('./pages/admin/AdminUpcomingModulePage'));
+const AdminAgentsPage = lazy(() => import('./pages/admin/AdminAgentsPage'));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
+const AdminAuditPage = lazy(() => import('./pages/admin/AdminAuditPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -101,36 +103,9 @@ function AppShell() {
               <Route path="/panel/proveedores" element={<AdminSuppliersPage />} />
               <Route path="/panel/reportes" element={<AdminReportsPage />} />
               <Route path="/panel/campanas" element={<AdminCampaignsPage />} />
-              <Route
-                path="/panel/agentes"
-                element={
-                  <AdminUpcomingModulePage
-                    title="IA y Seguridad"
-                    phaseLabel="Fase 4 · Próxima entrega"
-                    description="Aquí vivirán el control del equipo completo de 8 agentes IA, el presupuesto mensual y el escudo activo de Dante (AG-08)."
-                  />
-                }
-              />
-              <Route
-                path="/panel/configuracion"
-                element={
-                  <AdminUpcomingModulePage
-                    title="Configuración del taller"
-                    phaseLabel="Fase 4 · Próxima entrega"
-                    description="Aquí se ajustarán tarifas 3D, datos SINPE, envíos Correos CR, invitaciones de equipo y correos automáticos."
-                  />
-                }
-              />
-              <Route
-                path="/panel/auditoria"
-                element={
-                  <AdminUpcomingModulePage
-                    title="Auditoría inmutable"
-                    phaseLabel="Fase 4 · Próxima entrega"
-                    description="Aquí se consultará el historial de solo lectura OWASP A09, bloqueos de seguridad y reenvío de webhooks."
-                  />
-                }
-              />
+              <Route path="/panel/agentes" element={<AdminAgentsPage />} />
+              <Route path="/panel/configuracion" element={<AdminSettingsPage />} />
+              <Route path="/panel/auditoria" element={<AdminAuditPage />} />
               <Route path="/panel/*" element={<Navigate to="/panel" replace />} />
             </Routes>
           </Suspense>

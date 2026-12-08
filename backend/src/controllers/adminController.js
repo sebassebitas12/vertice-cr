@@ -9,6 +9,9 @@ const n8nWebhookService = require('../services/n8nWebhookService');
 const supplierInvoiceService = require('../services/supplierInvoiceService');
 const financialReportService = require('../services/financialReportService');
 const campaignService = require('../services/campaignService');
+const aiDanteSecurityService = require('../services/aiDanteSecurityService');
+const settingsAdminService = require('../services/settingsAdminService');
+const auditQueryService = require('../services/auditQueryService');
 const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 function actorCtx(req) {
@@ -666,6 +669,127 @@ async function updateCampaignStatus(req, res, next) {
   }
 }
 
+// Pantalla 16 · Agentes IA y Seguridad Activa (AG-08 Dante)
+async function getAiSecurityOverview(_req, res, next) {
+  try {
+    const data = await aiDanteSecurityService.getAiAndSecurityOverview();
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function pauseAllCommercialAi(req, res, next) {
+  try {
+    const result = await aiDanteSecurityService.toggleCommercialAiPause({
+      paused: Boolean(req.body?.paused),
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleSecurityAlerts(req, res, next) {
+  try {
+    const result = await aiDanteSecurityService.toggleSecurityAlerts({
+      enabled: Boolean(req.body?.enabled),
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function askDanteChat(req, res, next) {
+  try {
+    const result = await aiDanteSecurityService.askDanteSecurityAnalyst({
+      question: req.body?.question || '',
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Pantalla 17 · Configuración del Taller y Roles
+async function getAdminSettings(_req, res, next) {
+  try {
+    const data = await settingsAdminService.getWorkshopSettingsAdmin();
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateAdminSettings(req, res, next) {
+  try {
+    const data = await settingsAdminService.updateWorkshopSettings(req.body, actorCtx(req));
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateAdminNotifications(req, res, next) {
+  try {
+    const data = await settingsAdminService.updateNotificationSettings(req.body, actorCtx(req));
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function inviteTeamMember(req, res, next) {
+  try {
+    const invitation = await settingsAdminService.inviteTeamMember({
+      email: req.body.email,
+      roleCode: req.body.roleCode,
+      ...actorCtx(req),
+    });
+    res.status(201).json({ invitation });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Pantalla 18 · Auditoría Inmutable OWASP A09 (Solo lectura)
+async function listAuditLogs(req, res, next) {
+  try {
+    const data = await auditQueryService.queryAuditLogs({
+      tab: req.query.tab || 'all',
+      type: req.query.type || '',
+      q: req.query.q || '',
+      range: req.query.range || '30d',
+      limit: req.query.limit || 100,
+    });
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportAuditCsv(req, res, next) {
+  try {
+    const csv = await auditQueryService.exportAuditCsv(
+      {
+        type: req.query.type || '',
+        q: req.query.q || '',
+        range: req.query.range || '30d',
+      },
+      actorCtx(req)
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="auditoria-vertice-cr.csv"');
+    res.status(200).send(csv);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDashboardSummary,
   listOrders,
@@ -714,4 +838,14 @@ module.exports = {
   createCampaign,
   regenerateCampaignCopy,
   updateCampaignStatus,
+  getAiSecurityOverview,
+  pauseAllCommercialAi,
+  toggleSecurityAlerts,
+  askDanteChat,
+  getAdminSettings,
+  updateAdminSettings,
+  updateAdminNotifications,
+  inviteTeamMember,
+  listAuditLogs,
+  exportAuditCsv,
 };
