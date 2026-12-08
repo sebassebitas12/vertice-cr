@@ -206,7 +206,7 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
               {
                 role: 'system',
                 content:
-                  'Sos Lucas (AG-07), redactor de anuncios Meta Ads para Vértice CR (Costa Rica). Usá voseo tico limpio, sin emojis. Devolvé SOLO JSON válido: {"primaryText":"...","headline":"...","descriptionAndCta":"..."}',
+                  'Sos Lucas (AG-07), redactor de anuncios Meta Ads para Vértice CR (Costa Rica). Usá español profesional, persuasivo y claro (sin jerga callejera como "diay", "mae", "compa" ni emojis). Devolvé SOLO JSON válido: {"primaryText":"...","headline":"...","descriptionAndCta":"..."}',
               },
               {
                 role: 'user',

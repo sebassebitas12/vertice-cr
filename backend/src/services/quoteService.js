@@ -488,6 +488,13 @@ async function computeParamsAndTotals(payload, reqRow) {
   const validityDays =
     Number(payload.validityDays) || Number(settings.quote_validity_days) || 7;
 
+  const manualTotalCrc =
+    payload.manualTotalCrc !== undefined &&
+    payload.manualTotalCrc !== null &&
+    Number(payload.manualTotalCrc) >= 500
+      ? Math.round(Number(payload.manualTotalCrc))
+      : null;
+
   const totals = calculateQuoteTotals({
     weightGrams: payload.weightGrams,
     polymerRateCrcG,
@@ -498,6 +505,7 @@ async function computeParamsAndTotals(payload, reqRow) {
     cadFixedCrc,
     marginPct,
     exchangeRateSell: rateInfo.sellRate,
+    manualTotalCrc,
   });
 
   const validUntilDate = new Date(
@@ -520,6 +528,7 @@ async function computeParamsAndTotals(payload, reqRow) {
       cadFixedCrc,
       marginPct,
       validityDays,
+      manualTotalCrc,
     },
   };
 }

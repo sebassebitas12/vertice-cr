@@ -81,7 +81,7 @@ export default function AdvisorPanel({
       return;
     }
 
-    setQuestion(clean);
+    setQuestion('');
     setLoading(true);
     setError(null);
     try {

@@ -20,8 +20,9 @@ function calculateQuoteTotals({
   cadFixedCrc = 0,
   marginPct = 35,
   exchangeRateSell = 512,
+  manualTotalCrc = null,
 }) {
-  const qty = Math.max(1, Math.min(99, Number.parseInt(quantity, 10) || 1));
+  const qty = Math.max(1, Math.min(999, Number.parseInt(quantity, 10) || 1));
   const materialUnitCrc =
     Number(weightGrams) * (1 + Number(wastePct) / 100) * Number(polymerRateCrcG);
   const machineUnitCrc = Number(printHours) * Number(machineRateCrcHour);
@@ -29,7 +30,11 @@ function calculateQuoteTotals({
   const realCostCrc = variableLotCrc + Number(cadFixedCrc);
   const targetSubtotalCrc = realCostCrc * (1 + Number(marginPct) / 100);
   const grossBeforeRoundingCrc = targetSubtotalCrc * 1.13;
-  const totalClientCrc = ceilTo100(grossBeforeRoundingCrc);
+  const parsedManual = Number(manualTotalCrc);
+  const totalClientCrc =
+    Number.isFinite(parsedManual) && parsedManual >= 500
+      ? Math.round(parsedManual)
+      : ceilTo100(grossBeforeRoundingCrc);
   const taxableBaseCrc = Math.round(totalClientCrc / 1.13);
   const taxIvaCrc = totalClientCrc - taxableBaseCrc;
   const netProfitCrc = taxableBaseCrc - realCostCrc;

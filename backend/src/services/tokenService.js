@@ -15,13 +15,17 @@ const JWT_AUDIENCE = 'vertice-cr-web';
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function signAccessToken({ userId, email, roles }) {
+function signAccessToken({ userId, email, roles, sessionFamilyId = null }) {
+  const payload = {
+    sub: userId,
+    email,
+    roles,
+  };
+  if (sessionFamilyId) {
+    payload.sid = sessionFamilyId;
+  }
   return jwt.sign(
-    {
-      sub: userId,
-      email,
-      roles,
-    },
+    payload,
     env.jwtAccessSecret,
     {
       algorithm: 'HS256',
@@ -200,6 +204,7 @@ async function rotateRefreshSession({ rawToken, userAgent = null, ip = null }) {
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: existing.family_id,
     });
 
     return {

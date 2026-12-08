@@ -429,14 +429,21 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       .set('X-CSRF-Token', tallerSession.csrfToken)
       .send({});
     expect(verifyPayRes.status).toBe(200);
-    expect(verifyPayRes.body.order.status).toBe('EN_PRODUCCION');
+    expect(verifyPayRes.body.order.status).toBe('PAGADO');
     expect(verifyPayRes.body.order.latestPayment.status).toBe('VERIFICADO');
 
     // Verificar descuento real en Supply
     const updatedSupply = await Supply.findByPk(supply.id);
     expect(updatedSupply.stock_qty).toBe(originalSupplyStock - 2);
 
-    // 5. Avanzar orden a LISTO y exigir tracking_code para ENVIADO en CORREOS_CR
+    // 5. Avanzar orden paso a paso (PAGADO -> EN_PRODUCCION -> LISTO) y exigir tracking_code para ENVIADO en CORREOS_CR
+    const startProdRes = await tallerSession.agent
+      .patch(`/api/v1/admin/orders/${order.id}/status`)
+      .set('X-CSRF-Token', tallerSession.csrfToken)
+      .send({ nextStatus: 'EN_PRODUCCION' });
+    expect(startProdRes.status).toBe(200);
+    expect(startProdRes.body.order.status).toBe('EN_PRODUCCION');
+
     await tallerSession.agent
       .patch(`/api/v1/admin/orders/${order.id}/status`)
       .set('X-CSRF-Token', tallerSession.csrfToken)

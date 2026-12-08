@@ -86,6 +86,7 @@ export default function AdminQuotesPage() {
   const [cadFixedCrc, setCadFixedCrc] = useState<number>(0);
   const [marginPct, setMarginPct] = useState<number>(55);
   const [validityDays, setValidityDays] = useState<number>(7);
+  const [manualTotalInput, setManualTotalInput] = useState<string>('');
   const [clientNote, setClientNote] = useState<string>('');
   const [exchangeRate, setExchangeRate] = useState<number>(512);
 
@@ -151,6 +152,11 @@ export default function AdminQuotesPage() {
     setCadFixedCrc(Number(params.cadFixedCrc ?? (selected.attachments.some((a) => a.fileKind === 'MODEL_3D') ? 0 : 4500)));
     setMarginPct(Number(params.marginPct ?? 55));
     setValidityDays(Number(params.validityDays ?? 7));
+    setManualTotalInput(
+      params.manualTotalCrc && Number(params.manualTotalCrc) >= 500
+        ? String(Math.round(Number(params.manualTotalCrc)))
+        : ''
+    );
     setClientNote(latest?.clientNote || '');
     if (latest?.rateUsed && latest.rateUsed > 300) {
       setExchangeRate(latest.rateUsed);
@@ -167,17 +173,22 @@ export default function AdminQuotesPage() {
   }, [selected, supplies]);
 
   // Fórmula contable exacta (alineada al colón con backend/src/services/quoteFormula.js)
+  const polyRate =
+    POLYMER_OPTIONS.find((p) => p.key === polymer)?.rate ?? (polymer === 'ABS' ? 22 : 18);
+  const machineRate = 1150;
+
   const calc = useMemo(() => {
-    const polyRate =
-      POLYMER_OPTIONS.find((p) => p.key === polymer)?.rate ?? (polymer === 'ABS' ? 22 : 18);
-    const machineRate = 1150;
-    const qty = Math.max(1, Math.min(99, quantity || 1));
+    const qty = Math.max(1, Math.min(999, quantity || 1));
     const matUnit = weightGrams * (1 + wastePct / 100) * polyRate;
     const machUnit = printHours * machineRate;
     const variableLot = Math.round((matUnit + machUnit) * qty);
     const realCost = variableLot + cadFixedCrc;
     const targetSubtotal = realCost * (1 + marginPct / 100);
-    const totalClient = ceilTo100(targetSubtotal * 1.13);
+    const autoTotal = ceilTo100(targetSubtotal * 1.13);
+    const manualNum = Number(manualTotalInput);
+    const hasManual =
+      manualTotalInput.trim() !== '' && Number.isFinite(manualNum) && manualNum >= 500;
+    const totalClient = hasManual ? Math.round(manualNum) : autoTotal;
     const taxableBase = Math.round(totalClient / 1.13);
     const taxIva = totalClient - taxableBase;
     const netProfit = taxableBase - realCost;
@@ -190,10 +201,12 @@ export default function AdminQuotesPage() {
       taxIva,
       netProfit,
       totalClient,
+      autoTotal,
+      hasManual,
       refUsd,
       realMarginPct,
     };
-  }, [polymer, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate]);
+  }, [polyRate, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate, manualTotalInput]);
 
   const handleEstimateWithAi = async () => {
     if (!selected) return;
@@ -226,26 +239,39 @@ export default function AdminQuotesPage() {
     }
   };
 
-  const buildPayload = () => ({
-    polymer,
-    supplyId: supplyId || null,
-    quantity,
-    weightGrams,
-    wastePct,
-    printHours,
-    cadFixedCrc,
-    marginPct,
-    validityDays,
-    clientNote: clientNote.trim() || undefined,
-  });
+  const buildPayload = () => {
+    const manualNum = Number(manualTotalInput);
+    const manualTotalCrc =
+      manualTotalInput.trim() !== '' && Number.isFinite(manualNum) && manualNum >= 500
+        ? Math.round(manualNum)
+        : null;
+    return {
+      polymer,
+      supplyId: supplyId || null,
+      quantity,
+      weightGrams,
+      polymerRateCrcG: polyRate,
+      wastePct,
+      printHours,
+      machineRateCrcHour: machineRate,
+      cadFixedCrc,
+      marginPct,
+      validityDays,
+      manualTotalCrc,
+      clientNote: clientNote.trim() || undefined,
+    };
+  };
 
   const handleSaveDraft = async () => {
     if (!selected) return;
     setSaving(true);
     setFeedback(null);
     try {
-      await saveAdminQuoteDraft(selected.id, buildPayload());
-      setFeedback({ type: 'ok', text: `Borrador guardado para ${selected.code}.` });
+      const res = await saveAdminQuoteDraft(selected.id, buildPayload());
+      setFeedback({
+        type: 'ok',
+        text: `Borrador guardado para ${selected.code} por ${formatCrc(res.quote.totalCrc)}.`,
+      });
       await loadData();
     } catch (err) {
       setFeedback({
@@ -262,10 +288,10 @@ export default function AdminQuotesPage() {
     setSaving(true);
     setFeedback(null);
     try {
-      await sendAdminQuote(selected.id, buildPayload());
+      const res = await sendAdminQuote(selected.id, buildPayload());
       setFeedback({
         type: 'ok',
-        text: `Cotización ${selected.code} enviada al cliente por ${formatCrc(calc.totalClient)}.`,
+        text: `Cotización ${selected.code} enviada al cliente por ${formatCrc(res.quote.totalCrc)}.`,
       });
       await loadData();
     } catch (err) {
@@ -844,6 +870,33 @@ export default function AdminQuotesPage() {
                   className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
                 />
               </div>
+            </div>
+
+            {/* Precio final manual opcional */}
+            <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[var(--text-primary)]">
+                  Fijar precio final manual (₡ · opcional)
+                </label>
+                {calc.hasManual && (
+                  <button
+                    type="button"
+                    onClick={() => setManualTotalInput('')}
+                    className="cursor-pointer text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    Volver al cálculo automático ({formatCrc(calc.autoTotal)})
+                  </button>
+                )}
+              </div>
+              <input
+                type="number"
+                min={500}
+                step={100}
+                value={manualTotalInput}
+                onChange={(e) => setManualTotalInput(e.target.value)}
+                placeholder={`Automático: ${calc.autoTotal} (dejá vacío para calcular por fórmula)`}
+                className="input-matte mt-1.5 w-full rounded-xl px-3 py-2 text-sm font-semibold"
+              />
             </div>
 
             {/* Desglose financiero en vivo */}

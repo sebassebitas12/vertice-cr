@@ -172,11 +172,14 @@ export interface QuoteCalcPayload {
   supplyId?: string | null;
   quantity?: number;
   weightGrams: number;
+  polymerRateCrcG?: number;
   wastePct?: number;
   printHours: number;
+  machineRateCrcHour?: number;
   cadFixedCrc?: number;
   marginPct?: number;
   validityDays?: number;
+  manualTotalCrc?: number | null;
   clientNote?: string;
 }
 
@@ -210,9 +213,11 @@ export interface AdminProduct {
   slug: string;
   sku: string | null;
   name: string;
+  description?: string | null;
   category: string;
   defaultPolymer: string;
   basePriceCrc: number;
+  unitCostCrc?: number;
   estHours: number;
   stockMode: string;
   stockQty: number;
@@ -475,6 +480,17 @@ export function updateAdminSupply(
   });
 }
 
+export const PRODUCT_CATEGORIES = [
+  'Escritorio y Setup',
+  'Hogar y Decoración',
+  'Coleccionables y Gaming',
+  'Organización y Taller',
+  'Electrónica y Makers',
+  'Ciclismo, Auto y Acción',
+  'Accesorios y Llaveros',
+  'Repuestos Técnicos',
+] as const;
+
 export function createAdminProduct(payload: {
   slug: string;
   sku?: string | null;
@@ -487,10 +503,61 @@ export function createAdminProduct(payload: {
   estHours: number;
   stockMode?: 'ON_DEMAND' | 'STOCK';
   stockQty?: number;
+  imageUrl?: string | null;
   isFeatured?: boolean;
   isPublished?: boolean;
 }) {
   return apiRequest<{ product: AdminProduct }>('/admin/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminProduct(
+  productId: string,
+  payload: Partial<{
+    sku: string | null;
+    name: string;
+    description: string;
+    category: string;
+    defaultPolymer: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'RESINA';
+    basePriceCrc: number;
+    unitCostCrc: number;
+    estHours: number;
+    stockMode: 'ON_DEMAND' | 'STOCK';
+    stockQty: number;
+    imageUrl: string | null;
+    isFeatured: boolean;
+    isPublished: boolean;
+  }>
+) {
+  return apiRequest<{ product: AdminProduct }>(`/admin/products/${productId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function uploadAdminCatalogImage(file: File) {
+  const fd = new FormData();
+  fd.append('file', file);
+  return apiRequest<{ imageUrl: string }>('/admin/catalog/upload-image', {
+    method: 'POST',
+    body: fd,
+  });
+}
+
+export function generateAdminProductAiDraft(payload: { name: string; notes?: string }) {
+  return apiRequest<{
+    draft: {
+      sku: string;
+      category: string;
+      defaultPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+      description: string;
+      estHours: number;
+      unitCostCrc: number;
+      basePriceCrc: number;
+    };
+  }>('/admin/products/ai-draft', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

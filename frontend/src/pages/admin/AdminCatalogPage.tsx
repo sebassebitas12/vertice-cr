@@ -10,6 +10,8 @@ import {
   Search,
   Send,
   SlidersHorizontal,
+  Sparkles,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -19,11 +21,15 @@ import {
   fetchAdminProducts,
   fetchAdminSupplies,
   fetchKardexMovements,
+  generateAdminProductAiDraft,
   getKardexExportCsvUrl,
   KARDEX_REASONS,
+  PRODUCT_CATEGORIES,
   recordKardexMovement,
   toggleAdminProductPublish,
+  updateAdminProduct,
   updateAdminSupply,
+  uploadAdminCatalogImage,
   type AdminProduct,
   type AdminSuppliesResponse,
   type AdminSupply,
@@ -89,17 +95,32 @@ export default function AdminCatalogPage() {
   const [editPrice, setEditPrice] = useState(0);
   const [editMinStock, setEditMinStock] = useState(3);
 
+  // Modal Editar Pieza 3D
+  const [editProduct, setEditProduct] = useState<AdminProduct | null>(null);
+  const [editProdName, setEditProdName] = useState('');
+  const [editProdDesc, setEditProdDesc] = useState('');
+  const [editProdCategory, setEditProdCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
+  const [editProdPolymer, setEditProdPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
+  const [editProdPrice, setEditProdPrice] = useState(9500);
+  const [editProdCost, setEditProdCost] = useState(4500);
+  const [editProdHours, setEditProdHours] = useState(2);
+  const [editProdImageUrl, setEditProdImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+
   // Modal Crear Nuevo (Insumo o Pieza 3D)
   const [createOpen, setCreateOpen] = useState(false);
   const [newSku, setNewSku] = useState('');
   const [newName, setNewName] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newImageUrl, setNewImageUrl] = useState('');
   const [newPolymer, setNewPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
-  const [newCost, setNewCost] = useState(9500);
-  const [newPrice, setNewPrice] = useState(12500);
+  const [newCost, setNewCost] = useState(4500);
+  const [newPrice, setNewPrice] = useState(9500);
   const [newStock, setNewStock] = useState(5);
   const [newMinStock, setNewMinStock] = useState(3);
-  const [newCategory, setNewCategory] = useState('Organizadores');
+  const [newCategory, setNewCategory] = useState<string>(PRODUCT_CATEGORIES[3]);
   const [newEstHours, setNewEstHours] = useState(2);
+  const [aiDrafting, setAiDrafting] = useState(false);
 
   // Panel AG-05 Bruno (Analista de Bodega)
   const [brunoOpen, setBrunoOpen] = useState(false);
@@ -269,10 +290,118 @@ export default function AdminCatalogPage() {
     }
   };
 
+  const openEditProductModal = (p: AdminProduct) => {
+    setEditProduct(p);
+    setEditProdName(p.name);
+    setEditProdDesc(p.description || '');
+    setEditProdCategory(
+      (PRODUCT_CATEGORIES as readonly string[]).includes(p.category)
+        ? p.category
+        : PRODUCT_CATEGORIES[3]
+    );
+    const poly = (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(p.defaultPolymer)
+      ? p.defaultPolymer
+      : 'PLA+') as 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+    setEditProdPolymer(poly);
+    setEditProdPrice(p.basePriceCrc);
+    setEditProdCost(p.unitCostCrc || 0);
+    setEditProdHours(p.estHours || 2);
+    setEditProdImageUrl(p.imageUrl || '');
+  };
+
+  const handleSaveEditProduct = async () => {
+    if (!editProduct || !editProdName.trim()) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await updateAdminProduct(editProduct.id, {
+        name: editProdName.trim(),
+        description: editProdDesc.trim(),
+        category: editProdCategory,
+        defaultPolymer: editProdPolymer,
+        basePriceCrc: editProdPrice,
+        unitCostCrc: editProdCost,
+        estHours: editProdHours,
+        imageUrl: editProdImageUrl.trim() || null,
+      });
+      setFeedback({ type: 'ok', text: `Pieza 3D "${editProdName.trim()}" actualizada.` });
+      setEditProduct(null);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos actualizar la pieza 3D',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUploadImageFile = async (
+    file: File | undefined,
+    onUrl: (url: string) => void
+  ) => {
+    if (!file) return;
+    setUploadingImage(true);
+    setFeedback(null);
+    try {
+      const res = await uploadAdminCatalogImage(file);
+      onUrl(res.imageUrl);
+      setFeedback({ type: 'ok', text: 'Imagen subida correctamente.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos subir la imagen',
+      });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleAiFillProduct = async () => {
+    if (newName.trim().length < 2) {
+      setFeedback({
+        type: 'err',
+        text: 'Escribí primero el nombre de la pieza 3D para que la IA complete los detalles.',
+      });
+      return;
+    }
+    setAiDrafting(true);
+    setFeedback(null);
+    try {
+      const { draft } = await generateAdminProductAiDraft({
+        name: newName.trim(),
+        notes: newDescription.trim() || undefined,
+      });
+      if (!newSku.trim()) setNewSku(draft.sku);
+      setNewCategory(draft.category);
+      setNewPolymer(draft.defaultPolymer);
+      setNewDescription(draft.description);
+      setNewEstHours(draft.estHours);
+      setNewCost(draft.unitCostCrc);
+      setNewPrice(draft.basePriceCrc);
+      setFeedback({
+        type: 'ok',
+        text: 'Ficha técnica completada con IA. Revisá el precio y subí una foto si deseás.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA',
+      });
+    } finally {
+      setAiDrafting(false);
+    }
+  };
+
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newSku.trim()) {
-      setFeedback({ type: 'err', text: 'Completá el nombre y el código SKU.' });
+    if (!newName.trim()) {
+      setFeedback({ type: 'err', text: 'Indicá el nombre del registro.' });
+      return;
+    }
+    if (tab !== 'products' && !newSku.trim()) {
+      setFeedback({ type: 'err', text: 'Completá el código SKU del insumo.' });
       return;
     }
     setBusy(true);
@@ -286,15 +415,19 @@ export default function AdminCatalogPage() {
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, '');
+        const resolvedSku =
+          newSku.trim() || `P3D-${slug.slice(0, 12).toUpperCase()}-${Date.now().toString().slice(-3)}`;
         await createAdminProduct({
           slug: `${slug}-${Date.now().toString().slice(-4)}`,
-          sku: newSku.trim(),
+          sku: resolvedSku,
           name: newName.trim(),
-          category: newCategory.trim() || 'Organizadores',
+          description: newDescription.trim() || undefined,
+          category: newCategory,
           defaultPolymer: newPolymer,
           basePriceCrc: newPrice,
           unitCostCrc: newCost,
           estHours: newEstHours,
+          imageUrl: newImageUrl.trim() || null,
           isPublished: false,
         });
         setFeedback({ type: 'ok', text: `Pieza 3D "${newName.trim()}" creada en borrador.` });
@@ -314,6 +447,8 @@ export default function AdminCatalogPage() {
       setCreateOpen(false);
       setNewSku('');
       setNewName('');
+      setNewDescription('');
+      setNewImageUrl('');
       await loadData();
     } catch (err) {
       setFeedback({
@@ -345,10 +480,14 @@ export default function AdminCatalogPage() {
   };
 
   const handleAskBruno = async (customQ?: string) => {
+    const qToSend = (customQ ?? brunoQuestion).trim();
     setBrunoOpen(true);
     setBrunoLoading(true);
+    if (customQ === undefined || customQ === brunoQuestion) {
+      setBrunoQuestion('');
+    }
     try {
-      const res = await askInventoryAssistant(customQ ?? brunoQuestion);
+      const res = await askInventoryAssistant(qToSend);
       setBrunoData(res);
     } catch (err) {
       setFeedback({
@@ -875,15 +1014,24 @@ export default function AdminCatalogPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className={p.isPublished ? 'badge-success' : 'badge-warn'}>
                     {p.isPublished ? 'Publicada' : 'Oculta'}
                   </span>
                   <button
                     type="button"
                     disabled={busy}
+                    onClick={() => openEditProductModal(p)}
+                    className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
                     onClick={() => handleTogglePublish(p)}
-                    className="btn-ghost rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-semibold"
+                    className="btn-ghost rounded-xl px-3 py-1.5 text-xs font-semibold"
                   >
                     {p.isPublished ? 'Ocultar' : 'Publicar'}
                   </button>
@@ -1174,15 +1322,178 @@ export default function AdminCatalogPage() {
         </div>
       )}
 
+      {/* Modal Editar Pieza 3D */}
+      {editProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          onClick={() => setEditProduct(null)}
+        >
+          <div
+            className="matte-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <Edit3 className="h-4 w-4 text-[var(--accent)]" />
+                Editar pieza 3D
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditProduct(null)}
+                className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3">
+              {editProdImageUrl ? (
+                <img
+                  src={editProdImageUrl}
+                  alt={editProdName}
+                  className="h-16 w-16 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                  <Boxes className="h-6 w-6" />
+                </div>
+              )}
+              <div className="flex-1 space-y-1.5">
+                <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  {uploadingImage ? 'Subiendo foto...' : 'Cambiar / subir foto'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={uploadingImage}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      handleUploadImageFile(f, setEditProdImageUrl);
+                    }}
+                  />
+                </label>
+                <input
+                  type="text"
+                  value={editProdImageUrl}
+                  onChange={(e) => setEditProdImageUrl(e.target.value)}
+                  placeholder="O pegá una URL de imagen..."
+                  className="input-matte w-full rounded-lg px-2.5 py-1.5 text-[11px]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
+              <input
+                type="text"
+                value={editProdName}
+                onChange={(e) => setEditProdName(e.target.value)}
+                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Categoría *</label>
+                <CustomSelect
+                  value={editProdCategory}
+                  onChange={setEditProdCategory}
+                  options={PRODUCT_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
+                <CustomSelect
+                  value={editProdPolymer}
+                  onChange={(v) => setEditProdPolymer(v as typeof editProdPolymer)}
+                  options={[
+                    { value: 'PLA+', label: 'PLA+' },
+                    { value: 'PETG', label: 'PETG' },
+                    { value: 'ASA', label: 'ASA' },
+                    { value: 'ABS', label: 'ABS' },
+                    { value: 'TPU', label: 'TPU' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Descripción y detalles</label>
+              <textarea
+                rows={3}
+                value={editProdDesc}
+                onChange={(e) => setEditProdDesc(e.target.value)}
+                placeholder="Dimensiones, uso recomendado y acabado de la pieza..."
+                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo (₡)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editProdCost}
+                  onChange={(e) => setEditProdCost(Number(e.target.value) || 0)}
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Precio venta (₡)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editProdPrice}
+                  onChange={(e) => setEditProdPrice(Number(e.target.value) || 0)}
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Horas est.</label>
+                <input
+                  type="number"
+                  min={0.2}
+                  step={0.1}
+                  value={editProdHours}
+                  onChange={(e) => setEditProdHours(Number(e.target.value) || 1)}
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditProduct(null)}
+                className="btn-ghost rounded-xl px-4 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={busy || uploadingImage}
+                onClick={handleSaveEditProduct}
+                className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+              >
+                Guardar cambios
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal Crear Nuevo Insumo / Pieza 3D */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           onClick={() => setCreateOpen(false)}
         >
           <form
             onSubmit={handleCreateItem}
-            className="matte-card w-full max-w-md rounded-2xl p-5 space-y-3"
+            className="matte-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1193,21 +1504,103 @@ export default function AdminCatalogPage() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs text-[var(--text-secondary)]">Nombre *</label>
+                {tab === 'products' && (
+                  <button
+                    type="button"
+                    disabled={aiDrafting}
+                    onClick={handleAiFillProduct}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
+                  >
+                    <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
+                    {aiDrafting ? 'Completando...' : 'Completar con IA'}
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={
+                  tab === 'products'
+                    ? 'Ej: Soporte de pared para controles PS5'
+                    : 'Ej: PETG Verde Olivo 1 kg'
+                }
+                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+              />
+            </div>
+
+            {tab === 'products' && (
+              <>
+                <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+                  {newImageUrl ? (
+                    <img
+                      src={newImageUrl}
+                      alt={newName || 'Vista previa'}
+                      className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                      <Upload className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="flex-1 space-y-1">
+                    <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                      <Upload className="h-3 w-3 text-[var(--accent)]" />
+                      {uploadingImage ? 'Subiendo...' : 'Subir foto de la pieza'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadImageFile(f, setNewImageUrl);
+                        }}
+                      />
+                    </label>
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      JPG, PNG o WEBP (se guarda en el catálogo público).
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                    Descripción y detalles
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    placeholder="Escribí los detalles o tocá 'Completar con IA' arriba..."
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+              </>
+            )}
+
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Código SKU *</label>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  {tab === 'products' ? 'Código SKU (auto si queda vacío)' : 'Código SKU *'}
+                </label>
                 <input
                   type="text"
-                  required
+                  required={tab !== 'products'}
                   value={newSku}
                   onChange={(e) => setNewSku(e.target.value)}
-                  placeholder="Ej: FIL-PETG-GRN"
+                  placeholder={tab === 'products' ? 'Auto-generado' : 'Ej: FIL-PETG-GRN'}
                   className="input-matte w-full rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1227,25 +1620,9 @@ export default function AdminCatalogPage() {
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={
-                  tab === 'products'
-                    ? 'Ej: Organizador modular de cables'
-                    : 'Ej: PETG Verde Olivo 1 kg'
-                }
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
-
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo compra (₡) *</label>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo producción (₡) *</label>
                 <input
                   type="number"
                   min={0}
@@ -1270,11 +1647,10 @@ export default function AdminCatalogPage() {
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Categoría *</label>
-                  <input
-                    type="text"
+                  <CustomSelect
                     value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    onChange={setNewCategory}
+                    options={PRODUCT_CATEGORIES.map((c) => ({ value: c, label: c }))}
                   />
                 </div>
                 <div>
@@ -1324,10 +1700,10 @@ export default function AdminCatalogPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || uploadingImage}
                 className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
               >
-                Crear
+                {tab === 'products' ? 'Crear pieza 3D' : 'Crear insumo'}
               </button>
             </div>
           </form>

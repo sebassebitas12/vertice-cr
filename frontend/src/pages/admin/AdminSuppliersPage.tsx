@@ -114,10 +114,9 @@ export default function AdminSuppliersPage() {
     return Array.from(map.values());
   }, [invoices]);
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
+  const [isDragging, setIsDragging] = useState(false);
+
+  const processFile = async (file: File) => {
     setBusy(true);
     setFeedback(null);
     try {
@@ -126,7 +125,7 @@ export default function AdminSuppliersPage() {
       setSelectedId(res.invoice.id);
       setFeedback({
         type: 'ok',
-        text: `Elena (AG-04) procesó "${file.name}" (${res.invoice.extractedItems.length} líneas). Revisá los destinos antes de sumar a bodega.`,
+        text: `Elena (AG-04) procesó "${file.name}" (${res.invoice.extractedItems.length} líneas · ${formatCrc(res.invoice.totalCrc)}). Revisá los destinos antes de sumar a bodega.`,
       });
       await loadData();
     } catch (err) {
@@ -136,6 +135,24 @@ export default function AdminSuppliersPage() {
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    await processFile(file);
+  };
+
+  const handleDropFile = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (busy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await processFile(file);
     }
   };
 
@@ -543,8 +560,39 @@ export default function AdminSuppliersPage() {
               )}
             </section>
           ) : (
-            <section className="matte-card flex items-center justify-center rounded-2xl p-10 text-center text-sm text-[var(--text-muted)]">
-              Subí una factura `.XML` de Hacienda CR o registrá una compra manual para revisar el ingreso a bodega con Elena.
+            <section
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDropFile}
+              onClick={() => !busy && fileInputRef.current?.click()}
+              className={`matte-card flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-10 text-center transition ${
+                isDragging
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30'
+                  : 'border-[var(--hairline-strong)] hover:border-[var(--accent)]/60'
+              }`}
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Upload className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  {busy
+                    ? 'Elena (AG-04) está leyendo el documento...'
+                    : isDragging
+                    ? 'Soltá aquí tu factura para procesarla con Elena'
+                    : 'Arrastrá y soltá una factura (.XML, .PDF o foto) o hacé clic aquí'}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Elena extrae proveedor, cédula, líneas y totales en colones o dólares automáticamente.
+                </p>
+              </div>
             </section>
           )}
         </div>

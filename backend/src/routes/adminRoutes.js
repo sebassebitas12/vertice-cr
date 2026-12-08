@@ -16,6 +16,18 @@ const {
   validateBody,
   validateUuidParam,
 } = require('../middlewares/validateMiddleware');
+const { moderationGuard } = require('../middlewares/moderationGuard');
+
+const ALLOWED_PRODUCT_CATEGORIES = [
+  'Escritorio y Setup',
+  'Hogar y Decoración',
+  'Coleccionables y Gaming',
+  'Organización y Taller',
+  'Electrónica y Makers',
+  'Ciclismo, Auto y Acción',
+  'Accesorios y Llaveros',
+  'Repuestos Técnicos',
+];
 
 const router = express.Router();
 
@@ -39,7 +51,7 @@ const quoteCalcSchema = z.object({
     .enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA'])
     .optional(),
   supplyId: z.string().uuid().optional().nullable(),
-  quantity: z.coerce.number().int().min(1).max(99).optional(),
+  quantity: z.coerce.number().int().min(1).max(999).optional(),
   weightGrams: z.coerce.number().positive(),
   polymerRateCrcG: z.coerce.number().positive().optional(),
   wastePct: z.coerce.number().min(0).max(100).optional(),
@@ -48,6 +60,7 @@ const quoteCalcSchema = z.object({
   cadFixedCrc: z.coerce.number().min(0).optional(),
   marginPct: z.coerce.number().min(0).max(500).optional(),
   validityDays: z.coerce.number().int().min(1).max(30).optional(),
+  manualTotalCrc: z.coerce.number().min(500).max(50000000).optional().nullable(),
   clientNote: z.string().max(1000).optional(),
 });
 
@@ -83,16 +96,21 @@ const createProductSchema = z.object({
   sku: z.string().trim().max(40).optional().nullable(),
   name: z.string().trim().min(2).max(140),
   description: z.string().max(2000).optional(),
-  category: z.string().trim().min(2).max(60),
+  category: z.enum(ALLOWED_PRODUCT_CATEGORIES),
   defaultPolymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
   basePriceCrc: z.coerce.number().min(0),
   unitCostCrc: z.coerce.number().min(0).optional(),
   estHours: z.coerce.number().positive(),
   stockMode: z.enum(['ON_DEMAND', 'STOCK']).optional(),
   stockQty: z.coerce.number().int().min(0).optional(),
-  imageUrl: z.string().trim().url().optional().nullable(),
+  imageUrl: z.string().trim().max(500).optional().nullable(),
   isFeatured: z.boolean().optional(),
   isPublished: z.boolean().optional(),
+});
+
+const aiProductDraftSchema = z.object({
+  name: z.string().trim().min(2).max(140),
+  notes: z.string().trim().max(500).optional(),
 });
 
 const updateProductSchema = createProductSchema.partial();
@@ -337,8 +355,21 @@ router.patch(
 
 router.get('/products', adminController.listProducts);
 router.post(
+  '/catalog/upload-image',
+  csrfProtection,
+  invoiceUpload.single('file'),
+  adminController.uploadCatalogImage
+);
+router.post(
+  '/products/ai-draft',
+  csrfProtection,
+  validateBody(aiProductDraftSchema),
+  adminController.generateProductAiDraft
+);
+router.post(
   '/products',
   csrfProtection,
+  moderationGuard(['name', 'description']),
   validateBody(createProductSchema),
   adminController.createProduct
 );
@@ -346,6 +377,7 @@ router.patch(
   '/products/:id',
   csrfProtection,
   validateUuidParam('id'),
+  moderationGuard(['name', 'description']),
   validateBody(updateProductSchema),
   adminController.updateProduct
 );
