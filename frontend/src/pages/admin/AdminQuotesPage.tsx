@@ -1001,7 +1001,7 @@ export default function AdminQuotesPage() {
                 value={clientNote}
                 onChange={(e) => setClientNote(e.target.value)}
                 placeholder="Ej: Incluye impresión en PETG negro mate. Producción en 2 días hábiles tras aprobar."
-                className="input-matte min-h-[76px] max-h-40 w-full resize-y rounded-xl px-3 py-2 text-xs"
+                className="input-matte h-24 w-full resize-none rounded-xl px-3 py-2 text-xs"
               />
             </div>
 
