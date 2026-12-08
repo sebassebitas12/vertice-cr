@@ -210,11 +210,11 @@ export default function AdminLayout({
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Sidebar escritorio (estándar Shopify Admin / MedusaJS · 224px <-> 68px) */}
+      {/* Sidebar escritorio (estándar Shopify Admin / MedusaJS · 244px <-> 68px, siempre fijo a 100vh) */}
       <aside
         aria-label="Menú del panel interno"
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-[var(--hairline)] bg-[var(--bg-surface)] transition-[width] duration-200 ${
-          collapsed ? 'w-[68px]' : 'w-[228px]'
+        className={`hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:shrink-0 border-r border-[var(--hairline)] bg-[var(--bg-surface)] transition-[width] duration-200 ${
+          collapsed ? 'w-[68px]' : 'w-[244px]'
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-[var(--hairline)] px-3.5">
@@ -316,13 +316,13 @@ export default function AdminLayout({
 
           <Link
             to="/"
-            title="Ver tienda pública"
-            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] ${
-              collapsed ? 'justify-center' : ''
+            title="Volver a la tienda pública"
+            className={`flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)] ${
+              collapsed ? 'justify-center px-2' : ''
             }`}
           >
-            <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-            {!collapsed && <span>Ver tienda pública</span>}
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            {!collapsed && <span>Volver a la tienda</span>}
           </Link>
         </div>
       </aside>
