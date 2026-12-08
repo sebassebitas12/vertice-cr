@@ -1,0 +1,175 @@
+{
+  "name": "WF-02 · Vértice CR — Alerta de Stock Bajo y Reposición de Bodega",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vertice-wf02",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf02-webhook-in",
+      "name": "Webhook: Stock Bajo Kardex",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [120, 260],
+      "webhookId": "vertice-wf02"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst body = item.json.body || item.json;\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst sigHeader = headers['x-vertice-signature'] || headers['X-Vertice-Signature'] || '';\nconst eventId = headers['x-vertice-event-id'] || body.eventId || `wf02-${Date.now()}`;\n\nlet signatureValid = true;\nif (secret) {\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body), 'utf8').digest('hex');\n  signatureValid = sigHeader === expected;\n}\n\nconst staticData = $getWorkflowStaticData('global');\nif (!Array.isArray(staticData.seenWf02Ids)) staticData.seenWf02Ids = [];\nconst isDuplicate = staticData.seenWf02Ids.includes(eventId);\nif (signatureValid && !isDuplicate) {\n  staticData.seenWf02Ids.push(eventId);\n  if (staticData.seenWf02Ids.length > 300) staticData.seenWf02Ids = staticData.seenWf02Ids.slice(-200);\n}\n\nreturn [{\n  json: {\n    ok: signatureValid && !isDuplicate,\n    rejectCode: !signatureValid ? 401 : 200,\n    rejectReason: !signatureValid ? 'INVALID_SIGNATURE' : (isDuplicate ? 'DUPLICATE_EVENT' : null),\n    eventId,\n    data: body.data || {}\n  }\n}];"
+      },
+      "id": "wf02-verify-hmac",
+      "name": "Verificar HMAC e Idempotencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [360, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-valid-wf02",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "wf02-if-valid",
+      "name": "¿Firma válida y evento nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [600, 260]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, reason: $json.rejectReason, eventId: $json.eventId }) }}",
+        "options": { "responseCode": "={{ $json.rejectCode }}" }
+      },
+      "id": "wf02-respond-reject",
+      "name": "Responder Rechazado o Duplicado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [860, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst stockQty = Number(d.stockQty ?? 0);\nconst minStock = Number(d.minStock ?? 3);\nconst costCrc = Number(d.costCrc ?? 9500);\nconst targetQty = Math.max(minStock * 3, 6);\nconst recommendedOrderQty = Math.max(1, targetQty - stockQty);\nconst estimatedCostCrc = Math.round(recommendedOrderQty * costCrc);\nconst isCritical = stockQty <= 1;\n\nreturn [{\n  json: {\n    eventId: $json.eventId,\n    sku: d.sku || 'SIN-SKU',\n    name: d.name || 'Insumo de taller',\n    polymer: d.polymer || 'Filamento',\n    stockQty,\n    minStock,\n    recommendedOrderQty,\n    estimatedCostCrc,\n    isCritical\n  }\n}];"
+      },
+      "id": "wf02-calc-reorder",
+      "name": "Calcular Reposición y Urgencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-crit-wf02",
+              "leftValue": "={{ $json.isCritical }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "wf02-if-critical",
+      "name": "¿Stock Crítico (<= 1 ud)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1100, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `URGENTE · Stock crítico en bodega: ${$json.name} (${$json.stockQty} ud.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #ef4444;border-radius:12px\"><h2 style=\"color:#ef4444;margin:0 0 12px\">Alerta crítica de filamento</h2><p><strong>${$json.name}</strong> (${$json.sku}) cayó a <strong>${$json.stockQty} unidad(es)</strong> (mínimo: ${$json.minStock}).</p><p>Reposición sugerida por Bruno: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p><p>Revisalo en <strong>Catálogo e inventario</strong> para confirmar la compra.</p></div>`\n} }];"
+      },
+      "id": "wf02-tpl-critical",
+      "name": "Plantilla: Alerta Crítica Inmediata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Vértice CR · Aviso de stock bajo: ${$json.name} (${$json.stockQty} uds.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Aviso de reposición en bodega</h2><p><strong>${$json.name}</strong> (${$json.sku}) llegó a <strong>${$json.stockQty} uds.</strong> (mínimo configurado: ${$json.minStock}).</p><p>Pedido sugerido: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p></div>`\n} }];"
+      },
+      "id": "wf02-tpl-low",
+      "name": "Plantilla: Aviso Reposición Bodega",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 280]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'alertas@verticecr.app' }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "wf02-email-admin",
+      "name": "Enviar Alerta a Taller y Admin (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1640, 180],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, workflow: 'WF-02', eventId: $json.eventId || 'ok' }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "wf02-respond-ok",
+      "name": "Responder 200 Alerta Enviada",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1880, 180]
+    }
+  ],
+  "connections": {
+    "Webhook: Stock Bajo Kardex": {
+      "main": [[{ "node": "Verificar HMAC e Idempotencia", "type": "main", "index": 0 }]]
+    },
+    "Verificar HMAC e Idempotencia": {
+      "main": [[{ "node": "¿Firma válida y evento nuevo?", "type": "main", "index": 0 }]]
+    },
+    "¿Firma válida y evento nuevo?": {
+      "main": [
+        [{ "node": "Calcular Reposición y Urgencia", "type": "main", "index": 0 }],
+        [{ "node": "Responder Rechazado o Duplicado", "type": "main", "index": 0 }]
+      ]
+    },
+    "Calcular Reposición y Urgencia": {
+      "main": [[{ "node": "¿Stock Crítico (<= 1 ud)?", "type": "main", "index": 0 }]]
+    },
+    "¿Stock Crítico (<= 1 ud)?": {
+      "main": [
+        [{ "node": "Plantilla: Alerta Crítica Inmediata", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: Aviso Reposición Bodega", "type": "main", "index": 0 }]
+      ]
+    },
+    "Plantilla: Alerta Crítica Inmediata": {
+      "main": [[{ "node": "Enviar Alerta a Taller y Admin (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: Aviso Reposición Bodega": {
+      "main": [[{ "node": "Enviar Alerta a Taller y Admin (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Enviar Alerta a Taller y Admin (SMTP)": {
+      "main": [[{ "node": "Responder 200 Alerta Enviada", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },
+  "tags": [{ "name": "vertice-cr" }, { "name": "wf-02" }]
+}

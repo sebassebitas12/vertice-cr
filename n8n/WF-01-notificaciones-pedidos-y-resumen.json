@@ -1,0 +1,277 @@
+{
+  "name": "WF-01 · Vértice CR — Notificaciones de Pedidos, Cotizaciones y Resumen Semanal",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vertice-wf01",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf01-webhook-in",
+      "name": "Webhook: Pedidos y Cotizaciones",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [120, 320],
+      "webhookId": "vertice-wf01"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst body = item.json.body || item.json;\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst sigHeader = headers['x-vertice-signature'] || headers['X-Vertice-Signature'] || '';\nconst eventId = headers['x-vertice-event-id'] || body.eventId || `evt-${Date.now()}`;\n\nlet signatureValid = true;\nif (secret) {\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body), 'utf8').digest('hex');\n  signatureValid = sigHeader === expected;\n}\n\nconst staticData = $getWorkflowStaticData('global');\nif (!Array.isArray(staticData.seenEventIds)) staticData.seenEventIds = [];\nconst isDuplicate = staticData.seenEventIds.includes(eventId);\nif (signatureValid && !isDuplicate) {\n  staticData.seenEventIds.push(eventId);\n  if (staticData.seenEventIds.length > 500) staticData.seenEventIds = staticData.seenEventIds.slice(-300);\n}\n\nreturn [{\n  json: {\n    ok: signatureValid && !isDuplicate,\n    rejectCode: !signatureValid ? 401 : (isDuplicate ? 200 : 200),\n    rejectReason: !signatureValid ? 'INVALID_SIGNATURE' : (isDuplicate ? 'DUPLICATE_EVENT' : null),\n    eventId,\n    eventName: body.eventName || 'UNKNOWN',\n    emittedAt: body.emittedAt || new Date().toISOString(),\n    data: body.data || {}\n  }\n}];"
+      },
+      "id": "wf01-verify-hmac",
+      "name": "Verificar HMAC e Idempotencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [360, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "wf01-if-valid",
+      "name": "¿Firma válida y evento nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [600, 320]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, reason: $json.rejectReason, eventId: $json.eventId }) }}",
+        "options": {
+          "responseCode": "={{ $json.rejectCode }}"
+        }
+      },
+      "id": "wf01-respond-reject",
+      "name": "Responder Rechazado o Duplicado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [860, 520]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "ORDER_PAID_PRODUCTION", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "Pago Confirmado"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "PAYMENT_SINPE_REJECTED", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "SINPE Rechazado"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "ORDER_STATUS_CHANGED", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "Avance Pedido"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "QUOTE_SENT", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "Cotización Lista"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf01-switch-event",
+      "name": "Enrutar por Tipo de Evento",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [860, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || $env.VERTICE_ADMIN_EMAIL || 'admin@verticecr.app';\nconst code = d.orderCode || 'Tu pedido';\nconst total = Number(d.totalCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Pago confirmado (${code}) — Ya estamos imprimiendo`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Pago SINPE confirmado</h2><p>Hola ${d.customerName || ''}, confirmamos tu pago de <strong>₡${total}</strong> para el pedido <strong>${code}</strong>.</p><p>Tu pieza ya pasó a producción en nuestro taller de Desamparados. Te avisaremos en cuanto esté lista.</p><p style=\"font-size:12px;color:#a1a1aa;margin-top:20px\">Vértice CR · Taller de Impresión 3D · Desamparados, San José</p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-paid",
+      "name": "Plantilla: Pago Confirmado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || $env.VERTICE_ADMIN_EMAIL || 'admin@verticecr.app';\nconst reason = d.rejectionReason || 'Comprobante no verificado';\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: 'Vértice CR · Necesitamos un nuevo comprobante SINPE',\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Revisá tu comprobante SINPE</h2><p>No pudimos validar tu comprobante por el siguiente motivo: <strong>${reason}</strong>.</p><p>Tu carrito y tu pedido siguen guardados. Ingresá a <strong>Mis pedidos</strong> en Vértice CR para subir la foto nuevamente.</p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-rejected",
+      "name": "Plantilla: SINPE Rechazado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || $env.VERTICE_ADMIN_EMAIL || 'admin@verticecr.app';\nconst code = d.orderCode || 'Tu pedido';\nconst status = d.status || 'ACTUALIZADO';\nconst guia = d.trackingCode ? `<p>Número de guía Correos de Costa Rica: <strong>${d.trackingCode}</strong></p>` : '';\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Tu pedido ${code} cambió a ${status}`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Actualización de tu pedido ${code}</h2><p>Estado actual: <strong>${status}</strong>.</p>${guia}<p>Podés ver el avance y descargar tu comprobante PDF desde <strong>Mis pedidos</strong>.</p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-status",
+      "name": "Plantilla: Avance de Pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || $env.VERTICE_ADMIN_EMAIL || 'admin@verticecr.app';\nconst total = Number(d.totalCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Tu cotización está lista (₡${total})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Ya calculamos tu pieza 3D</h2><p>Total cotizado (IVA 13 % incluido): <strong>₡${total}</strong>.</p><p>${d.clientNote || ''}</p><p>Ingresá a <strong>Mis pedidos y cotizaciones</strong> para aprobarla y pasar a pago.</p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-quote",
+      "name": "Plantilla: Cotización Lista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 460]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'notificaciones@verticecr.app' }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "wf01-email-client",
+      "name": "Enviar Correo Cliente (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1440, 240],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, eventId: $json.eventId || 'ok', delivered: !$json.error }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "wf01-respond-ok",
+      "name": "Responder 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 240]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "wf01-cron-monday",
+      "name": "Lunes 07:00 CR (Resumen Semanal)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [120, 720]
+    },
+    {
+      "parameters": {
+        "url": "={{ ($env.VERTICE_API_URL || 'https://vertice-cr.up.railway.app') + '/api/v1/health' }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "wf01-http-health",
+      "name": "Consultar Estado Vértice CR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [380, 720]
+    },
+    {
+      "parameters": {
+        "jsCode": "const health = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nreturn [{ json: {\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Vértice CR · Resumen semanal de operación (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · Resumen semanal Vértice CR</h2><p>Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Revisá tus métricas de ventas, IVA 13 %, cotizaciones pendientes y alertas de filamento en el panel de administración.</p></div>`\n} }];"
+      },
+      "id": "wf01-format-weekly",
+      "name": "Armar Resumen Ejecutivo HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 720]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.VERTICE_FROM_EMAIL || 'notificaciones@verticecr.app' }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "wf01-email-weekly",
+      "name": "Enviar Resumen al Admin (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [900, 720],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook: Pedidos y Cotizaciones": {
+      "main": [[{ "node": "Verificar HMAC e Idempotencia", "type": "main", "index": 0 }]]
+    },
+    "Verificar HMAC e Idempotencia": {
+      "main": [[{ "node": "¿Firma válida y evento nuevo?", "type": "main", "index": 0 }]]
+    },
+    "¿Firma válida y evento nuevo?": {
+      "main": [
+        [{ "node": "Enrutar por Tipo de Evento", "type": "main", "index": 0 }],
+        [{ "node": "Responder Rechazado o Duplicado", "type": "main", "index": 0 }]
+      ]
+    },
+    "Enrutar por Tipo de Evento": {
+      "main": [
+        [{ "node": "Plantilla: Pago Confirmado", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: SINPE Rechazado", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: Avance de Pedido", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: Cotización Lista", "type": "main", "index": 0 }]
+      ]
+    },
+    "Plantilla: Pago Confirmado": {
+      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: SINPE Rechazado": {
+      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: Avance de Pedido": {
+      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: Cotización Lista": {
+      "main": [[{ "node": "Enviar Correo Cliente (SMTP)", "type": "main", "index": 0 }]]
+    },
+    "Enviar Correo Cliente (SMTP)": {
+      "main": [[{ "node": "Responder 200 OK", "type": "main", "index": 0 }]]
+    },
+    "Lunes 07:00 CR (Resumen Semanal)": {
+      "main": [[{ "node": "Consultar Estado Vértice CR", "type": "main", "index": 0 }]]
+    },
+    "Consultar Estado Vértice CR": {
+      "main": [[{ "node": "Armar Resumen Ejecutivo HTML", "type": "main", "index": 0 }]]
+    },
+    "Armar Resumen Ejecutivo HTML": {
+      "main": [[{ "node": "Enviar Resumen al Admin (SMTP)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },
+  "tags": [{ "name": "vertice-cr" }, { "name": "wf-01" }]
+}

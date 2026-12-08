@@ -3,11 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
-import { Box, Move3d, RotateCcw } from 'lucide-react';
+import { Box, Move3d, RotateCcw, RotateCw } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
 
 interface QuoteModelPreviewProps {
-  file: File;
+  file?: File;
+  fileUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  compact?: boolean;
 }
 
 interface ModelMetrics {
@@ -77,24 +81,36 @@ function countFacesInObject(root: THREE.Object3D): number {
   return total;
 }
 
-export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
+export default function QuoteModelPreview({
+  file,
+  fileUrl,
+  fileName,
+  fileSize,
+  compact = false,
+}: QuoteModelPreviewProps) {
   const { resolvedTheme } = usePreferences();
   const isLight = resolvedTheme === 'light';
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
+  const rotateModelRef = useRef<(() => void) | null>(null);
 
   const [status, setStatus] = useState<PreviewStatus>('loading');
   const [metrics, setMetrics] = useState<ModelMetrics | null>(null);
 
-  const fileSizeLabel = useMemo(() => formatFileSize(file.size), [file.size]);
-  const is3mf = useMemo(() => /\.3mf$/i.test(file.name), [file.name]);
+  const resolvedName = file?.name || fileName || 'modelo.stl';
+  const resolvedSize = file?.size ?? fileSize ?? 0;
+  const fileSizeLabel = useMemo(
+    () => (resolvedSize > 0 ? formatFileSize(resolvedSize) : ''),
+    [resolvedSize]
+  );
+  const is3mf = useMemo(() => /\.3mf$/i.test(resolvedName), [resolvedName]);
 
   useEffect(() => {
     let cancelled = false;
     setMetrics(null);
 
-    if (file.size > MAX_PREVIEW_BYTES) {
+    if (resolvedSize > MAX_PREVIEW_BYTES) {
       setStatus('fallback_heavy');
       return;
     }
@@ -106,6 +122,10 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
 
     const host = hostRef.current;
     if (!host) return;
+    if (!file && !fileUrl) {
+      setStatus('error');
+      return;
+    }
 
     setStatus('loading');
 
@@ -150,7 +170,18 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
 
     (async () => {
       try {
-        const buffer = await file.arrayBuffer();
+        let buffer: ArrayBuffer;
+        if (file) {
+          buffer = await file.arrayBuffer();
+        } else {
+          const resp = await fetch(fileUrl!, { credentials: 'include' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          buffer = await resp.arrayBuffer();
+          if (buffer.byteLength > MAX_PREVIEW_BYTES) {
+            if (!cancelled) setStatus('fallback_heavy');
+            return;
+          }
+        }
         if (cancelled) return;
 
         let group: THREE.Object3D;
@@ -194,34 +225,61 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
           });
         }
 
-        // Medir dimensiones reales en mm antes de escalar para cámara
-        const rawBox = new THREE.Box3().setFromObject(group);
-        const rawSize = new THREE.Vector3();
-        rawBox.getSize(rawSize);
+        // Convención CAD/slicer (.STL y .3MF usan eje Z arriba; Three.js usa eje Y arriba).
+        // Giramos -90° en X por defecto para que la pieza aparezca recta y apoyada sobre la cama.
+        const orientGroup = new THREE.Group();
+        orientGroup.add(group);
+        orientGroup.rotation.x = -Math.PI / 2;
 
-        if (
-          !Number.isFinite(rawSize.x) ||
-          !Number.isFinite(rawSize.y) ||
-          !Number.isFinite(rawSize.z) ||
-          (rawSize.x === 0 && rawSize.y === 0 && rawSize.z === 0)
-        ) {
-          disposeObject3D(group);
+        const wrapper = new THREE.Group();
+        wrapper.add(orientGroup);
+
+        let scaledHeight = 1.5;
+        let targetY = 0.7;
+
+        const applyOrientationAndFit = (): { widthMm: number; heightMm: number; depthMm: number } | null => {
+          orientGroup.position.set(0, 0, 0);
+          wrapper.scale.setScalar(1);
+          orientGroup.updateMatrixWorld(true);
+
+          const rawBox = new THREE.Box3().setFromObject(orientGroup);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+
+          if (
+            !Number.isFinite(rawSize.x) ||
+            !Number.isFinite(rawSize.y) ||
+            !Number.isFinite(rawSize.z) ||
+            (rawSize.x === 0 && rawSize.y === 0 && rawSize.z === 0)
+          ) {
+            return null;
+          }
+
+          const rawCenter = new THREE.Vector3();
+          rawBox.getCenter(rawCenter);
+          orientGroup.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
+
+          const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+          const targetExtent = 3.2;
+          const normScale = targetExtent / maxDim;
+          wrapper.scale.setScalar(normScale);
+
+          scaledHeight = rawSize.y * normScale;
+          targetY = Math.max(scaledHeight * 0.45, 0.25);
+
+          return {
+            widthMm: round1(rawSize.x),
+            heightMm: round1(rawSize.y),
+            depthMm: round1(rawSize.z),
+          };
+        };
+
+        const initialDims = applyOrientationAndFit();
+        if (!initialDims) {
+          disposeObject3D(wrapper);
           if (!cancelled) setStatus('error');
           return;
         }
-
-        // Centrar sobre el plano base (Y = 0) y normalizar a un tamaño cómodo de vista
-        const rawCenter = new THREE.Vector3();
-        rawBox.getCenter(rawCenter);
-        group.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
-
-        const wrapper = new THREE.Group();
-        wrapper.add(group);
-
-        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
-        const targetExtent = 3.2;
-        const normScale = targetExtent / maxDim;
-        wrapper.scale.setScalar(normScale);
 
         loadedRoot = wrapper;
         scene.add(wrapper);
@@ -259,9 +317,6 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
         renderer.domElement.style.width = '100%';
         renderer.domElement.style.height = '100%';
 
-        const scaledHeight = rawSize.y * normScale;
-        const targetY = Math.max(scaledHeight * 0.45, 0.25);
-
         const resetCamera = () => {
           camera.position.set(3.6, Math.max(2.6, scaledHeight * 1.4), 3.6);
           if (controls) {
@@ -271,6 +326,18 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
           renderOnce();
         };
         resetViewRef.current = resetCamera;
+
+        rotateModelRef.current = () => {
+          orientGroup.rotation.x += Math.PI / 2;
+          const nextDims = applyOrientationAndFit();
+          if (nextDims && !cancelled) {
+            setMetrics({
+              ...nextDims,
+              faceCount,
+            });
+          }
+          resetCamera();
+        };
 
         controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
@@ -309,9 +376,9 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
 
         if (!cancelled) {
           setMetrics({
-            widthMm: round1(rawSize.x),
-            depthMm: round1(rawSize.z),
-            heightMm: round1(rawSize.y),
+            widthMm: initialDims.widthMm,
+            depthMm: initialDims.depthMm,
+            heightMm: initialDims.heightMm,
             faceCount,
           });
           setStatus('ready');
@@ -326,6 +393,7 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
     return () => {
       cancelled = true;
       resetViewRef.current = null;
+      rotateModelRef.current = null;
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
@@ -349,15 +417,17 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
         }
       }
     };
-  }, [file, is3mf, isLight]);
+  }, [file, fileUrl, resolvedSize, is3mf, isLight]);
 
   if (status === 'fallback_heavy' || status === 'fallback_no_webgl') {
     return (
       <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
           <Box className="h-4 w-4 text-[var(--accent)] shrink-0" />
-          <span className="truncate">{file.name}</span>
-          <span className="ml-auto shrink-0 text-[var(--text-muted)]">{fileSizeLabel}</span>
+          <span className="truncate">{resolvedName}</span>
+          {fileSizeLabel && (
+            <span className="ml-auto shrink-0 text-[var(--text-muted)]">{fileSizeLabel}</span>
+          )}
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
           {status === 'fallback_heavy'
@@ -373,8 +443,10 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
       <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
           <Box className="h-4 w-4 text-[var(--accent)] shrink-0" />
-          <span className="truncate">{file.name}</span>
-          <span className="ml-auto shrink-0 text-[var(--text-muted)]">{fileSizeLabel}</span>
+          <span className="truncate">{resolvedName}</span>
+          {fileSizeLabel && (
+            <span className="ml-auto shrink-0 text-[var(--text-muted)]">{fileSizeLabel}</span>
+          )}
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
           No pudimos mostrar la vista previa de este archivo. Igual podés enviarlo, el taller lo
@@ -386,7 +458,11 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
 
   return (
     <div className="space-y-2.5">
-      <div className="relative w-full overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] aspect-[4/3] sm:aspect-[16/10]">
+      <div
+        className={`relative w-full overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] ${
+          compact ? 'aspect-[16/10]' : 'aspect-[4/3] sm:aspect-[16/10]'
+        }`}
+      >
         <div ref={hostRef} className="h-full w-full touch-none cursor-grab active:cursor-grabbing" />
 
         {status === 'loading' && (
@@ -401,15 +477,26 @@ export default function QuoteModelPreview({ file }: QuoteModelPreviewProps) {
               <Move3d className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>Girar y acercar</span>
             </div>
-            <button
-              type="button"
-              onClick={() => resetViewRef.current?.()}
-              aria-label="Centrar vista"
-              className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)]/85 px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] backdrop-blur-xs transition hover:border-[var(--accent)] cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3 text-[var(--accent)]" />
-              <span>Centrar</span>
-            </button>
+            <div className="absolute right-3 top-3 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => rotateModelRef.current?.()}
+                aria-label="Girar pieza 90 grados"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)]/85 px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] backdrop-blur-xs transition hover:border-[var(--accent)] cursor-pointer"
+              >
+                <RotateCw className="h-3 w-3 text-[var(--accent)]" />
+                <span>Girar 90°</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => resetViewRef.current?.()}
+                aria-label="Centrar vista"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)]/85 px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] backdrop-blur-xs transition hover:border-[var(--accent)] cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3 text-[var(--accent)]" />
+                <span>Centrar</span>
+              </button>
+            </div>
           </>
         )}
       </div>

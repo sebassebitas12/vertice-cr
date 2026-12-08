@@ -5,6 +5,7 @@ const haciendaService = require('../services/haciendaService');
 const communityService = require('../services/communityService');
 const { estimateQuoteForWorkshop } = require('../services/aiQuoteEstimatorService');
 const { runInventoryAssistant: runInventoryAssistantService } = require('../services/aiInventoryAnalystService');
+const n8nWebhookService = require('../services/n8nWebhookService');
 const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 function actorCtx(req) {
@@ -89,6 +90,20 @@ async function advanceOrderStatus(req, res, next) {
       trackingCode: req.body.trackingCode || null,
       ...actorCtx(req),
     });
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'ORDER_STATUS_CHANGED',
+      payload: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        status: order.status,
+        deliveryMethod: order.deliveryMethod,
+        trackingCode: order.trackingCode || null,
+        totalCrc: order.totalCrc,
+        customerEmail: order.customer?.email || null,
+        customerName: order.customer?.fullName || null,
+      },
+    });
     res.status(200).json({ order });
   } catch (err) {
     next(err);
@@ -100,6 +115,19 @@ async function verifyPayment(req, res, next) {
     const order = await orderService.verifySinpePayment({
       paymentId: req.params.id,
       ...actorCtx(req),
+    });
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'ORDER_PAID_PRODUCTION',
+      payload: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        status: order.status,
+        totalCrc: order.totalCrc,
+        deliveryMethod: order.deliveryMethod,
+        customerEmail: order.customer?.email || null,
+        customerName: order.customer?.fullName || null,
+      },
     });
     res.status(200).json({ order });
   } catch (err) {
@@ -113,6 +141,14 @@ async function rejectPayment(req, res, next) {
       paymentId: req.params.id,
       reason: req.body.reason,
       ...actorCtx(req),
+    });
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'PAYMENT_SINPE_REJECTED',
+      payload: {
+        paymentId: req.params.id,
+        rejectionReason: req.body.reason,
+      },
     });
     res.status(200).json(result);
   } catch (err) {
@@ -188,6 +224,18 @@ async function sendQuote(req, res, next) {
       req.body,
       actorCtx(req)
     );
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'QUOTE_SENT',
+      payload: {
+        quoteRequestId: req.params.id,
+        quoteId: quote.id,
+        versionNum: quote.versionNum,
+        totalCrc: quote.totalCrc,
+        validUntil: quote.validUntil,
+        clientNote: quote.clientNote || '',
+      },
+    });
     res.status(200).json({ quote });
   } catch (err) {
     next(err);
@@ -320,6 +368,22 @@ async function recordMovement(req, res, next) {
       ...req.body,
       ...actorCtx(req),
     });
+    if (result.lowStockTriggered && result.supply) {
+      n8nWebhookService.dispatchN8nEventAsync({
+        workflowCode: 'WF-02',
+        eventName: 'STOCK_LOW_ALERT',
+        payload: {
+          supplyId: result.supply.id,
+          sku: result.supply.sku,
+          name: result.supply.name,
+          polymer: result.supply.polymer || result.supply.supplyType,
+          stockQty: result.supply.stockQty,
+          minStock: result.supply.minStock,
+          costCrc: result.supply.costCrc,
+          urgency: result.supply.stockQty <= 1 ? 'CRITICO' : 'BAJO',
+        },
+      });
+    }
     res.status(201).json(result);
   } catch (err) {
     next(err);
@@ -392,6 +456,43 @@ async function runInventoryAssistant(req, res, next) {
   }
 }
 
+async function listWebhookLogs(req, res, next) {
+  try {
+    const items = await n8nWebhookService.listWebhookLogs({
+      workflowCode: req.query.workflowCode || null,
+      limit: req.query.limit || 50,
+    });
+    res.status(200).json({ items });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function retryWebhook(req, res, next) {
+  try {
+    const result = await n8nWebhookService.retryWebhookDelivery({
+      logId: req.params.id,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function testWebhook(req, res, next) {
+  try {
+    const result = await n8nWebhookService.dispatchN8nEvent({
+      workflowCode: req.body.workflowCode,
+      eventName: req.body.eventName || 'TEST_PING',
+      payload: req.body.payload || { test: true, triggeredBy: req.user.email },
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDashboardSummary,
   listOrders,
@@ -424,4 +525,7 @@ module.exports = {
   moderateQuestion,
   estimateQuoteWithAi,
   runInventoryAssistant,
+  listWebhookLogs,
+  retryWebhook,
+  testWebhook,
 };
