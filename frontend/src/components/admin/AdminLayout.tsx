@@ -219,7 +219,7 @@ export default function AdminLayout({
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-[var(--hairline)] px-3.5">
-          <Link to="/panel" className="flex items-center gap-2 overflow-hidden">
+          <Link to="/" title="Volver a la tienda pública" className="flex items-center gap-2 overflow-hidden">
             {collapsed ? (
               <img
                 src="/brand/vertice-isotipo-v-flat.png"
@@ -333,7 +333,7 @@ export default function AdminLayout({
         <AdminScreenBackdrop kind={resolveAdminBackdrop(pathname)} />
         {/* Barra superior móvil */}
         <div className="relative z-10 flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden">
-          <Link to="/panel" className="flex items-center gap-2">
+          <Link to="/" title="Volver a la tienda pública" className="flex items-center gap-2">
             <img
               src={
                 resolvedTheme === 'light'

@@ -280,14 +280,17 @@ export default function CheckoutPage() {
     }
   };
 
+  const normalizeCrPhone = (raw: string) =>
+    raw.replace(/\D/g, '').replace(/^506(?=[0-9]{8}$)/, '');
+
   const validateDelivery = (): string | null => {
     if (deliveryMethod === 'CORREOS_CR' && selectedAddressId === 'new') {
       const nextErrors: { recipientName?: string; phoneCr?: string; addressDetails?: string } = {};
       if (!recipientName.trim() || recipientName.trim().length < 2) {
         nextErrors.recipientName = 'Escribí el nombre de quien recibe el paquete.';
       }
-      if (!/^[0-9]{8}$/.test(phoneCr.trim())) {
-        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 88452190).';
+      if (!/^[0-9]{8}$/.test(normalizeCrPhone(phoneCr))) {
+        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 8845-2190).';
       }
       if (addressDetails.trim().length < 10) {
         nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 10 caracteres).';
@@ -332,7 +335,7 @@ export default function CheckoutPage() {
       deliveryMethod === 'CORREOS_CR' && selectedAddressId === 'new'
         ? {
             recipientName: recipientName.trim(),
-            phoneCr: phoneCr.trim(),
+            phoneCr: normalizeCrPhone(phoneCr),
             province,
             canton,
             district,
@@ -351,7 +354,7 @@ export default function CheckoutPage() {
     const created = await createMyAddress({
       label: newAddrLabel.trim() || 'Dirección de envío',
       recipientName: recipientName.trim(),
-      phoneCr: phoneCr.trim(),
+      phoneCr: normalizeCrPhone(phoneCr),
       province,
       canton,
       district,
@@ -378,7 +381,7 @@ export default function CheckoutPage() {
       const created = await createMyAddress({
         label: newAddrLabel.trim() || 'Dirección de envío',
         recipientName: recipientName.trim(),
-        phoneCr: phoneCr.trim(),
+        phoneCr: normalizeCrPhone(phoneCr),
         province,
         canton,
         district,
