@@ -111,7 +111,7 @@ export default function AdminReportsPage() {
   };
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       {(
         [
           ['7d', '7 días'],
@@ -124,10 +124,10 @@ export default function AdminReportsPage() {
           key={key}
           type="button"
           onClick={() => setRange(key)}
-          className={`rounded-full px-3 py-1 font-medium transition ${
+          className={`rounded-full px-3.5 py-1 font-semibold transition ${
             range === key
-              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--accent)] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
           }`}
         >
           {label}
@@ -247,7 +247,7 @@ export default function AdminReportsPage() {
             >
               <span
                 className={`h-4 w-8 rounded-full p-0.5 transition ${
-                  report?.notifyWeeklyReport ? 'bg-[var(--accent)]' : 'bg-[var(--bg-elevated)]'
+                  report?.notifyWeeklyReport ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
                 }`}
               >
                 <span

@@ -176,7 +176,7 @@ async function callDeepseek(userPrompt) {
 }
 
 async function callGemini(userPrompt, photos = [], modelOverride = null) {
-  const modelName = modelOverride || env.geminiModel || 'gemini-3.5-flash-lite';
+  const modelName = modelOverride || env.geminiModel || 'gemini-2.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
   )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -203,8 +203,8 @@ async function callGemini(userPrompt, photos = [], modelOverride = null) {
     },
     PROVIDER_TIMEOUT_MS
   );
-  if (res.status === 404 && !modelOverride && modelName !== 'gemini-3.5-flash-lite') {
-    return callGemini(userPrompt, photos, 'gemini-3.5-flash-lite');
+  if (res.status === 404 && !modelOverride && modelName !== 'gemini-2.5-flash-lite') {
+    return callGemini(userPrompt, photos, 'gemini-2.5-flash-lite');
   }
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
   const data = await res.json();

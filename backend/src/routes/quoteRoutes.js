@@ -3,6 +3,7 @@ const multer = require('multer');
 const quoteController = require('../controllers/quoteController');
 const { authenticate } = require('../middlewares/authMiddleware');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
+const { moderationGuard } = require('../middlewares/moderationGuard');
 
 const router = express.Router();
 
@@ -22,6 +23,7 @@ router.post(
     { name: 'photos', maxCount: 4 },
     { name: 'model3d', maxCount: 1 },
   ]),
+  moderationGuard(['description']),
   quoteController.createQuote
 );
 

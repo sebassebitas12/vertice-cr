@@ -264,7 +264,7 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     include: [{ model: RequestAttachment, as: 'attachments' }],
   });
   if (!quoteRequest) {
-    throw new AppError(404, 'QUOTE_NOT_FOUND', 'Solicitud de cotización no encontrada');
+    throw new AppError('Solicitud de cotización no encontrada', 404, 'QUOTE_NOT_FOUND');
   }
 
   const [settings, supplies] = await Promise.all([
@@ -332,8 +332,8 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     null;
 
   const polymerRates =
-    (settings?.polymer_rates && typeof settings.polymer_rates === 'object'
-      ? settings.polymer_rates
+    (settings?.polymer_rates_crc && typeof settings.polymer_rates_crc === 'object'
+      ? settings.polymer_rates_crc
       : null) || DEFAULT_POLYMER_RATES;
   const polymerRateCrcG = Number(
     polymerRates[estimate.suggestedPolymer] || DEFAULT_POLYMER_RATES[estimate.suggestedPolymer] || 18

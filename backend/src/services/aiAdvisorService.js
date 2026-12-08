@@ -1037,6 +1037,25 @@ async function runShopAdvisor({ message, context = {}, user = null, sessionId = 
   const userId = user?.id || null;
   const userRole = (user?.roles && user.roles[0]) || 'anon';
 
+  try {
+    const { WorkshopSetting } = require('../models');
+    const ws = await WorkshopSetting.findOne({ attributes: ['ai_commercial_paused'] });
+    if (ws && ws.ai_commercial_paused) {
+      return {
+        agentCode: AGENT_CODE,
+        providerModel: 'paused-by-admin',
+        answer:
+          'El asistente comercial está pausado temporalmente por el equipo de Vértice CR. Podés explorar el catálogo directamente o escribirnos desde Cotizar.',
+        recommendations: [],
+        sources: [],
+        blocked: false,
+        latencyMs: Math.max(1, Date.now() - startedAt),
+      };
+    }
+  } catch {
+    // Continuar normalmente si no se pudo leer configuración
+  }
+
   // Capa 2 de moderación: clasificación de dominio cerrado antes de gastar tokens
   const blockedClass = classifyOffTopicOrAdversarial(norm);
   if (blockedClass) {

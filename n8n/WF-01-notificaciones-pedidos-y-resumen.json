@@ -161,7 +161,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const d = $json.data || {};\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: d.customerEmail || 'sebasseb2109@gmail.com',\n  subject: d.subject || 'Vértice CR · Notificación de cuenta',\n  html: d.html || '<p>Notificación de tu cuenta en Vértice CR.</p>'\n} }];"
+        "jsCode": "const d = $json.data || {};\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: d.customerEmail || 'sebasseb2109@gmail.com',\n  noBcc: true,\n  subject: d.subject || 'Vértice CR · Notificación de cuenta',\n  html: d.html || '<p>Notificación de tu cuenta en Vértice CR.</p>'\n} }];"
       },
       "id": "wf01-tpl-auth",
       "name": "Plantilla: Correo Cuenta / Auth",
@@ -177,7 +177,7 @@
         "message": "={{ $json.html }}",
         "options": {
           "appendAttribution": false,
-          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
+          "bccList": "={{ ($json.noBcc || $json.to === 'sebasseb2109@gmail.com') ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-client",
@@ -254,7 +254,7 @@
         "message": "={{ $json.html }}",
         "options": {
           "appendAttribution": false,
-          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
+          "bccList": "={{ ($json.noBcc || $json.to === 'sebasseb2109@gmail.com') ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-weekly",
@@ -317,7 +317,7 @@
         "message": "={{ $json.html }}",
         "options": {
           "appendAttribution": false,
-          "bccList": "={{ $json.to === 'sebasseb2109@gmail.com' ? '' : 'sebasseb2109@gmail.com' }}"
+          "bccList": "={{ ($json.noBcc || $json.to === 'sebasseb2109@gmail.com') ? '' : 'sebasseb2109@gmail.com' }}"
         }
       },
       "id": "wf01-email-monday",

@@ -534,7 +534,7 @@ export default function MyOrdersPage() {
         {error && (
           <div
             role="alert"
-            className="badge-danger mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
+            className="alert-danger mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -886,7 +886,7 @@ export default function MyOrdersPage() {
                         )}
 
                         {qr.rejectionReason && (
-                          <div className="badge-danger rounded-xl border px-4 py-3 text-xs">
+                          <div className="alert-danger rounded-xl border px-4 py-3 text-xs">
                             Motivo indicado por el taller: <strong>{qr.rejectionReason}</strong>
                           </div>
                         )}
@@ -999,7 +999,7 @@ export default function MyOrdersPage() {
 
                   {/* Aviso inmediato si el comprobante SINPE requiere re-subida */}
                   {sinpeRejected && (
-                    <div className="badge-warn mt-4 rounded-xl border p-4 space-y-3">
+                    <div className="alert-warn mt-4 rounded-xl border p-4 space-y-3">
                       <p className="text-xs">
                         Tu comprobante SINPE fue observado por el taller:{' '}
                         <strong>

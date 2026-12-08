@@ -96,7 +96,7 @@ async function dispatchN8nEvent({
   payload = {},
 }) {
   if (!WORKFLOW_PATHS[workflowCode]) {
-    throw new AppError(400, 'INVALID_WORKFLOW', `Workflow no soportado: ${workflowCode}`);
+    throw new AppError(`Workflow no soportado: ${workflowCode}`, 400, 'INVALID_WORKFLOW');
   }
 
   const resolvedEventId = eventId || `${workflowCode}-${crypto.randomUUID()}`;
@@ -165,15 +165,15 @@ function dispatchN8nEventAsync(params) {
 async function retryWebhookDelivery({ logId, actorId, actorRole, ip }) {
   const log = await N8nWebhookLog.findByPk(logId);
   if (!log) {
-    throw new AppError(404, 'WEBHOOK_LOG_NOT_FOUND', 'Registro de webhook no encontrado');
+    throw new AppError('Registro de webhook no encontrado', 404, 'WEBHOOK_LOG_NOT_FOUND');
   }
 
   const targetUrl = resolveWebhookUrl(log.workflow_code);
   if (!targetUrl) {
     throw new AppError(
+      'Configurá N8N_BASE_URL o la URL del flujo antes de reintentar.',
       400,
-      'N8N_NOT_CONFIGURED',
-      'Configurá N8N_BASE_URL o la URL del flujo antes de reintentar.'
+      'N8N_NOT_CONFIGURED'
     );
   }
 
@@ -207,18 +207,18 @@ async function retryWebhookDelivery({ logId, actorId, actorRole, ip }) {
   });
 
   await recordAudit({
-    actorId,
-    actorRole,
-    action: 'WEBHOOK_RETRY',
+    eventCode: 'WEBHOOK_RETRY',
     entityType: 'n8n_webhook_log',
     entityId: log.id,
-    after: {
+    actorId,
+    actorRole,
+    ip,
+    afterData: {
       workflowCode: log.workflow_code,
       eventId: log.event_id,
       httpStatus: result.httpStatus,
       retryCount: log.retry_count,
     },
-    ip,
   });
 
   return {

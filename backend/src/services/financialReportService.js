@@ -72,7 +72,12 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
     const matchedItems =
       category === 'all'
         ? items
-        : items.filter((i) => String(i.item_kind || '').toUpperCase() === category.toUpperCase());
+        : items.filter((i) => {
+            const k = String(i.item_kind || '').toUpperCase();
+            const c = category.toUpperCase();
+            if (c === 'QUOTE_CUSTOM') return k === 'CUSTOM' || k === 'QUOTE' || k === 'QUOTE_CUSTOM';
+            return k === c;
+          });
 
     if (category !== 'all' && matchedItems.length === 0) continue;
 
@@ -95,7 +100,7 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
 
     for (const item of items) {
       const kind =
-        item.item_kind === 'QUOTE' || item.item_kind === 'QUOTE_CUSTOM'
+        item.item_kind === 'CUSTOM' || item.item_kind === 'QUOTE' || item.item_kind === 'QUOTE_CUSTOM'
           ? 'QUOTE_CUSTOM'
           : item.item_kind === 'SUPPLY'
           ? 'SUPPLY'
@@ -273,7 +278,7 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
 async function applyPolymerRate({ polymer, newRateCrcG, actorId, actorRole, ip }) {
   const settings = await WorkshopSetting.findByPk(1);
   if (!settings) {
-    throw new AppError(404, 'SETTINGS_NOT_FOUND', 'Configuración del taller no encontrada');
+    throw new AppError('Configuración del taller no encontrada', 404, 'SETTINGS_NOT_FOUND');
   }
   const prevRates = { ...(settings.polymer_rates_crc || {}) };
   const nextRates = { ...prevRates, [polymer]: Number(newRateCrcG) };
@@ -296,7 +301,7 @@ async function applyPolymerRate({ polymer, newRateCrcG, actorId, actorRole, ip }
 async function toggleWeeklyReport({ enabled, actorId, actorRole, ip }) {
   const settings = await WorkshopSetting.findByPk(1);
   if (!settings) {
-    throw new AppError(404, 'SETTINGS_NOT_FOUND', 'Configuración del taller no encontrada');
+    throw new AppError('Configuración del taller no encontrada', 404, 'SETTINGS_NOT_FOUND');
   }
   await settings.update({ notify_weekly_report: Boolean(enabled) });
   await recordAudit({

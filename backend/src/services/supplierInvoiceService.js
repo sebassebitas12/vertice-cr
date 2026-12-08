@@ -404,7 +404,7 @@ async function extractAndCreateInvoice({
       lines,
     };
   } else {
-    throw new AppError(400, 'INVOICE_INPUT_REQUIRED', 'Subí un XML, PDF, foto o ingresá los datos de la factura');
+    throw new AppError('Subí un XML, PDF, foto o ingresá los datos de la factura', 400, 'INVOICE_INPUT_REQUIRED');
   }
 
   let haciendaVerified = false;
@@ -484,10 +484,10 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
       lock: transaction.LOCK.UPDATE,
     });
     if (!inv) {
-      throw new AppError(404, 'INVOICE_NOT_FOUND', 'Factura de proveedor no encontrada');
+      throw new AppError('Factura de proveedor no encontrada', 404, 'INVOICE_NOT_FOUND');
     }
     if (inv.status !== 'BORRADOR') {
-      throw new AppError(400, 'INVOICE_ALREADY_PROCESSED', 'Esta factura ya fue contabilizada o descartada');
+      throw new AppError('Esta factura ya fue contabilizada o descartada', 400, 'INVOICE_ALREADY_PROCESSED');
     }
 
     const items = Array.isArray(itemsMapping) && itemsMapping.length > 0
@@ -611,7 +611,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
 async function discardSupplierInvoice({ invoiceId, actorId, actorRole, ip }) {
   const inv = await SupplierInvoice.findByPk(invoiceId);
   if (!inv) {
-    throw new AppError(404, 'INVOICE_NOT_FOUND', 'Factura de proveedor no encontrada');
+    throw new AppError('Factura de proveedor no encontrada', 404, 'INVOICE_NOT_FOUND');
   }
   await inv.update({ status: 'RECHAZADA' });
   await recordAudit({

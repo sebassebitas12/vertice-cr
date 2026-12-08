@@ -26,40 +26,82 @@ function frontendBase() {
   return process.env.PUBLIC_APP_URL || first;
 }
 
-async function sendMail({ to, subject, text, html, devLabel }) {
-  if (!smtpConfigured()) {
-    if (process.env.NODE_ENV !== 'production') {
-      // eslint-disable-next-line no-console
-      console.log(`\n[mail:dev] ${devLabel || subject} → ${to}\n${text}\n`);
-    }
-    return { delivered: false, mode: 'console' };
+async function sendMail({ to, subject, text, html, devLabel, noBcc = true }) {
+  if (smtpConfigured()) {
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || `Vértice CR <${process.env.SMTP_USER}>`,
+      to,
+      subject,
+      text,
+      html,
+    });
+    return { delivered: true, mode: 'smtp' };
   }
-  await getTransporter().sendMail({
-    from: process.env.MAIL_FROM || `Vértice CR <${process.env.SMTP_USER}>`,
-    to,
-    subject,
-    text,
-    html,
-  });
-  return { delivered: true, mode: 'smtp' };
+
+  // En producción o con N8N_BASE_URL activo, despachar vía WF-01 (Gmail OAuth)
+  try {
+    const n8nWebhookService = require('./n8nWebhookService');
+    const res = await n8nWebhookService.dispatchN8nEvent({
+      workflowCode: 'WF-01',
+      eventName: 'AUTH_EMAIL',
+      payload: {
+        customerEmail: to,
+        subject,
+        html,
+        noBcc: Boolean(noBcc),
+      },
+    });
+    if (res && res.deliveryState === 'SENT') {
+      return { delivered: true, mode: 'n8n-wf01' };
+    }
+  } catch {
+    // Fallback controlado a consola en desarrollo
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    // eslint-disable-next-line no-console
+    console.log(`\n[mail:dev] ${devLabel || subject} → ${to}\n${text}\n`);
+  }
+  return { delivered: false, mode: 'console' };
 }
 
 async function sendPasswordResetEmail({ to, fullName, token }) {
   const link = `${frontendBase()}/acceso?reset=${encodeURIComponent(token)}`;
   const name = (fullName || '').split(' ')[0] || 'hola';
   const text = `Hola ${name},\n\nRecibimos una solicitud para restablecer tu contraseña de Vértice CR.\nUsá este enlace (vence en 15 minutos):\n${link}\n\nSi no fuiste vos, ignorá este correo; tu contraseña sigue igual.\n\nVértice CR · Taller de impresión 3D, Desamparados`;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#18181b">
-<h2 style="margin:0 0 12px">Restablecé tu contraseña</h2>
-<p>Hola ${name}, recibimos una solicitud para cambiar tu contraseña de <b>Vértice CR</b>.</p>
-<p><a href="${link}" style="display:inline-block;background:#ff6a1f;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:700">Crear nueva contraseña</a></p>
-<p style="font-size:12px;color:#52525b">El enlace vence en 15 minutos. Si no fuiste vos, ignorá este correo; tu contraseña sigue igual.</p></div>`;
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid #ff6a1f;border-radius:12px;padding:24px;color:#18181b">
+<p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#ff6a1f">Vértice CR · Seguridad</p>
+<h2 style="margin:0 0 12px;font-size:20px">Restablecé tu contraseña</h2>
+<p style="font-size:14px;line-height:1.6;color:#3f3f46">Hola ${name}, recibimos una solicitud para cambiar tu contraseña de <strong>Vértice CR</strong>.</p>
+<p style="margin:18px 0"><a href="${link}" style="display:inline-block;background:#ff6a1f;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;font-size:13px">Crear nueva contraseña</a></p>
+<p style="font-size:12px;color:#71717a">El enlace vence en 15 minutos. Si no fuiste vos, ignorá este correo; tu contraseña sigue igual.</p></div>`;
   return sendMail({
     to,
-    subject: 'Restablecé tu contraseña de Vértice CR',
+    subject: 'Vértice CR · Restablecé tu contraseña',
     text,
     html,
     devLabel: 'Recuperación de contraseña',
+    noBcc: true,
   });
 }
 
-module.exports = { sendMail, sendPasswordResetEmail, smtpConfigured };
+async function sendAccountDeletionEmail({ to, fullName, legalNote }) {
+  const name = (fullName || '').split(' ')[0] || 'cliente';
+  const text = `Hola ${name},\n\nConfirmamos que tu cuenta en Vértice CR fue dada de baja y anonimizada según la Ley N.° 8968 de Costa Rica.\n${legalNote || ''}\n\nVértice CR · Desamparados, San José`;
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid #ff6a1f;border-radius:12px;padding:24px;color:#18181b">
+<p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#ff6a1f">Vértice CR · Ley N.° 8968</p>
+<h2 style="margin:0 0 12px;font-size:20px">Confirmación de baja de cuenta</h2>
+<p style="font-size:14px;line-height:1.6;color:#3f3f46">Hola ${name}, confirmamos que tu solicitud de eliminación fue procesada y tus datos personales fueron anonimizados.</p>
+<p style="font-size:12px;color:#52525b;background:#fafafa;border-left:3px solid #ff6a1f;padding:10px 12px">${legalNote || 'Conservamos únicamente comprobantes fiscales disociados por obligación contable.'}</p>
+<p style="font-size:11px;color:#71717a;margin-top:18px">Vértice CR · Desamparados, San José, Costa Rica</p></div>`;
+  return sendMail({
+    to,
+    subject: 'Vértice CR · Confirmación de baja y anonimización de cuenta',
+    text,
+    html,
+    devLabel: 'Confirmación baja de cuenta (Ley 8968)',
+    noBcc: true,
+  });
+}
+
+module.exports = { sendMail, sendPasswordResetEmail, sendAccountDeletionEmail, smtpConfigured };

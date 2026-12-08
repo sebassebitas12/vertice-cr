@@ -165,6 +165,9 @@ async function requestAccountDeletion({
       { where: { user_id: user.id, revoked_at: null }, transaction }
     );
 
+    const originalEmail = user.email;
+    const originalName = user.full_name;
+
     await user.update(
       {
         full_name: 'Usuario Anonimizado',
@@ -190,6 +193,15 @@ async function requestAccountDeletion({
       afterData: { status: 'COMPLETED', anonymizedAt: now.toISOString() },
       transaction,
     });
+
+    if (originalEmail && !String(originalEmail).endsWith('@deleted.verticecr.app')) {
+      const { sendAccountDeletionEmail } = require('./mailService');
+      sendAccountDeletionEmail({
+        to: originalEmail,
+        fullName: originalName,
+        legalNote: deletionRecord.legal_note,
+      }).catch(() => {});
+    }
 
     return {
       ok: true,

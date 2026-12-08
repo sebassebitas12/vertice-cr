@@ -1,3 +1,4 @@
+const { AppError } = require('../utils/errors');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
 const catalogService = require('../services/catalogService');
@@ -252,10 +253,13 @@ async function sendQuote(req, res, next) {
       payload: {
         quoteRequestId: req.params.id,
         quoteId: quote.id,
+        quoteCode: quote.quoteCode || null,
         versionNum: quote.versionNum,
         totalCrc: quote.totalCrc,
         validUntil: quote.validUntil,
         clientNote: quote.clientNote || '',
+        customerEmail: quote.customerEmail || null,
+        customerName: quote.customerName || null,
       },
     });
     res.status(200).json({ quote });
@@ -665,12 +669,17 @@ async function extractSupplierInvoice(req, res, next) {
   try {
     let manual = null;
     if (req.body && Object.keys(req.body).length > 0) {
+      let parsedLines = req.body.lines;
+      if (typeof req.body.lines === 'string') {
+        try {
+          parsedLines = JSON.parse(req.body.lines);
+        } catch {
+          throw new AppError('El formato de líneas de factura es inválido', 400, 'INVALID_LINES_JSON');
+        }
+      }
       manual = {
         ...req.body,
-        lines:
-          typeof req.body.lines === 'string'
-            ? JSON.parse(req.body.lines)
-            : req.body.lines,
+        lines: parsedLines,
       };
     }
     const invoice = await supplierInvoiceService.extractAndCreateInvoice({
