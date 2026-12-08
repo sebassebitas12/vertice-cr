@@ -91,10 +91,17 @@
               },
               "renameOutput": true,
               "outputKey": "Cotización Lista"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "ORDER_CREATED_SINPE_WAITING", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "SINPE en Espera"
             }
           ]
         },
-        "options": {}
+        "options": { "fallbackOutput": "extra" }
       },
       "id": "wf01-switch-event",
       "name": "Enrutar por Tipo de Evento",
@@ -104,7 +111,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || 'sebasseb2109@gmail.com';\nconst code = d.orderCode || 'Tu pedido';\nconst total = Number(d.totalCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Pago confirmado (${code}) — Ya estamos imprimiendo`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Pago SINPE confirmado</h2><p>Hola ${d.customerName || ''}, confirmamos tu pago de <strong>₡${total}</strong> para el pedido <strong>${code}</strong>.</p><p>Tu pieza ya pasó a producción en nuestro taller de Desamparados. Te avisaremos en cuanto esté lista.</p><p style=\"font-size:12px;color:#a1a1aa;margin-top:20px\">Vértice CR · Taller de Impresión 3D · Desamparados, San José</p></div>`\n} }];"
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || 'sebasseb2109@gmail.com';\nconst code = d.orderCode || 'Tu pedido';\nconst total = Number(d.totalCrc || 0).toLocaleString('es-CR');\nconst iva = Number(d.taxIvaCrc || 0).toLocaleString('es-CR');\nconst itemsHtml = Array.isArray(d.items) && d.items.length > 0\n  ? `<table style=\"width:100%;border-collapse:collapse;margin:14px 0;font-size:13px\"><thead><tr style=\"border-bottom:1px solid #27272a;color:#a1a1aa\"><th align=\"left\" style=\"padding:6px 0\">Producto</th><th align=\"right\">Cant.</th><th align=\"right\">Importe</th></tr></thead><tbody>${d.items.map(i => `<tr style=\"border-bottom:1px solid #27272a\"><td style=\"padding:6px 0\">${i.label}</td><td align=\"right\">${i.qty}</td><td align=\"right\">₡${Number((i.qty || 1) * (i.unitPriceCrc || 0)).toLocaleString('es-CR')}</td></tr>`).join('')}</tbody></table>`\n  : '';\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Recibo y pago confirmado (${code})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Pago confirmado · Recibo ${code}</h2><p>Hola ${d.customerName || ''}, confirmamos tu pago de <strong>₡${total}</strong> (IVA 13 % incluido: ₡${iva}).</p>${itemsHtml}<p>Tu pedido ya entró a producción en nuestro taller de Desamparados. Podés descargar el comprobante PDF en cualquier momento desde <a href=\"https://vertice-cr.up.railway.app/mis-pedidos\" style=\"color:#ff6a1f;font-weight:bold\">Mis pedidos</a>.</p><p style=\"font-size:12px;color:#a1a1aa;margin-top:20px\">Vértice CR · Taller de Impresión 3D · Desamparados, San José</p></div>`\n} }];"
       },
       "id": "wf01-tpl-paid",
       "name": "Plantilla: Pago Confirmado",
@@ -141,6 +148,26 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1140, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst to = d.customerEmail || 'sebasseb2109@gmail.com';\nconst code = d.orderCode || 'Tu pedido';\nconst total = Number(d.totalCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to,\n  subject: `Vértice CR · Recibimos tu pedido ${code} (validando SINPE)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Pedido recibido · En espera de validación SINPE</h2><p>Hola ${d.customerName || ''}, recibimos tu pedido <strong>${code}</strong> por <strong>₡${total}</strong> junto con tu comprobante SINPE.</p><p>Nuestro equipo en Desamparados revisará el comprobante y te enviaremos tu recibo oficial en cuanto pase a producción.</p><p style=\"margin-top:16px\"><a href=\"https://vertice-cr.up.railway.app/mis-pedidos\" style=\"color:#ff6a1f;font-weight:bold\">Ver estado en Mis pedidos →</a></p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-waiting",
+      "name": "Plantilla: SINPE en Espera",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 580]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: d.customerEmail || 'sebasseb2109@gmail.com',\n  subject: d.subject || 'Vértice CR · Notificación de cuenta',\n  html: d.html || '<p>Notificación de tu cuenta en Vértice CR.</p>'\n} }];"
+      },
+      "id": "wf01-tpl-auth",
+      "name": "Plantilla: Correo Cuenta / Auth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 700]
     },
     {
       "parameters": {
@@ -247,7 +274,9 @@
         [{ "node": "Plantilla: Pago Confirmado", "type": "main", "index": 0 }],
         [{ "node": "Plantilla: SINPE Rechazado", "type": "main", "index": 0 }],
         [{ "node": "Plantilla: Avance de Pedido", "type": "main", "index": 0 }],
-        [{ "node": "Plantilla: Cotización Lista", "type": "main", "index": 0 }]
+        [{ "node": "Plantilla: Cotización Lista", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: SINPE en Espera", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: Correo Cuenta / Auth", "type": "main", "index": 0 }]
       ]
     },
     "Plantilla: Pago Confirmado": {
@@ -260,6 +289,12 @@
       "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Cotización Lista": {
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: SINPE en Espera": {
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: Correo Cuenta / Auth": {
       "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Enviar Correo Cliente (Gmail)": {

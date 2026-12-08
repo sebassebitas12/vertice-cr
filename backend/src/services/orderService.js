@@ -526,12 +526,37 @@ async function createCheckoutOrder({
 
       return Order.findByPk(order.id, {
         include: [
+          { model: User, as: 'user', attributes: ['id', 'full_name', 'email'] },
           { model: OrderItem, as: 'items' },
           { model: Payment, as: 'payments' },
         ],
         transaction,
       });
     });
+
+    if (paymentMethod === 'SINPE' && created) {
+      const n8nWebhookService = require('./n8nWebhookService');
+      n8nWebhookService.dispatchN8nEventAsync({
+        workflowCode: 'WF-01',
+        eventName: 'ORDER_CREATED_SINPE_WAITING',
+        payload: {
+          orderId: created.id,
+          orderCode: created.order_code,
+          customerName: created.user?.full_name || 'Cliente',
+          customerEmail: created.user?.email || null,
+          deliveryMethod: created.delivery_method,
+          subtotalCrc: Number(created.subtotal_crc),
+          taxIvaCrc: Number(created.tax_iva_crc),
+          shippingCrc: Number(created.shipping_crc),
+          totalCrc: Number(created.total_crc),
+          items: (created.items || []).map((i) => ({
+            label: i.item_label,
+            qty: i.qty,
+            unitPriceCrc: Number(i.unit_price_crc),
+          })),
+        },
+      });
+    }
 
     return {
       idempotentReplay: false,
@@ -611,13 +636,39 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
 
     const fullOrder = await Order.findByPk(order.id, {
       include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email'] },
         { model: OrderItem, as: 'items' },
         { model: Payment, as: 'payments' },
       ],
       transaction,
     });
 
-    return formatOrder(fullOrder);
+    const formatted = formatOrder(fullOrder);
+    const n8nWebhookService = require('./n8nWebhookService');
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'ORDER_PAID_PRODUCTION',
+      payload: {
+        orderId: fullOrder.id,
+        orderCode: fullOrder.order_code,
+        status: fullOrder.status,
+        paymentMethod: 'PAYPAL',
+        customerName: fullOrder.user?.full_name || 'Cliente',
+        customerEmail: fullOrder.user?.email || null,
+        deliveryMethod: fullOrder.delivery_method,
+        subtotalCrc: Number(fullOrder.subtotal_crc),
+        taxIvaCrc: Number(fullOrder.tax_iva_crc),
+        shippingCrc: Number(fullOrder.shipping_crc),
+        totalCrc: Number(fullOrder.total_crc),
+        items: (fullOrder.items || []).map((i) => ({
+          label: i.item_label,
+          qty: i.qty,
+          unitPriceCrc: Number(i.unit_price_crc),
+        })),
+      },
+    });
+
+    return formatted;
   });
 }
 

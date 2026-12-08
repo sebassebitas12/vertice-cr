@@ -28,6 +28,25 @@ function frontendBase() {
 
 async function sendMail({ to, subject, text, html, devLabel }) {
   if (!smtpConfigured()) {
+    try {
+      const n8nWebhookService = require('./n8nWebhookService');
+      if (n8nWebhookService.resolveWebhookUrl('WF-01')) {
+        const res = await n8nWebhookService.dispatchN8nEvent({
+          workflowCode: 'WF-01',
+          eventName: 'AUTH_EMAIL',
+          payload: {
+            customerEmail: to,
+            subject,
+            html,
+          },
+        });
+        if (res.deliveryState === 'SENT') {
+          return { delivered: true, mode: 'n8n-wf01' };
+        }
+      }
+    } catch {
+      // Continúa al fallback de consola en desarrollo.
+    }
     if (process.env.NODE_ENV !== 'production') {
       // eslint-disable-next-line no-console
       console.log(`\n[mail:dev] ${devLabel || subject} → ${to}\n${text}\n`);
