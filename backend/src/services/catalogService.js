@@ -633,7 +633,7 @@ async function listKardex({ supplyId, movementType, limit = 100 } = {}) {
   const rows = await InventoryMovement.findAll({
     where,
     include: [
-      { model: Supply, as: 'supply', attributes: ['sku', 'name'] },
+      { model: Supply, as: 'supply', attributes: ['sku', 'name', 'image_url'] },
       { model: User, as: 'actor', attributes: ['full_name', 'email'] },
     ],
     order: [['created_at', 'DESC']],
@@ -645,6 +645,7 @@ async function listKardex({ supplyId, movementType, limit = 100 } = {}) {
     supplyId: m.supply_id,
     sku: m.supply?.sku || null,
     supplyName: m.supply?.name || null,
+    supplyImageUrl: m.supply?.image_url || null,
     movementType: m.movement_type,
     reasonCode: m.reason_code,
     qtyDelta: m.qty_delta,

@@ -210,12 +210,28 @@ a:focus-visible {
 [data-theme="light"] .auth-wave, [data-theme="light"] .orders-bg-art { opacity: 0.16; filter: invert(1) hue-rotate(180deg) saturate(.6); }
 
 
-/* Insignias de estado con contraste garantizado en tema oscuro y claro */
-.badge-success { background: rgba(16,185,129,.14); border-color: rgba(16,185,129,.35); color: #6ee7b7; }
-.badge-warn    { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.35); color: #fcd34d; }
-.badge-info    { background: rgba(14,165,233,.14); border-color: rgba(14,165,233,.35); color: #7dd3fc; }
-.badge-danger  { background: rgba(239,68,68,.14);  border-color: rgba(239,68,68,.35);  color: #fca5a5; }
-[data-theme="light"] .badge-success { background: rgba(16,185,129,.12); border-color: rgba(5,150,105,.35); color: #065f46; }
-[data-theme="light"] .badge-warn    { background: rgba(245,158,11,.14); border-color: rgba(217,119,6,.35); color: #92400e; }
-[data-theme="light"] .badge-info    { background: rgba(14,165,233,.12); border-color: rgba(2,132,199,.35); color: #075985; }
-[data-theme="light"] .badge-danger  { background: rgba(239,68,68,.10);  border-color: rgba(220,38,38,.35); color: #991b1b; }
+/* Insignias de estado limpias en cápsula (contraste garantizado en oscuro y claro) */
+.badge-success,
+.badge-warn,
+.badge-info,
+.badge-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  border-width: 1px;
+  border-style: solid;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.badge-success { background: rgba(16,185,129,.11); border-color: rgba(16,185,129,.28); color: #6ee7b7; }
+.badge-warn    { background: rgba(245,158,11,.11); border-color: rgba(245,158,11,.28); color: #fbbf24; }
+.badge-info    { background: rgba(14,165,233,.11); border-color: rgba(14,165,233,.28); color: #7dd3fc; }
+.badge-danger  { background: rgba(239,68,68,.11);  border-color: rgba(239,68,68,.28);  color: #fca5a5; }
+[data-theme="light"] .badge-success { background: rgba(16,185,129,.10); border-color: rgba(5,150,105,.28); color: #065f46; }
+[data-theme="light"] .badge-warn    { background: rgba(245,158,11,.12); border-color: rgba(217,119,6,.28); color: #92400e; }
+[data-theme="light"] .badge-info    { background: rgba(14,165,233,.10); border-color: rgba(2,132,199,.28); color: #075985; }
+[data-theme="light"] .badge-danger  { background: rgba(239,68,68,.09);  border-color: rgba(220,38,38,.28); color: #991b1b; }

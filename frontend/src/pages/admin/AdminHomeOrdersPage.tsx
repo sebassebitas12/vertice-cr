@@ -240,7 +240,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   }, []);
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       {(
         [
           ['1d', 'Hoy'],
@@ -252,10 +252,10 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
           key={val}
           type="button"
           onClick={() => setRange(val)}
-          className={`rounded-full px-3 py-1 font-medium transition ${
+          className={`rounded-full px-3.5 py-1 font-semibold transition ${
             range === val
-              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--accent)] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
           }`}
         >
           {lbl}
@@ -511,6 +511,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     ? 'Correos de Costa Rica'
                     : 'Retiro en Desamparados';
 
+                const firstImg = order.items.find((i) => i.imageUrl)?.imageUrl || null;
                 return (
                   <article
                     key={order.id}
@@ -520,7 +521,19 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                         : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/55 hover:border-[var(--accent)]/30'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      {firstImg ? (
+                        <img
+                          src={firstImg}
+                          alt={itemsSummary}
+                          className="h-12 w-12 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                          <Package className="h-5 w-5" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="font-mono font-bold text-[var(--accent)]">
                           {order.orderCode}
@@ -539,6 +552,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                         {order.customer?.fullName || 'Cliente'} · {deliveryLabel}
                         {order.trackingCode ? ` · Guía ${order.trackingCode}` : ''}
                       </p>
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-3 sm:justify-end">
@@ -735,16 +749,17 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         )}
       </div>
 
-      {/* Drawer lateral: Verificación SINPE + Avance de producción */}
+      {/* Ventana emergente centrada: Verificación SINPE + Avance de producción */}
       {selectedOrder && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           onClick={() => setSelectedOrderId(null)}
         >
-          <aside
+          <div
             role="dialog"
+            aria-modal="true"
             aria-label={`Detalle del pedido ${selectedOrder.orderCode}`}
-            className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[var(--hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] pb-4">
@@ -923,11 +938,24 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </div>
               <div className="divide-y divide-[var(--hairline)] text-xs">
                 {selectedOrder.items.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between py-2">
-                    <span className="text-[var(--text-primary)]">
-                      {item.qty}× {item.itemLabel}
-                    </span>
-                    <span className="font-semibold text-[var(--text-primary)]">
+                  <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.itemLabel}
+                          className="h-11 w-11 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                          <Package className="h-4 w-4" />
+                        </div>
+                      )}
+                      <span className="truncate font-medium text-[var(--text-primary)]">
+                        {item.qty}× {item.itemLabel}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-semibold text-[var(--text-primary)]">
                       {formatCrc(item.unitPriceCrc * item.qty)}
                     </span>
                   </div>
@@ -948,7 +976,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 </div>
               </div>
             </div>
-          </aside>
+          </div>
         </div>
       )}
     </AdminLayout>

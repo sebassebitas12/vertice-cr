@@ -20,6 +20,73 @@ import { useAuth } from '../../context/AuthContext';
 
 type AuditTab = 'all' | 'security' | 'webhooks';
 
+const EVENT_LABELS: Record<string, string> = {
+  ORDER_CREATED: 'Creó un pedido en la tienda',
+  ORDER_STATUS_ADVANCED: 'Actualizó el estado de un pedido',
+  PAYMENT_SINPE_VERIFIED: 'Confirmó pago SINPE y pasó a producción',
+  PAYMENT_SINPE_REJECTED: 'Rechazó comprobante SINPE',
+  PAYMENT_PAYPAL_CAPTURED: 'Confirmó pago PayPal',
+  QUOTE_DRAFT_SAVED: 'Guardó borrador de cotización',
+  QUOTE_APPROVED_AND_SENT: 'Envió cotización al cliente',
+  QUOTE_NEW_VERSION_CREATED: 'Creó nueva versión de cotización',
+  QUOTE_REJECTED: 'Rechazó solicitud de cotización',
+  INVENTORY_KARDEX_MOVEMENT: 'Registró ajuste de stock en Kardex',
+  KARDEX_EXPORTED_CSV: 'Exportó historial Kardex (CSV)',
+  CATALOG_SUPPLY_CREATED: 'Agregó un insumo nuevo a bodega',
+  CATALOG_SUPPLY_UPDATED: 'Actualizó datos de un insumo',
+  CATALOG_PRODUCT_CREATED: 'Agregó una pieza 3D al catálogo',
+  CATALOG_PRODUCT_UPDATED: 'Editó una pieza 3D del catálogo',
+  CATALOG_PRODUCT_PUBLISH_TOGGLED: 'Cambió visibilidad de pieza en tienda',
+  SUPPLIER_INVOICE_CONFIRMED: 'Confirmó factura de proveedor y sumó stock',
+  SUPPLIER_INVOICE_DISCARDED: 'Descartó borrador de factura',
+  POLYMER_RATE_UPDATED: 'Actualizó tarifa de polímero',
+  WORKSHOP_SETTINGS_UPDATED: 'Actualizó configuración del taller',
+  NOTIFICATION_SETTINGS_UPDATED: 'Cambió reglas de correos automáticos',
+  WEEKLY_REPORT_TOGGLED: 'Cambió preferencia de resumen semanal',
+  TEAM_MEMBER_INVITED: 'Invitó miembro al equipo',
+  CAMPAIGN_CREATED: 'Creó nueva campaña web',
+  CAMPAIGN_STATUS_UPDATED: 'Cambió estado de campaña',
+  AI_COMMERCIAL_PAUSED: 'Pausó asistentes IA comerciales',
+  AI_COMMERCIAL_RESUMED: 'Reactivó asistentes IA comerciales',
+  SECURITY_ALERTS_TOGGLED: 'Cambió alertas de ataque de Dante',
+  WEBHOOK_RETRY: 'Reintentó envío de correo/webhook',
+  AUDIT_CSV_EXPORTED: 'Exportó bitácora de auditoría (CSV)',
+  PRIVACY_DATA_EXPORTED: 'Descargó copia de datos personales (ARCO)',
+  PRIVACY_ACCOUNT_ANONYMIZED: 'Anonimizó cuenta por solicitud ARCO',
+  AUTH_REGISTER: 'Registró una cuenta nueva',
+  AUTH_PASSWORD_CHANGED: 'Cambió su contraseña',
+  PROFILE_UPDATED: 'Actualizó datos de su perfil',
+  DANTE_BLOCKED: 'Bloqueo preventivo del escudo Dante',
+};
+
+const ENTITY_LABELS: Record<string, string> = {
+  orders: 'Pedidos',
+  payments: 'Pagos',
+  quotes: 'Cotizaciones',
+  quote_requests: 'Solicitudes',
+  supplies: 'Insumos',
+  products_3d: 'Piezas 3D',
+  inventory_movements: 'Kardex',
+  supplier_invoices: 'Facturas',
+  campaigns: 'Campañas',
+  workshop_settings: 'Configuración',
+  team_invitations: 'Equipo',
+  users: 'Cuentas',
+  audit_logs: 'Auditoría',
+  n8n_webhook_log: 'Correos n8n',
+  account_deletion_requests: 'Privacidad ARCO',
+};
+
+function formatEventLabel(code?: string): string {
+  if (!code) return 'Evento registrado';
+  return EVENT_LABELS[code] || code.replace(/_/g, ' ').toLowerCase();
+}
+
+function formatEntityLabel(entity?: string): string {
+  if (!entity) return 'Sistema';
+  return ENTITY_LABELS[entity] || entity;
+}
+
 const RANGE_OPTIONS = [
   { value: '1d', label: 'Período: Hoy' },
   { value: '7d', label: 'Período: Últimos 7 días' },
@@ -225,13 +292,13 @@ export default function AdminAuditPage() {
                     <div className="min-w-0">
                       <p className="font-bold text-[var(--text-primary)]">
                         {isWebhook
-                          ? `${item.workflowCode} · ${item.eventName}`
-                          : `${item.actorName || 'Sistema'} · ${item.eventCode}`}
+                          ? `${item.workflowCode} · ${formatEventLabel(item.eventName)}`
+                          : `${item.actorName || 'Sistema'} · ${formatEventLabel(item.eventCode)}`}
                       </p>
                       <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                         {isWebhook
                           ? `HTTP ${item.httpStatus ?? '—'} · Reintentos: ${item.retryCount ?? 0}`
-                          : `Rol: ${item.actorRole} · Entidad: ${item.entityType} · ${item.id}`}
+                          : `${formatEntityLabel(item.entityType)} · Rol ${item.actorRole} · ${item.id}`}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -255,7 +322,7 @@ export default function AdminAuditPage() {
                             : 'badge-info'
                         }
                       >
-                        {isWebhook ? item.deliveryState : item.entityType}
+                        {isWebhook ? item.deliveryState : formatEntityLabel(item.entityType)}
                       </span>
                     </div>
                   </div>
