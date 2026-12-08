@@ -6,7 +6,9 @@ const env = require('../config/env');
 const { AppError } = require('../utils/errors');
 
 const PRIVATE_BUCKET = env.supabasePrivateBucket || 'vertice-private';
+const PUBLIC_BUCKET = process.env.SUPABASE_PUBLIC_BUCKET || 'vertice-public';
 const LOCAL_PRIVATE_ROOT = path.resolve(__dirname, '../../uploads/private');
+let publicBucketVerified = false;
 
 function parseSupabaseStoragePath(storagePath) {
   const match = String(storagePath || '').match(/^supabase:\/\/([^/]+)\/(.+)$/);
@@ -170,8 +172,59 @@ async function removePrivateFileQuietly(storagePath) {
   }
 }
 
+async function ensurePublicBucket(client) {
+  if (publicBucketVerified) return true;
+  try {
+    const { data, error } = await client.storage.getBucket(PUBLIC_BUCKET);
+    if (!error && data) {
+      publicBucketVerified = true;
+      return true;
+    }
+    const { error: createErr } = await client.storage.createBucket(PUBLIC_BUCKET, {
+      public: true,
+    });
+    if (!createErr) {
+      publicBucketVerified = true;
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+async function uploadPublicCatalogImage({ buffer, contentType, ext }) {
+  const safeExt = String(ext || 'png').replace(/[^a-zA-Z0-9]/g, '');
+  const fileKey = `catalog/${crypto.randomUUID()}.${safeExt}`;
+  const client = getSupabaseAdmin();
+  if (client && !env.isTest) {
+    const ready = await ensurePublicBucket(client);
+    if (ready) {
+      const { error } = await client.storage
+        .from(PUBLIC_BUCKET)
+        .upload(fileKey, buffer, {
+          contentType,
+          upsert: false,
+          cacheControl: '31536000',
+        });
+      if (!error) {
+        const { data } = client.storage.from(PUBLIC_BUCKET).getPublicUrl(fileKey);
+        if (data?.publicUrl) {
+          return data.publicUrl;
+        }
+      }
+    }
+  }
+  const publicDir = path.resolve(__dirname, '../../../frontend/public/catalog/uploads');
+  fs.mkdirSync(publicDir, { recursive: true });
+  const fileName = path.basename(fileKey);
+  fs.writeFileSync(path.join(publicDir, fileName), buffer);
+  return `/catalog/uploads/${fileName}`;
+}
+
 module.exports = {
   uploadPrivateFile,
+  uploadPublicCatalogImage,
   readPrivateFile,
   getSignedDownloadUrl,
   removePrivateFileQuietly,

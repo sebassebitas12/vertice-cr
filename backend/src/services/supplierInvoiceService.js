@@ -8,11 +8,176 @@ const {
   Supply,
 } = require('../models');
 const { AppError } = require('../utils/errors');
+const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
 const storageService = require('./storageService');
 
 const AGENT_CODE = 'AG-04';
+const ELENA_TIMEOUT_MS = 22000;
+
+function tryParseJsonBlock(rawText) {
+  if (!rawText) return null;
+  const cleaned = String(rawText)
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+}
+
+async function extractInvoiceWithGemini(file) {
+  if (!env.geminiApiKey || !file?.buffer) return null;
+  const ext = (file.originalname || '').split('.').pop()?.toLowerCase() || '';
+  const mime =
+    file.mimetype && /^(application\/pdf|image\/(jpeg|jpg|png|webp))$/i.test(file.mimetype)
+      ? file.mimetype
+      : ext === 'pdf'
+      ? 'application/pdf'
+      : ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+      ? 'image/webp'
+      : 'image/jpeg';
+
+  const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    modelName
+  )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+
+  const prompt = `Sos Elena (AG-04), asistente contable de Vértice CR (Costa Rica).
+Leé el documento adjunto (factura, comprobante o recibo en PDF o imagen) y devolvé EXCLUSIVAMENTE un JSON válido sin texto extra ni markdown con este formato exacto:
+{
+  "supplierName": "Nombre del proveedor o emisor",
+  "supplierTaxId": "Cédula física o jurídica solo dígitos (o vacío si no aparece)",
+  "invoiceNumber": "Número de factura, consecutivo o código de comprobante",
+  "invoiceDate": "YYYY-MM-DD",
+  "currency": "CRC o USD",
+  "subtotalOrig": 0,
+  "discountOrig": 0,
+  "taxOrig": 0,
+  "totalOrig": 0,
+  "lines": [
+    {
+      "sku": "código o referencia corta",
+      "description": "nombre del producto o servicio",
+      "qty": 1,
+      "unitPriceOrig": 0,
+      "lineTotalOrig": 0
+    }
+  ]
+}
+Reglas:
+- Convertí montos como "₡764 400" o "110,500.00" a número puro (ej. 764400).
+- Si hay varias líneas de productos, incluí todas con su cantidad real y precio unitario.
+- Si el subtotal no aparece explícito pero sí el total y el IVA, calculá subtotalOrig = totalOrig - taxOrig.
+- Nunca inventés montos que no estén visibles en el documento.`;
+
+  const res = await safeExternalFetch(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: mime,
+                  data: file.buffer.toString('base64'),
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.1 },
+      }),
+    },
+    ELENA_TIMEOUT_MS
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const raw = parts.map((p) => p.text || '').join('\n').trim();
+  const obj = tryParseJsonBlock(raw);
+  if (!obj || typeof obj !== 'object') return null;
+
+  const lines = Array.isArray(obj.lines)
+    ? obj.lines
+        .filter((l) => l && (l.description || Number(l.lineTotalOrig) > 0))
+        .map((l, idx) => {
+          const qty = Math.max(1, Math.round(Number(l.qty || 1)));
+          const lineTotal = Math.max(0, Number(l.lineTotalOrig || 0));
+          const unitPrice =
+            Number(l.unitPriceOrig || 0) > 0
+              ? Number(l.unitPriceOrig)
+              : qty > 0 && lineTotal > 0
+              ? Math.round(lineTotal / qty)
+              : 0;
+          return {
+            sku: String(l.sku || `DOC-${idx + 1}`).slice(0, 40),
+            description: String(l.description || 'Insumo de factura').slice(0, 160),
+            qty,
+            unitPriceOrig: unitPrice,
+            lineTotalOrig: lineTotal > 0 ? lineTotal : unitPrice * qty,
+          };
+        })
+    : [];
+
+  const sumLines = lines.reduce((a, b) => a + b.lineTotalOrig, 0);
+  const totalOrig = Number(obj.totalOrig || 0) || sumLines;
+  const taxOrig = Number(obj.taxOrig || 0);
+  const discountOrig = Number(obj.discountOrig || 0);
+  const subtotalOrig =
+    Number(obj.subtotalOrig || 0) || Math.max(0, totalOrig - taxOrig + discountOrig);
+
+  if (totalOrig <= 0 && lines.length === 0) return null;
+
+  const tokensIn = Number(data?.usageMetadata?.promptTokenCount || 0);
+  const tokensOut = Number(data?.usageMetadata?.candidatesTokenCount || 0);
+
+  return {
+    parsed: {
+      supplierName: String(obj.supplierName || file.originalname.replace(/\.[^.]+$/, '')).slice(0, 140),
+      supplierTaxId: String(obj.supplierTaxId || '').replace(/[^\d-]/g, '').slice(0, 30),
+      invoiceNumber: String(obj.invoiceNumber || `DOC-${Date.now().toString().slice(-5)}`).slice(0, 60),
+      invoiceDate: /^\d{4}-\d{2}-\d{2}$/.test(String(obj.invoiceDate || ''))
+        ? String(obj.invoiceDate)
+        : new Date().toISOString().slice(0, 10),
+      currency: String(obj.currency || 'CRC').toUpperCase() === 'USD' ? 'USD' : 'CRC',
+      xmlRate: null,
+      subtotalOrig,
+      discountOrig,
+      taxOrig,
+      totalOrig,
+      lines:
+        lines.length > 0
+          ? lines
+          : [
+              {
+                sku: 'DOC-1',
+                description: `Compra según ${file.originalname}`.slice(0, 160),
+                qty: 1,
+                unitPriceOrig: totalOrig,
+                lineTotalOrig: totalOrig,
+              },
+            ],
+    },
+    modelName,
+    tokensIn,
+    tokensOut,
+    costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
+  };
+}
 
 function extractXmlTag(xml, tagName) {
   const re = new RegExp(`<[^>]*:?${tagName}\\b[^>]*>([\\s\\S]*?)<\\/[^>]*:?${tagName}>`, 'i');
@@ -151,6 +316,9 @@ async function extractAndCreateInvoice({
   let parsed = null;
   let extractionSource = 'manual';
   let filePath = null;
+  let aiTokensIn = 0;
+  let aiTokensOut = 0;
+  let aiCostUsd = 0;
 
   if (file && file.buffer) {
     const ext = (file.originalname || '').split('.').pop()?.toLowerCase() || 'bin';
@@ -158,31 +326,46 @@ async function extractAndCreateInvoice({
       parsed = parseHaciendaXml(file.buffer.toString('utf8'));
       extractionSource = 'hacienda-xml-v4.4';
     } else {
-      extractionSource = 'document-draft-elena';
-      const fallbackTotal = Number(manual?.totalOrig || 0);
-      parsed = {
-        supplierName: manual?.supplierName || file.originalname.replace(/\.[^.]+$/, ''),
-        supplierTaxId: manual?.supplierTaxId || '',
-        invoiceNumber: manual?.invoiceNumber || `DOC-${Date.now().toString().slice(-5)}`,
-        invoiceDate: manual?.invoiceDate || new Date().toISOString().slice(0, 10),
-        currency: manual?.currency === 'USD' ? 'USD' : 'CRC',
-        xmlRate: null,
-        subtotalOrig: fallbackTotal > 0 ? Math.round(fallbackTotal / 1.13) : 0,
-        discountOrig: 0,
-        taxOrig: fallbackTotal > 0 ? fallbackTotal - Math.round(fallbackTotal / 1.13) : 0,
-        totalOrig: fallbackTotal,
-        lines: Array.isArray(manual?.lines) && manual.lines.length > 0
-          ? manual.lines
-          : [
-              {
-                sku: 'FIL-NUEVO',
-                description: `Compra según ${file.originalname}`,
-                qty: 1,
-                unitPriceOrig: fallbackTotal,
-                lineTotalOrig: fallbackTotal,
-              },
-            ],
-      };
+      let geminiResult = null;
+      try {
+        geminiResult = await extractInvoiceWithGemini(file);
+      } catch {
+        geminiResult = null;
+      }
+
+      if (geminiResult?.parsed) {
+        parsed = geminiResult.parsed;
+        extractionSource = `gemini:${geminiResult.modelName}`;
+        aiTokensIn = geminiResult.tokensIn;
+        aiTokensOut = geminiResult.tokensOut;
+        aiCostUsd = geminiResult.costUsd;
+      } else {
+        extractionSource = 'document-draft-elena';
+        const fallbackTotal = Number(manual?.totalOrig || 0);
+        parsed = {
+          supplierName: manual?.supplierName || file.originalname.replace(/\.[^.]+$/, ''),
+          supplierTaxId: manual?.supplierTaxId || '',
+          invoiceNumber: manual?.invoiceNumber || `DOC-${Date.now().toString().slice(-5)}`,
+          invoiceDate: manual?.invoiceDate || new Date().toISOString().slice(0, 10),
+          currency: manual?.currency === 'USD' ? 'USD' : 'CRC',
+          xmlRate: null,
+          subtotalOrig: fallbackTotal > 0 ? Math.round(fallbackTotal / 1.13) : 0,
+          discountOrig: 0,
+          taxOrig: fallbackTotal > 0 ? fallbackTotal - Math.round(fallbackTotal / 1.13) : 0,
+          totalOrig: fallbackTotal,
+          lines: Array.isArray(manual?.lines) && manual.lines.length > 0
+            ? manual.lines
+            : [
+                {
+                  sku: 'FIL-NUEVO',
+                  description: `Compra según ${file.originalname}`,
+                  qty: 1,
+                  unitPriceOrig: fallbackTotal,
+                  lineTotalOrig: fallbackTotal,
+                },
+              ],
+        };
+      }
     }
 
     try {
@@ -282,9 +465,9 @@ async function extractAndCreateInvoice({
     session_id: row.invoice_number || row.id,
     input_summary: `Lectura factura ${parsed.supplierName} (${parsed.currency})`,
     output_summary: `${enrichedItems.length} líneas · Total ₡${toCrc(parsed.totalOrig)}`,
-    tokens_in: 0,
-    tokens_out: 0,
-    cost_usd: 0,
+    tokens_in: aiTokensIn,
+    tokens_out: aiTokensOut,
+    cost_usd: aiCostUsd,
     steps_count: 1,
     latency_ms: Math.max(1, Date.now() - startedAt),
     status: 'OK',

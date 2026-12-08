@@ -239,8 +239,9 @@ export default function QuoteModelPreview({
 
         const applyOrientationAndFit = (): { widthMm: number; heightMm: number; depthMm: number } | null => {
           orientGroup.position.set(0, 0, 0);
+          wrapper.position.set(0, 0, 0);
           wrapper.scale.setScalar(1);
-          orientGroup.updateMatrixWorld(true);
+          wrapper.updateMatrixWorld(true);
 
           const rawBox = new THREE.Box3().setFromObject(orientGroup);
           const rawSize = new THREE.Vector3();
@@ -263,6 +264,7 @@ export default function QuoteModelPreview({
           const targetExtent = 3.2;
           const normScale = targetExtent / maxDim;
           wrapper.scale.setScalar(normScale);
+          wrapper.updateMatrixWorld(true);
 
           scaledHeight = rawSize.y * normScale;
           targetY = Math.max(scaledHeight * 0.45, 0.25);

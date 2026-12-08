@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import CartDrawer from './components/shop/CartDrawer';
@@ -9,7 +9,6 @@ import VoiceReaderOverlay from './components/ui/VoiceReaderOverlay';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
 import { PreferencesProvider } from './context/PreferencesContext';
-import ComingNextPage from './pages/ComingNextPage';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ShopPage = lazy(() => import('./pages/ShopPage'));
@@ -157,11 +156,33 @@ function AppShell() {
               <Route
                 path="*"
                 element={
-                  <ComingNextPage
-                    blockLabel="Vértice CR"
-                    title="Página no encontrada"
-                    description="La ruta que abriste no existe en la tienda."
-                  />
+                  <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
+                    <div className="matte-card w-full rounded-2xl p-8">
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
+                        Error 404 · Vértice CR
+                      </p>
+                      <h1 className="mt-2 font-display text-2xl font-bold text-[var(--text-primary)]">
+                        Página no encontrada
+                      </h1>
+                      <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                        La ruta que abriste no existe en la tienda o fue movida.
+                      </p>
+                      <div className="mt-6 flex justify-center gap-3">
+                        <Link
+                          to="/tienda"
+                          className="btn-accent rounded-full px-5 py-2.5 text-sm font-semibold"
+                        >
+                          Ir a la tienda
+                        </Link>
+                        <Link
+                          to="/"
+                          className="btn-ghost rounded-full px-5 py-2.5 text-sm font-semibold"
+                        >
+                          Inicio
+                        </Link>
+                      </div>
+                    </div>
+                  </main>
                 }
               />
             </Routes>

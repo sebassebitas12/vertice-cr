@@ -228,7 +228,7 @@ async function handleGoogleCallback({
     }
 
     const roles = (user.roles || []).map((r) => r.code);
-    const { rawToken: refreshToken } = await createRefreshSession({
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -250,6 +250,7 @@ async function handleGoogleCallback({
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {

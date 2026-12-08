@@ -106,8 +106,14 @@ async function advanceOrderStatus(req, res, next) {
         deliveryMethod: order.deliveryMethod,
         trackingCode: order.trackingCode || null,
         totalCrc: order.totalCrc,
+        taxIvaCrc: order.taxIvaCrc || 0,
         customerEmail: order.customer?.email || null,
         customerName: order.customer?.fullName || null,
+        items: (order.items || []).map((i) => ({
+          label: i.itemLabel,
+          qty: i.qty,
+          unitPriceCrc: i.unitPriceCrc,
+        })),
       },
     });
     res.status(200).json({ order });
@@ -318,6 +324,141 @@ async function listProducts(req, res, next) {
   try {
     const data = await catalogService.listAdminProducts(req.query);
     res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function uploadCatalogImage(req, res, next) {
+  try {
+    if (!req.file || !req.file.buffer) {
+      throw new AppError('Seleccioná una imagen JPG, PNG o WEBP', 400, 'IMAGE_REQUIRED');
+    }
+    const { validateImageBuffer } = require('../utils/fileValidator');
+    const storageService = require('../services/storageService');
+    const sig = validateImageBuffer(req.file.buffer, { allowPdf: false });
+    const imageUrl = await storageService.uploadPublicCatalogImage({
+      buffer: req.file.buffer,
+      contentType: sig.mime,
+      ext: sig.ext,
+    });
+    res.status(201).json({ imageUrl });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function generateProductAiDraft(req, res, next) {
+  try {
+    const { name, notes = '' } = req.body;
+    const env = require('../config/env');
+    const { safeExternalFetch } = require('../utils/ssrfGuard');
+    const categories = [
+      'Escritorio y Setup',
+      'Hogar y Decoración',
+      'Coleccionables y Gaming',
+      'Organización y Taller',
+      'Electrónica y Makers',
+      'Ciclismo, Auto y Acción',
+      'Accesorios y Llaveros',
+      'Repuestos Técnicos',
+    ];
+    const cleanText = `${name} ${notes}`.toLowerCase();
+    let fallbackCategory = 'Organización y Taller';
+    let fallbackPolymer = 'PLA+';
+    if (/gamer|ps5|xbox|control|switch|beyblade|figura|coleccion|gpu|headset/.test(cleanText)) {
+      fallbackCategory = 'Coleccionables y Gaming';
+    } else if (/maceta|lampara|florero|hogar|decoracion|sala|cuarto/.test(cleanText)) {
+      fallbackCategory = 'Hogar y Decoración';
+    } else if (/escritorio|setup|monitor|laptop|cable|mouse|audifono/.test(cleanText)) {
+      fallbackCategory = 'Escritorio y Setup';
+      fallbackPolymer = 'PETG';
+    } else if (/casco|moto|bici|auto|carro|exterior/.test(cleanText)) {
+      fallbackCategory = 'Ciclismo, Auto y Acción';
+      fallbackPolymer = 'ASA';
+    } else if (/raspberry|arduino|sensor|electronica|carcasa/.test(cleanText)) {
+      fallbackCategory = 'Electrónica y Makers';
+      fallbackPolymer = 'PETG';
+    } else if (/llavero|accesorio|funda/.test(cleanText)) {
+      fallbackCategory = 'Accesorios y Llaveros';
+    } else if (/repuesto|engranaje|soporte|tapa|broche/.test(cleanText)) {
+      fallbackCategory = 'Repuestos Técnicos';
+      fallbackPolymer = 'PETG';
+    }
+
+    const skuBase = name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toUpperCase()
+      .slice(0, 14);
+
+    let draft = {
+      sku: `P3D-${skuBase || 'PIEZA'}-${Date.now().toString().slice(-3)}`,
+      category: fallbackCategory,
+      defaultPolymer: fallbackPolymer,
+      description: `${name.trim()} impreso en 3D con acabado limpio en ${fallbackPolymer}. Ideal para uso diario, fabricado bajo pedido en nuestro taller de Desamparados, Costa Rica.`,
+      estHours: 2.5,
+      unitCostCrc: 4200,
+      basePriceCrc: 9500,
+    };
+
+    if (env.geminiApiKey) {
+      try {
+        const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName
+        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+        const prompt = `Sos el asistente de catálogo de Vértice CR (taller de impresión 3D en Costa Rica).
+Generá la ficha comercial para la nueva pieza 3D: "${name}"${notes ? ` (detalles: ${notes})` : ''}.
+Elegí category EXCLUSIVAMENTE de esta lista exacta: ${categories.join(' | ')}.
+Elegí defaultPolymer EXCLUSIVAMENTE de: PLA+ | PETG | ASA | ABS | TPU.
+Escribí una descripción profesional, clara y concisa en español de Costa Rica (máximo 220 caracteres, sin jerga ni emojis).
+Devolvé EXCLUSIVAMENTE JSON válido:
+{"category":"...","defaultPolymer":"PLA+","description":"...","estHours":2.5,"unitCostCrc":4200,"basePriceCrc":9500}`;
+        const aiRes = await safeExternalFetch(
+          url,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.3 },
+            }),
+          },
+          12000
+        );
+        if (aiRes.ok) {
+          const data = await aiRes.json();
+          const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+          const m = raw.match(/\{[\s\S]*\}/);
+          if (m) {
+            const parsed = JSON.parse(m[0]);
+            if (categories.includes(parsed.category)) draft.category = parsed.category;
+            if (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(parsed.defaultPolymer)) {
+              draft.defaultPolymer = parsed.defaultPolymer;
+            }
+            if (typeof parsed.description === 'string' && parsed.description.trim().length >= 15) {
+              draft.description = parsed.description.trim().slice(0, 400);
+            }
+            if (Number(parsed.estHours) > 0.2 && Number(parsed.estHours) <= 48) {
+              draft.estHours = Number(Number(parsed.estHours).toFixed(1));
+            }
+            if (Number(parsed.unitCostCrc) >= 500) {
+              draft.unitCostCrc = Math.round(Number(parsed.unitCostCrc));
+            }
+            if (Number(parsed.basePriceCrc) >= 1500) {
+              draft.basePriceCrc = Math.ceil(Number(parsed.basePriceCrc) / 100) * 100;
+            }
+          }
+        }
+      } catch {
+        // Usa fallback técnico limpio
+      }
+    }
+
+    res.status(200).json({ draft });
   } catch (err) {
     next(err);
   }
@@ -819,6 +960,8 @@ module.exports = {
   createSupply,
   updateSupply,
   listProducts,
+  uploadCatalogImage,
+  generateProductAiDraft,
   createProduct,
   updateProduct,
   toggleProductPublish,

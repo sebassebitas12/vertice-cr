@@ -145,7 +145,7 @@ async function register({
     }
 
     const roles = ['cliente'];
-    const { rawToken: refreshToken } = await createRefreshSession({
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -167,6 +167,7 @@ async function register({
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {
@@ -233,7 +234,7 @@ async function login({ email, password, ip = null, userAgent = null }) {
     };
   }
 
-  const { rawToken: refreshToken } = await createRefreshSession({
+  const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
     userId: user.id,
     userAgent,
     ip,
@@ -252,6 +253,7 @@ async function login({ email, password, ip = null, userAgent = null }) {
     userId: user.id,
     email: user.email,
     roles,
+    sessionFamilyId: refreshRecord.family_id,
   });
 
   return {
@@ -290,7 +292,7 @@ async function verifyMfaLogin({ challengeToken, code, ip = null, userAgent = nul
     });
 
     const roles = (user.roles || []).map((r) => r.code);
-    const { rawToken: refreshToken } = await createRefreshSession({
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -312,6 +314,7 @@ async function verifyMfaLogin({ challengeToken, code, ip = null, userAgent = nul
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {
