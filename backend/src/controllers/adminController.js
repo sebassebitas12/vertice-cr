@@ -3,6 +3,8 @@ const quoteService = require('../services/quoteService');
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
 const communityService = require('../services/communityService');
+const { estimateQuoteForWorkshop } = require('../services/aiQuoteEstimatorService');
+const { runInventoryAssistant: runInventoryAssistantService } = require('../services/aiInventoryAnalystService');
 const { generateOrderInvoicePdf } = require('../services/invoicePdfService');
 
 function actorCtx(req) {
@@ -366,6 +368,30 @@ async function moderateQuestion(req, res, next) {
   }
 }
 
+async function estimateQuoteWithAi(req, res, next) {
+  try {
+    const result = await estimateQuoteForWorkshop({
+      quoteRequestId: req.params.id,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function runInventoryAssistant(req, res, next) {
+  try {
+    const result = await runInventoryAssistantService({
+      question: req.body?.question || '',
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDashboardSummary,
   listOrders,
@@ -396,4 +422,6 @@ module.exports = {
   lookupTaxpayer,
   listQuestions,
   moderateQuestion,
+  estimateQuoteWithAi,
+  runInventoryAssistant,
 };

@@ -63,7 +63,9 @@ export default function Navbar() {
 
   const isEs = locale === 'es';
   const isStaff =
-    Boolean(user?.roles?.includes('taller')) || Boolean(user?.roles?.includes('admin'));
+    Boolean(user?.roles?.includes('taller')) ||
+    Boolean(user?.roles?.includes('admin')) ||
+    Boolean(user?.roles?.includes('auditor'));
 
   const labels = {
     home: isEs ? 'Inicio' : 'Home',
@@ -392,7 +394,7 @@ export default function Navbar() {
                   </Link>
                   {isStaff && (
                     <Link
-                      to="/taller"
+                      to="/panel"
                       onClick={closeMenus}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
                     >
