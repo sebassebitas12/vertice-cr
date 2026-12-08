@@ -99,7 +99,15 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>(SINPE_REJECTION_REASONS[0]);
   const [showRejectBox, setShowRejectBox] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [trackingDraft, setTrackingDraft] = useState('');
+
+  const isPendingSinpePayment = (pay: AdminOrder['latestPayment']) =>
+    Boolean(
+      pay &&
+        pay.method === 'SINPE' &&
+        (pay.status === 'PENDIENTE' || pay.status === 'PENDIENTE_VERIFICACION')
+    );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -136,6 +144,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     if (selectedOrder) {
       setTrackingDraft(selectedOrder.trackingCode || '');
       setShowRejectBox(false);
+      setConfirmCancelOpen(false);
     }
   }, [selectedOrder]);
 
@@ -225,7 +234,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const sinpePendingTotalCrc = useMemo(
     () =>
       orders
-        .filter((o) => o.latestPayment?.status === 'PENDIENTE_VERIFICACION')
+        .filter((o) => isPendingSinpePayment(o.latestPayment))
         .reduce((acc, o) => acc + o.totalCrc, 0),
     [orders]
   );
@@ -499,9 +508,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </div>
             ) : (
               orders.map((order) => {
-                const isPendingSinpe =
-                  order.latestPayment?.method === 'SINPE' &&
-                  order.latestPayment?.status === 'PENDIENTE_VERIFICACION';
+                const isPendingSinpe = isPendingSinpePayment(order.latestPayment);
                 const itemsSummary =
                   order.items.length > 0
                     ? order.items.map((i) => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.itemLabel}`).join(' + ')
@@ -791,9 +798,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
             </div>
 
             {/* Comprobante SINPE pendiente */}
-            {selectedOrder.latestPayment &&
-              selectedOrder.latestPayment.method === 'SINPE' &&
-              selectedOrder.latestPayment.status === 'PENDIENTE_VERIFICACION' && (
+            {isPendingSinpePayment(selectedOrder.latestPayment) && selectedOrder.latestPayment && (
                 <div className="mt-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)] p-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
@@ -872,6 +877,14 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 </div>
               )}
 
+            {/* Aviso si es PayPal pendiente de captura */}
+            {selectedOrder.status === 'PENDIENTE_PAGO' &&
+              selectedOrder.latestPayment?.method !== 'SINPE' && (
+                <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-4 text-xs text-[var(--text-secondary)]">
+                  Este pedido inició con <strong>PayPal</strong> y el cliente aún no completó la confirmación del cobro. Cuando PayPal confirme, pasará automáticamente a <strong>Pagado</strong>.
+                </div>
+              )}
+
             {/* Avance de orden en taller */}
             <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -900,22 +913,61 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     Este pedido ya se encuentra en estado final.
                   </p>
                 ) : (
-                  (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).map((nextStatus) => (
-                    <button
-                      key={nextStatus}
-                      type="button"
-                      disabled={busyId === selectedOrder.id}
-                      onClick={() => handleAdvanceStatus(selectedOrder, nextStatus)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                        nextStatus === 'CANCELADO'
-                          ? 'border border-[var(--status-danger)]/40 text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10'
-                          : 'btn-accent'
-                      }`}
-                    >
-                      <span>Pasar a {ORDER_STATUS_LABELS[nextStatus] || nextStatus}</span>
-                      {nextStatus !== 'CANCELADO' && <ArrowRight className="h-3.5 w-3.5" />}
-                    </button>
-                  ))
+                  (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).map((nextStatus) =>
+                    nextStatus === 'CANCELADO' ? (
+                      !confirmCancelOpen ? (
+                        <button
+                          key={nextStatus}
+                          type="button"
+                          onClick={() => setConfirmCancelOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--status-danger)]/40 px-3.5 py-2 text-xs font-semibold text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/10"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Cancelar pedido
+                        </button>
+                      ) : (
+                        <div
+                          key={nextStatus}
+                          className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-danger)]/50 bg-[var(--status-danger)]/10 p-3 text-xs"
+                        >
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            ¿Seguro que querés cancelar {selectedOrder.orderCode}? Esta acción no se puede deshacer.
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelOpen(false)}
+                              className="btn-ghost rounded-lg px-3 py-1.5 text-xs"
+                            >
+                              No, mantener
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === selectedOrder.id}
+                              onClick={() => {
+                                setConfirmCancelOpen(false);
+                                handleAdvanceStatus(selectedOrder, 'CANCELADO');
+                              }}
+                              className="rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Sí, cancelar pedido
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    ) : (
+                      <button
+                        key={nextStatus}
+                        type="button"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() => handleAdvanceStatus(selectedOrder, nextStatus)}
+                        className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition"
+                      >
+                        <span>Pasar a {ORDER_STATUS_LABELS[nextStatus] || nextStatus}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    )
+                  )
                 )}
               </div>
             </div>
