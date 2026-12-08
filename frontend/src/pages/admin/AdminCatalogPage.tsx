@@ -1,0 +1,1286 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Bot,
+  Boxes,
+  Download,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import {
+  askInventoryAssistant,
+  createAdminProduct,
+  createAdminSupply,
+  fetchAdminProducts,
+  fetchAdminSupplies,
+  fetchKardexMovements,
+  getKardexExportCsvUrl,
+  KARDEX_REASONS,
+  recordKardexMovement,
+  toggleAdminProductPublish,
+  updateAdminSupply,
+  type AdminProduct,
+  type AdminSuppliesResponse,
+  type AdminSupply,
+  type InventoryAssistantResponse,
+  type KardexMovement,
+  type KardexReasonCode,
+} from '../../api/adminApi';
+import AdminLayout from '../../components/admin/AdminLayout';
+import CustomSelect from '../../components/ui/CustomSelect';
+import { formatCrc } from '../../utils/format';
+
+type CatalogTab = 'supplies' | 'products' | 'kardex';
+type StockFilter = 'all' | 'low' | 'critical' | 'ok';
+
+const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ASA', 'TPU', 'Repuestos'] as const;
+
+const STOCK_FILTER_OPTIONS = [
+  { value: 'all', label: 'Todos los estados' },
+  { value: 'low', label: 'Bajo mínimo y críticos' },
+  { value: 'critical', label: 'Solo críticos (≤ 1 ud.)' },
+  { value: 'ok', label: 'Óptimos' },
+];
+
+export default function AdminCatalogPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = (searchParams.get('tab') as CatalogTab) || 'supplies';
+  const initialStock = (searchParams.get('stock') as StockFilter) || 'all';
+
+  const [tab, setTab] = useState<CatalogTab>(initialTab);
+  const [stockFilter, setStockFilter] = useState<StockFilter>(initialStock);
+  const [polymerChip, setPolymerChip] = useState<string>('Todos');
+  const [search, setSearch] = useState(searchParams.get('q') || '');
+  const [sortByInvested, setSortByInvested] = useState(false);
+
+  const [suppliesData, setSuppliesData] = useState<AdminSuppliesResponse | null>(null);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [kardex, setKardex] = useState<KardexMovement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Modal Ajustar Stock (Kardex)
+  const [adjustSupply, setAdjustSupply] = useState<AdminSupply | null>(null);
+  const [adjustReason, setAdjustReason] = useState<KardexReasonCode>('SUPPLIER_RESTOCK');
+  const [adjustQty, setAdjustQty] = useState<number>(5);
+  const [adjustNotes, setAdjustNotes] = useState<string>('');
+
+  // Modal Editar Insumo (sin stock_qty directo)
+  const [editSupply, setEditSupply] = useState<AdminSupply | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCost, setEditCost] = useState(0);
+  const [editPrice, setEditPrice] = useState(0);
+  const [editMinStock, setEditMinStock] = useState(3);
+
+  // Modal Crear Nuevo (Insumo o Pieza 3D)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newSku, setNewSku] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newPolymer, setNewPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
+  const [newCost, setNewCost] = useState(9500);
+  const [newPrice, setNewPrice] = useState(12500);
+  const [newStock, setNewStock] = useState(5);
+  const [newMinStock, setNewMinStock] = useState(3);
+  const [newCategory, setNewCategory] = useState('Organizadores');
+  const [newEstHours, setNewEstHours] = useState(2);
+
+  // Panel AG-05 Bruno (Analista de Bodega)
+  const [brunoOpen, setBrunoOpen] = useState(false);
+  const [brunoQuestion, setBrunoQuestion] = useState('');
+  const [brunoLoading, setBrunoLoading] = useState(false);
+  const [brunoData, setBrunoData] = useState<InventoryAssistantResponse | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [sRes, pRes, kRes] = await Promise.all([
+        fetchAdminSupplies(),
+        fetchAdminProducts(),
+        fetchKardexMovements(60),
+      ]);
+      setSuppliesData(sRes);
+      setProducts(pRes.items);
+      setKardex(kRes.items);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos cargar el inventario',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleTabChange = (next: CatalogTab) => {
+    setTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const supplies = useMemo(() => suppliesData?.items || [], [suppliesData]);
+
+  const totalUnits = useMemo(
+    () => supplies.reduce((acc, s) => acc + Number(s.stockQty || 0), 0),
+    [supplies]
+  );
+
+  const filteredSupplies = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = supplies.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q) && !s.sku.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (polymerChip === 'Repuestos') {
+        if (s.supplyType === 'FILAMENTO') return false;
+      } else if (polymerChip !== 'Todos') {
+        if (String(s.polymer || '').toUpperCase() !== polymerChip.toUpperCase()) return false;
+      }
+      if (stockFilter === 'critical') return s.stockQty <= 1;
+      if (stockFilter === 'low') return s.stockQty <= s.minStock;
+      if (stockFilter === 'ok') return s.stockQty > s.minStock;
+      return true;
+    });
+
+    if (sortByInvested) {
+      return [...list].sort((a, b) => b.stockQty * b.costCrc - a.stockQty * a.costCrc);
+    }
+    return list;
+  }, [supplies, search, polymerChip, stockFilter, sortByInvested]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.sku || '').toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    );
+  }, [products, search]);
+
+  const openAdjustModal = (supply: AdminSupply, defaultDelta = 5) => {
+    setAdjustSupply(supply);
+    setAdjustReason(defaultDelta > 0 ? 'SUPPLIER_RESTOCK' : 'PRODUCTION_CONSUMPTION');
+    setAdjustQty(Math.abs(defaultDelta));
+    setAdjustNotes('');
+  };
+
+  const selectedReasonMeta = useMemo(
+    () => KARDEX_REASONS.find((r) => r.value === adjustReason) || KARDEX_REASONS[0],
+    [adjustReason]
+  );
+
+  const computedDelta =
+    selectedReasonMeta.sign === -1
+      ? -Math.abs(adjustQty)
+      : selectedReasonMeta.sign === 1
+      ? Math.abs(adjustQty)
+      : adjustQty;
+
+  const handleApplyMovement = async () => {
+    if (!adjustSupply) return;
+    if (computedDelta === 0) {
+      setFeedback({ type: 'err', text: 'La cantidad del ajuste debe ser distinta de 0.' });
+      return;
+    }
+    if (adjustSupply.stockQty + computedDelta < 0) {
+      setFeedback({
+        type: 'err',
+        text: 'El nuevo saldo no puede quedar negativo. Revisá la cantidad.',
+      });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await recordKardexMovement({
+        supplyId: adjustSupply.id,
+        reasonCode: adjustReason,
+        qtyDelta: computedDelta,
+        notes: adjustNotes.trim() || undefined,
+      });
+      setFeedback({
+        type: 'ok',
+        text: `Kardex actualizado para ${adjustSupply.name} (${computedDelta > 0 ? '+' : ''}${computedDelta} ud.).`,
+      });
+      setAdjustSupply(null);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos registrar el movimiento',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openEditModal = (s: AdminSupply) => {
+    setEditSupply(s);
+    setEditName(s.name);
+    setEditCost(s.costCrc);
+    setEditPrice(s.priceCrc);
+    setEditMinStock(s.minStock);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editSupply) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await updateAdminSupply(editSupply.id, {
+        name: editName.trim(),
+        costCrc: editCost,
+        priceCrc: editPrice,
+        minStock: editMinStock,
+      });
+      setFeedback({ type: 'ok', text: `Datos de ${editName.trim()} actualizados.` });
+      setEditSupply(null);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos actualizar el insumo',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || !newSku.trim()) {
+      setFeedback({ type: 'err', text: 'Completá el nombre y el código SKU.' });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      if (tab === 'products') {
+        const slug = newName
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        await createAdminProduct({
+          slug: `${slug}-${Date.now().toString().slice(-4)}`,
+          sku: newSku.trim(),
+          name: newName.trim(),
+          category: newCategory.trim() || 'Organizadores',
+          defaultPolymer: newPolymer,
+          basePriceCrc: newPrice,
+          unitCostCrc: newCost,
+          estHours: newEstHours,
+          isPublished: false,
+        });
+        setFeedback({ type: 'ok', text: `Pieza 3D "${newName.trim()}" creada en borrador.` });
+      } else {
+        await createAdminSupply({
+          sku: newSku.trim(),
+          name: newName.trim(),
+          supplyType: 'FILAMENTO',
+          polymer: newPolymer,
+          costCrc: newCost,
+          priceCrc: newPrice,
+          stockQty: newStock,
+          minStock: newMinStock,
+        });
+        setFeedback({ type: 'ok', text: `Insumo "${newName.trim()}" agregado a bodega.` });
+      }
+      setCreateOpen(false);
+      setNewSku('');
+      setNewName('');
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos crear el registro',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePublish = async (p: AdminProduct) => {
+    setBusy(true);
+    try {
+      await toggleAdminProductPublish(p.id, !p.isPublished);
+      setFeedback({
+        type: 'ok',
+        text: `"${p.name}" ${!p.isPublished ? 'publicada en /tienda' : 'ocultada de la tienda'}.`,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos cambiar la visibilidad',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAskBruno = async (customQ?: string) => {
+    setBrunoOpen(true);
+    setBrunoLoading(true);
+    try {
+      const res = await askInventoryAssistant(customQ ?? brunoQuestion);
+      setBrunoData(res);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Bruno no pudo analizar el inventario',
+      });
+    } finally {
+      setBrunoLoading(false);
+    }
+  };
+
+  const headerCenter = (
+    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+      <button
+        type="button"
+        onClick={() => handleTabChange('supplies')}
+        className={`rounded-full px-3 py-1 font-medium transition ${
+          tab === 'supplies'
+            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        Filamentos e insumos ({supplies.length})
+      </button>
+      <button
+        type="button"
+        onClick={() => handleTabChange('products')}
+        className={`rounded-full px-3 py-1 font-medium transition ${
+          tab === 'products'
+            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        Piezas 3D ({products.length})
+      </button>
+      <button
+        type="button"
+        onClick={() => handleTabChange('kardex')}
+        className={`rounded-full px-3 py-1 font-medium transition ${
+          tab === 'kardex'
+            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        Kardex
+      </button>
+    </div>
+  );
+
+  const headerRight = (
+    <>
+      <button
+        type="button"
+        onClick={() => handleAskBruno('')}
+        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
+      >
+        <Bot className="h-3.5 w-3.5" />
+        Bruno IA (bodega)
+      </button>
+      <button
+        type="button"
+        onClick={() => setCreateOpen(true)}
+        className="btn-accent inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        {tab === 'products' ? 'Nueva pieza 3D' : 'Nuevo insumo'}
+      </button>
+    </>
+  );
+
+  return (
+    <AdminLayout
+      title="Catálogo e inventario"
+      headerCenter={headerCenter}
+      headerRight={headerRight}
+    >
+      {feedback && (
+        <div
+          role="status"
+          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === 'ok'
+              ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 text-[var(--text-primary)]'
+              : 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--text-primary)]'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Cerrar aviso"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Panel desplegable de AG-05 Bruno (Analista de Bodega) */}
+      {brunoOpen && (
+        <section className="mb-5 rounded-2xl border border-[var(--accent)]/45 bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                  Bruno · Analista de Bodega (AG-05)
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Consultá reposición sugerida y rotación sobre el Kardex real.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBrunoOpen(false)}
+              aria-label="Cerrar panel de Bruno"
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAskBruno(brunoQuestion);
+            }}
+            className="mt-3 flex gap-2"
+          >
+            <input
+              type="text"
+              value={brunoQuestion}
+              onChange={(e) => setBrunoQuestion(e.target.value)}
+              placeholder="Ej: ¿Cuánto necesito invertir para reponer los filamentos críticos?"
+              className="input-matte flex-1 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={brunoLoading}
+              className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {brunoLoading ? 'Analizando...' : 'Consultar'}
+            </button>
+          </form>
+
+          {brunoData && (
+            <div className="mt-3.5 space-y-3">
+              <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed text-[var(--text-primary)]">
+                {brunoData.answer}
+              </p>
+              {brunoData.reorderPlan.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {brunoData.reorderPlan.slice(0, 6).map((item) => (
+                    <div
+                      key={item.supplyId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--text-primary)]">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Stock {item.stockQty} · Pedir +{item.recommendedOrderQty} (
+                          {formatCrc(item.estimatedCostCrc)})
+                        </p>
+                      </div>
+                      <span
+                        className={item.urgency === 'CRITICO' ? 'badge-danger' : 'badge-warn'}
+                      >
+                        {item.urgency === 'CRITICO' ? 'Crítico' : 'Bajo'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 3 Tarjetas KPI clicables (Mockup 12) */}
+      {tab === 'supplies' && (
+        <section className="mb-5 grid gap-3 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => {
+              setStockFilter('all');
+              setSortByInvested(false);
+            }}
+            className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+          >
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span>Stock disponible en bodega</span>
+              <span className="font-semibold text-[var(--status-ok)]">
+                {suppliesData?.summary.totalSkus ?? 0} productos
+              </span>
+            </div>
+            <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+              {totalUnits} unidades
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Total de bobinas y repuestos listos para vender o imprimir
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStockFilter('low');
+              setSortByInvested(false);
+            }}
+            className={`matte-card rounded-2xl p-4 text-left transition ${
+              (suppliesData?.summary.lowOrCriticalCount ?? 0) > 0
+                ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)]/20'
+                : 'hover:border-[var(--accent)]/40'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span>Por agotarse (pedir pronto)</span>
+              <span className="font-semibold text-[var(--status-danger)]">Bajo mínimo</span>
+            </div>
+            <p className="mt-2 text-2xl font-bold text-[var(--accent)]">
+              {suppliesData?.summary.lowOrCriticalCount ?? 0} productos
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Clic para filtrar solo los insumos que requieren reposición
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStockFilter('all');
+              setSortByInvested((v) => !v);
+            }}
+            className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+          >
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span>Dinero invertido en stock</span>
+              <span className="text-[var(--text-muted)]">Costo compra</span>
+            </div>
+            <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+              {formatCrc(suppliesData?.summary.investedTotalCrc ?? 0)}
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {sortByInvested
+                ? 'Ordenado de mayor a menor valor invertido'
+                : 'Valor total actual de tu inventario en bodega'}
+            </p>
+          </button>
+        </section>
+      )}
+
+      {/* Pestaña 1: Filamentos e insumos */}
+      {tab === 'supplies' && (
+        <section className="matte-card rounded-2xl p-4 sm:p-5">
+          {/* Barra FILTRAR */}
+          <div className="flex flex-col gap-3 border-b border-[var(--hairline)] pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar producto o código..."
+                  className="input-matte w-full rounded-xl py-2 pl-8 pr-3 text-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {POLYMER_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setPolymerChip(chip)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                      polymerChip === chip
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
+                        : 'border border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="w-full sm:w-56">
+              <CustomSelect
+                value={stockFilter}
+                onChange={(v) => setStockFilter(v as StockFilter)}
+                options={STOCK_FILTER_OPTIONS}
+              />
+            </div>
+          </div>
+
+          {/* Tabla escritorio */}
+          <div className="mt-4 hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--hairline)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  <th className="pb-2.5 pr-3">Insumo / SKU</th>
+                  <th className="pb-2.5 px-3">Polímero</th>
+                  <th className="pb-2.5 px-3">Precio</th>
+                  <th className="pb-2.5 px-3">Existencia</th>
+                  <th className="pb-2.5 px-3">Estado</th>
+                  <th className="pb-2.5 pl-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--hairline)]">
+                {loading && filteredSupplies.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-[var(--text-muted)]">
+                      Cargando inventario...
+                    </td>
+                  </tr>
+                ) : filteredSupplies.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-[var(--text-muted)]">
+                      No hay insumos que coincidan con este filtro.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredSupplies.map((s) => {
+                    const isCritical = s.stockQty <= 1;
+                    const isLow = !isCritical && s.stockQty <= s.minStock;
+                    return (
+                      <tr key={s.id} className="hover:bg-[var(--bg-elevated)]/40">
+                        <td className="py-3 pr-3">
+                          <p className="font-semibold text-[var(--text-primary)]">{s.name}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            {s.sku}
+                            {s.diameterMm ? ` · ${s.diameterMm} mm` : ''}
+                          </p>
+                        </td>
+                        <td className="py-3 px-3 text-[var(--text-secondary)]">
+                          {s.polymer || s.supplyType}
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">
+                          {formatCrc(s.priceCrc)}
+                        </td>
+                        <td className="py-3 px-3">
+                          <p
+                            className={`font-bold ${
+                              isCritical
+                                ? 'text-[var(--status-danger)]'
+                                : isLow
+                                ? 'text-[var(--accent)]'
+                                : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {s.stockQty} uds.
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            Mínimo: {s.minStock}
+                          </p>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={
+                              isCritical
+                                ? 'badge-danger'
+                                : isLow
+                                ? 'badge-warn'
+                                : 'badge-success'
+                            }
+                          >
+                            {isCritical ? 'Crítico · Reponer' : isLow ? 'Bajo mínimo' : 'Óptimo'}
+                          </span>
+                        </td>
+                        <td className="py-3 pl-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openAdjustModal(s, 5)}
+                              className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
+                            >
+                              Ajustar stock
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(s)}
+                              className="btn-ghost inline-flex items-center gap-1 rounded-lg border border-[var(--hairline)] px-2.5 py-1.5 text-xs"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Editar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Tarjetas rápidas móvil (390 px · Mockup 12) */}
+          <div className="mt-4 space-y-2.5 md:hidden">
+            {filteredSupplies.map((s) => {
+              const isCritical = s.stockQty <= 1;
+              const isLow = !isCritical && s.stockQty <= s.minStock;
+              return (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {s.name}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {s.sku} · {formatCrc(s.priceCrc)} · Mín. {s.minStock}
+                      </p>
+                    </div>
+                    <span
+                      className={
+                        isCritical ? 'badge-danger' : isLow ? 'badge-warn' : 'badge-success'
+                      }
+                    >
+                      {s.stockQty} ud.
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(s)}
+                      className="btn-ghost rounded-lg border border-[var(--hairline)] px-3 py-1.5 text-xs"
+                    >
+                      Editar
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openAdjustModal(s, -1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-sm font-bold"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAdjustModal(s, 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-sm font-bold text-[var(--accent)]"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between border-t border-[var(--hairline)] pt-3 text-[11px] text-[var(--text-muted)]">
+            <span>
+              Mostrando {filteredSupplies.length} de {supplies.length} insumos
+            </span>
+            <span>Cada cambio genera un registro inmutable en el Kardex</span>
+          </div>
+        </section>
+      )}
+
+      {/* Pestaña 2: Piezas 3D */}
+      {tab === 'products' && (
+        <section className="matte-card rounded-2xl p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar pieza 3D o categoría..."
+                className="input-matte w-full rounded-xl py-2 pl-8 pr-3 text-xs"
+              />
+            </div>
+            <p className="text-xs text-[var(--text-muted)]">
+              Publicar u ocultar refleja al instante en la tienda pública.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {filteredProducts.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">{p.name}</p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {p.category} · {p.defaultPolymer} · {formatCrc(p.basePriceCrc)} · {p.estHours} h
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={p.isPublished ? 'badge-success' : 'badge-warn'}>
+                    {p.isPublished ? 'Publicada' : 'Oculta'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleTogglePublish(p)}
+                    className="btn-ghost rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {p.isPublished ? 'Ocultar' : 'Publicar'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Pestaña 3: Kardex inmutable (solo lectura) */}
+      {tab === 'kardex' && (
+        <section className="matte-card rounded-2xl p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-[var(--accent)]" />
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                  Historial de Kardex (solo lectura)
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Trazabilidad inmutable de entradas, salidas y conteos de bodega.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={loadData}
+                className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Actualizar
+              </button>
+              <a
+                href={getKardexExportCsvUrl()}
+                className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Exportar Kardex CSV
+              </a>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {kardex.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[var(--text-muted)]">
+                Aún no hay movimientos registrados en el Kardex.
+              </p>
+            ) : (
+              kardex.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/55 p-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      {m.supplyName || m.sku || 'Insumo'}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {m.reasonCode} · {m.actorName}
+                      {m.notes ? ` · ${m.notes}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className={m.qtyDelta > 0 ? 'badge-success' : 'badge-danger'}>
+                      {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta} ud.
+                    </span>
+                    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                      {new Date(m.createdAt).toLocaleString('es-CR', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Modal Ajustar stock (Kardex controlado) */}
+      {adjustSupply && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setAdjustSupply(null)}
+        >
+          <div
+            role="dialog"
+            aria-label={`Ajustar stock de ${adjustSupply.name}`}
+            className="matte-card w-full max-w-md rounded-2xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  Ajustar stock en Kardex
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {adjustSupply.name} (actual: {adjustSupply.stockQty} uds.)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdjustSupply(null)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                  Motivo predefinido *
+                </label>
+                <CustomSelect
+                  value={adjustReason}
+                  onChange={(v) => setAdjustReason(v as KardexReasonCode)}
+                  options={KARDEX_REASONS.map((r) => ({ value: r.value, label: r.label }))}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                  Cantidad (unidades) *
+                </label>
+                <input
+                  type="number"
+                  value={adjustQty}
+                  onChange={(e) => setAdjustQty(Number(e.target.value) || 0)}
+                  className="input-matte w-full rounded-xl px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                  Nota o factura (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={adjustNotes}
+                  onChange={(e) => setAdjustNotes(e.target.value)}
+                  placeholder="Ej: Factura #4082 o conteo de viernes"
+                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs">
+                <span className="text-[var(--text-muted)]">Nuevo saldo calculado:</span>
+                <strong
+                  className={
+                    adjustSupply.stockQty + computedDelta < 0
+                      ? 'text-[var(--status-danger)]'
+                      : 'text-[var(--text-primary)]'
+                  }
+                >
+                  {adjustSupply.stockQty + computedDelta} uds.
+                </strong>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAdjustSupply(null)}
+                  className="btn-ghost rounded-xl px-4 py-2 text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleApplyMovement}
+                  className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+                >
+                  Aplicar movimiento
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar Insumo (bloquea stock_qty directo) */}
+      {editSupply && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setEditSupply(null)}
+        >
+          <div
+            role="dialog"
+            aria-label={`Editar ${editSupply.name}`}
+            className="matte-card w-full max-w-md rounded-2xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                Editar datos de {editSupply.sku}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditSupply(null)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Las existencias solo se modifican desde Ajustar stock para proteger el Kardex.
+            </p>
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="input-matte w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo (₡)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editCost}
+                    onChange={(e) => setEditCost(Number(e.target.value) || 0)}
+                    className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Precio (₡)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(Number(e.target.value) || 0)}
+                    className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Mínimo</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editMinStock}
+                    onChange={(e) => setEditMinStock(Number(e.target.value) || 0)}
+                    className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditSupply(null)}
+                  className="btn-ghost rounded-xl px-4 py-2 text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSaveEdit}
+                  className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+                >
+                  Guardar cambios
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Crear Nuevo Insumo / Pieza 3D */}
+      {createOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setCreateOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateItem}
+            className="matte-card w-full max-w-md rounded-2xl p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <Boxes className="h-4 w-4 text-[var(--accent)]" />
+                {tab === 'products' ? 'Nueva pieza 3D de catálogo' : 'Nuevo filamento o insumo'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Código SKU *</label>
+                <input
+                  type="text"
+                  required
+                  value={newSku}
+                  onChange={(e) => setNewSku(e.target.value)}
+                  placeholder="Ej: FIL-PETG-GRN"
+                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
+                <CustomSelect
+                  value={newPolymer}
+                  onChange={(v) => setNewPolymer(v as typeof newPolymer)}
+                  options={[
+                    { value: 'PLA+', label: 'PLA+' },
+                    { value: 'PETG', label: 'PETG' },
+                    { value: 'ASA', label: 'ASA' },
+                    { value: 'ABS', label: 'ABS' },
+                    { value: 'TPU', label: 'TPU' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={
+                  tab === 'products'
+                    ? 'Ej: Organizador modular de cables'
+                    : 'Ej: PETG Verde Olivo 1 kg'
+                }
+                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo compra (₡) *</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={newCost}
+                  onChange={(e) => setNewCost(Number(e.target.value) || 0)}
+                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Precio venta (₡) *</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={newPrice}
+                  onChange={(e) => setNewPrice(Number(e.target.value) || 0)}
+                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            {tab === 'products' ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Categoría *</label>
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Horas estimadas *</label>
+                  <input
+                    type="number"
+                    min={0.2}
+                    step={0.1}
+                    value={newEstHours}
+                    onChange={(e) => setNewEstHours(Number(e.target.value) || 1)}
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock inicial</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newStock}
+                    onChange={(e) => setNewStock(Number(e.target.value) || 0)}
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock mínimo</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newMinStock}
+                    onChange={(e) => setNewMinStock(Number(e.target.value) || 0)}
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="btn-ghost rounded-xl px-4 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+              >
+                Crear
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </AdminLayout>
+  );
+}

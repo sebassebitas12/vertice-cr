@@ -116,6 +116,10 @@ const moderateQuestionSchema = z.object({
   isPublished: z.boolean().optional().default(true),
 });
 
+const inventoryAssistantSchema = z.object({
+  question: z.string().trim().max(400).optional().default(''),
+});
+
 router.use(authenticate, requierePermiso(['taller', 'admin']));
 
 // Dashboard y Pedidos (Pantalla 10)
@@ -189,6 +193,12 @@ router.post(
   validateBody(rejectReasonSchema),
   adminController.rejectQuote
 );
+router.post(
+  '/quotes/:id/ai-estimate',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.estimateQuoteWithAi
+);
 
 // Catálogo e Inventario / Kardex (Pantalla 12)
 router.get('/supplies', adminController.listSupplies);
@@ -235,6 +245,12 @@ router.post(
   csrfProtection,
   validateBody(movementSchema),
   adminController.recordMovement
+);
+router.post(
+  '/ai/inventory-assistant',
+  csrfProtection,
+  validateBody(inventoryAssistantSchema),
+  adminController.runInventoryAssistant
 );
 
 // Moderación Q&A

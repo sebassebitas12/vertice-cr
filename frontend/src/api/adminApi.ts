@@ -364,3 +364,140 @@ export function recordKardexMovement(payload: {
 export function getKardexExportCsvUrl() {
   return '/api/v1/admin/inventory/movements/export.csv';
 }
+
+export interface QuoteAiEstimateResponse {
+  agentCode: string;
+  agentName: string;
+  humanReviewRequired: boolean;
+  usedLlm: boolean;
+  suggestion: {
+    suggestedPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+    weightGrams: number;
+    printHours: number;
+    wastePct: number;
+    cadFixedCrc: number;
+    marginPct: number;
+    validityDays: number;
+    rationale: string;
+    clientNoteDraft: string;
+    suggestedSupplyId: string | null;
+    suggestedSupplyName: string | null;
+    polymerRateCrcG: number;
+    machineRateCrcHour: number;
+    previewTotals: {
+      realCostCrc: number;
+      taxIvaCrc: number;
+      totalClientCrc: number;
+      netProfitCrc: number;
+      refUsd: number;
+    };
+  };
+}
+
+export function estimateAdminQuoteWithAi(requestId: string) {
+  return apiRequest<QuoteAiEstimateResponse>(`/admin/quotes/${requestId}/ai-estimate`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export interface InventoryAssistantResponse {
+  agentCode: string;
+  agentName: string;
+  usedLlm: boolean;
+  answer: string;
+  metrics: {
+    totalUnits: number;
+    totalSkus: number;
+    lowOrCriticalCount: number;
+    investedTotalCrc: number;
+    estimatedReorderCrc: number;
+    publishedProducts: number;
+    totalProducts: number;
+  };
+  reorderPlan: Array<{
+    supplyId: string;
+    sku: string;
+    name: string;
+    polymer: string;
+    stockQty: number;
+    minStock: number;
+    consumed30d: number;
+    recommendedOrderQty: number;
+    estimatedCostCrc: number;
+    urgency: 'CRITICO' | 'BAJO';
+  }>;
+}
+
+export function askInventoryAssistant(question = '') {
+  return apiRequest<InventoryAssistantResponse>('/admin/ai/inventory-assistant', {
+    method: 'POST',
+    body: JSON.stringify({ question }),
+  });
+}
+
+export function createAdminSupply(payload: {
+  sku: string;
+  name: string;
+  supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
+  polymer?: string | null;
+  colorName?: string | null;
+  diameterMm?: number | null;
+  costCrc: number;
+  priceCrc: number;
+  stockQty?: number;
+  minStock?: number;
+}) {
+  return apiRequest<{ supply: AdminSupply }>('/admin/supplies', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminSupply(
+  supplyId: string,
+  payload: {
+    name?: string;
+    costCrc?: number;
+    priceCrc?: number;
+    minStock?: number;
+    colorName?: string | null;
+    isActive?: boolean;
+  }
+) {
+  return apiRequest<{ supply: AdminSupply }>(`/admin/supplies/${supplyId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createAdminProduct(payload: {
+  slug: string;
+  sku?: string | null;
+  name: string;
+  description?: string;
+  category: string;
+  defaultPolymer: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'RESINA';
+  basePriceCrc: number;
+  unitCostCrc?: number;
+  estHours: number;
+  stockMode?: 'ON_DEMAND' | 'STOCK';
+  stockQty?: number;
+  isFeatured?: boolean;
+  isPublished?: boolean;
+}) {
+  return apiRequest<{ product: AdminProduct }>('/admin/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function refreshAdminExchangeRate() {
+  return apiRequest<{ sellRate: number; buyRate: number; source: string; fetchedAt: string }>(
+    '/admin/hacienda/exchange-rate',
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
+}

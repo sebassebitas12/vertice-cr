@@ -1,0 +1,956 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  ExternalLink,
+  FileText,
+  Package,
+  RefreshCw,
+  Search,
+  Truck,
+  Wallet,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  advanceAdminOrderStatus,
+  fetchAdminOrders,
+  fetchDashboardSummary,
+  getAdminOrderInvoicePdfUrl,
+  getAdminPaymentProofUrl,
+  ORDER_NEXT_TRANSITIONS,
+  rejectSinpePayment,
+  SINPE_REJECTION_REASONS,
+  verifySinpePayment,
+  type AdminOrder,
+  type DashboardSummary,
+} from '../../api/adminApi';
+import AdminLayout from '../../components/admin/AdminLayout';
+import CustomSelect from '../../components/ui/CustomSelect';
+import { useAuth } from '../../context/AuthContext';
+import { formatCrc } from '../../utils/format';
+
+interface AdminHomeOrdersPageProps {
+  mode: 'overview' | 'orders';
+}
+
+type OrderStage = 'sinpe' | 'production' | 'ready' | 'all';
+
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDIENTE_PAGO: 'Validando pago',
+  PAGADO: 'Pagado',
+  EN_PRODUCCION: 'Imprimiendo 3D',
+  LISTO: 'Listo para entregar',
+  ENVIADO: 'Guía Correos CR',
+  ENTREGADO: 'Entregado',
+  CANCELADO: 'Cancelado',
+};
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case 'ENTREGADO':
+    case 'PAGADO':
+      return 'badge-success';
+    case 'EN_PRODUCCION':
+    case 'LISTO':
+    case 'ENVIADO':
+      return 'badge-info';
+    case 'PENDIENTE_PAGO':
+      return 'badge-warn';
+    case 'CANCELADO':
+      return 'badge-danger';
+    default:
+      return 'badge-info';
+  }
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-CR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isAdmin = Boolean(user?.roles?.includes('admin'));
+
+  const initialStage = (searchParams.get('stage') as OrderStage) || (mode === 'overview' ? 'sinpe' : 'all');
+
+  const [range, setRange] = useState<'1d' | '7d' | '30d'>('7d');
+  const [stage, setStage] = useState<OrderStage>(initialStage);
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
+
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>(SINPE_REJECTION_REASONS[0]);
+  const [showRejectBox, setShowRejectBox] = useState(false);
+  const [trackingDraft, setTrackingDraft] = useState('');
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [sumRes, ordRes] = await Promise.all([
+        fetchDashboardSummary(range),
+        fetchAdminOrders({
+          stage: stage === 'all' ? undefined : stage,
+          q: searchQuery.trim() || undefined,
+        }),
+      ]);
+      setSummary(sumRes);
+      setOrders(ordRes.items);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos cargar el resumen del taller',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [range, stage, searchQuery]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) || null,
+    [orders, selectedOrderId]
+  );
+
+  useEffect(() => {
+    if (selectedOrder) {
+      setTrackingDraft(selectedOrder.trackingCode || '');
+      setShowRejectBox(false);
+    }
+  }, [selectedOrder]);
+
+  const handleStageChange = (next: OrderStage) => {
+    setStage(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('stage', next);
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleVerifySinpe = async (paymentId: string) => {
+    setBusyId(paymentId);
+    setFeedback(null);
+    try {
+      await verifySinpePayment(paymentId);
+      setFeedback({
+        type: 'ok',
+        text: 'Pago SINPE verificado. El pedido pasó a producción y se descontó el stock.',
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo verificar el pago SINPE',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectSinpe = async (paymentId: string) => {
+    setBusyId(paymentId);
+    setFeedback(null);
+    try {
+      await rejectSinpePayment(paymentId, rejectReason);
+      setFeedback({
+        type: 'ok',
+        text: `Comprobante rechazado (${rejectReason}). El cliente ya puede subir uno nuevo.`,
+      });
+      setShowRejectBox(false);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo rechazar el comprobante',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAdvanceStatus = async (order: AdminOrder, nextStatus: string) => {
+    if (
+      nextStatus === 'ENVIADO' &&
+      order.deliveryMethod === 'CORREOS_CR' &&
+      trackingDraft.trim().length < 6
+    ) {
+      setFeedback({
+        type: 'err',
+        text: 'Ingresá el número de guía de Correos de Costa Rica (mínimo 6 caracteres) antes de marcar Enviado.',
+      });
+      return;
+    }
+
+    setBusyId(order.id);
+    setFeedback(null);
+    try {
+      await advanceAdminOrderStatus(order.id, {
+        nextStatus,
+        trackingCode: trackingDraft.trim() || undefined,
+      });
+      setFeedback({
+        type: 'ok',
+        text: `Pedido ${order.orderCode} actualizado a ${ORDER_STATUS_LABELS[nextStatus] || nextStatus}.`,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo avanzar el estado del pedido',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sinpePendingTotalCrc = useMemo(
+    () =>
+      orders
+        .filter((o) => o.latestPayment?.status === 'PENDIENTE_VERIFICACION')
+        .reduce((acc, o) => acc + o.totalCrc, 0),
+    [orders]
+  );
+
+  const todayLabel = useMemo(() => {
+    const raw = new Date().toLocaleDateString('es-CR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    });
+    return `${raw.charAt(0).toUpperCase()}${raw.slice(1)} · Desamparados`;
+  }, []);
+
+  const headerCenter = (
+    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+      {(
+        [
+          ['1d', 'Hoy'],
+          ['7d', '7 días'],
+          ['30d', '30 días'],
+        ] as const
+      ).map(([val, lbl]) => (
+        <button
+          key={val}
+          type="button"
+          onClick={() => setRange(val)}
+          className={`rounded-full px-3 py-1 font-medium transition ${
+            range === val
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {lbl}
+        </button>
+      ))}
+    </div>
+  );
+
+  const headerRight = (
+    <>
+      <span className="hidden text-xs text-[var(--text-muted)] xl:inline">{todayLabel}</span>
+      <button
+        type="button"
+        onClick={loadData}
+        aria-label="Actualizar datos"
+        className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        Actualizar
+      </button>
+      {mode === 'overview' && (
+        <Link
+          to="/panel/pedidos?stage=sinpe"
+          className="btn-accent inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
+        >
+          <Package className="h-3.5 w-3.5" />
+          Ir a pedidos y pagos ({summary?.kpis.sinpePendingCount ?? 0})
+        </Link>
+      )}
+    </>
+  );
+
+  const activeTotalCount =
+    (summary?.kpis.sinpePendingCount ?? 0) +
+    (summary?.productionBreakdown.printing ?? 0) +
+    (summary?.productionBreakdown.ready ?? 0) +
+    (summary?.todayDeliveries.correos ?? 0);
+
+  return (
+    <AdminLayout
+      title={mode === 'overview' ? 'Resumen del taller' : 'Pedidos y pagos'}
+      headerCenter={headerCenter}
+      headerRight={headerRight}
+    >
+      {feedback && (
+        <div
+          role="status"
+          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === 'ok'
+              ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 text-[var(--text-primary)]'
+              : 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--text-primary)]'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Cerrar aviso"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* 4 Tarjetas KPI clicables (Mockup 10) */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() =>
+            navigate(isAdmin ? '/panel/reportes' : '/panel/pedidos?stage=production')
+          }
+          className="matte-card group rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+        >
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Ventas confirmadas ({range === '1d' ? 'hoy' : range === '7d' ? '7 d' : '30 d'})</span>
+            <Wallet className="h-4 w-4 text-[var(--accent)]" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+            {summary ? formatCrc(summary.kpis.salesCrc) : '—'}
+          </p>
+          <div className="mt-1.5 flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">
+              {summary?.kpis.paidOrdersCount ?? 0} pedidos pagados
+            </span>
+            <span className="font-semibold text-[var(--status-ok)]">
+              {isAdmin ? 'Reportes →' : 'Ver →'}
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleStageChange('sinpe')}
+          className={`matte-card rounded-2xl p-4 text-left transition ${
+            (summary?.kpis.sinpePendingCount ?? 0) > 0
+              ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)]/25'
+              : 'hover:border-[var(--accent)]/40'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>SINPE por validar</span>
+            <AlertTriangle className="h-4 w-4 text-[var(--accent)]" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-[var(--accent)] sm:text-2xl">
+            {summary?.kpis.sinpePendingCount ?? 0} pagos
+          </p>
+          <div className="mt-1.5 flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">
+              {sinpePendingTotalCrc > 0
+                ? `${formatCrc(sinpePendingTotalCrc)} por confirmar`
+                : 'Cola al día'}
+            </span>
+            <span className="font-semibold text-[var(--accent)]">Revisar</span>
+          </div>
+        </button>
+
+        <Link
+          to="/panel/cotizaciones"
+          className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+        >
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Cotizaciones pendientes</span>
+            <ClipboardList className="h-4 w-4 text-[var(--accent)]" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+            {summary?.kpis.quotesPendingCount ?? 0} casos
+          </p>
+          <div className="mt-1.5 flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">Solicitudes por revisar</span>
+            <span className="font-semibold text-[var(--accent)]">Abrir cola →</span>
+          </div>
+        </Link>
+
+        <Link
+          to="/panel/catalogo?stock=low"
+          className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+        >
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Stock bajo mínimo</span>
+            <AlertTriangle className="h-4 w-4 text-[var(--status-danger)]" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+            {summary?.kpis.lowStockCount ?? 0} insumos
+          </p>
+          <div className="mt-1.5 flex items-center justify-between text-xs">
+            <span className="truncate text-[var(--text-muted)]">
+              {summary?.lowStockAlerts[0]?.name || 'Bodega saludable'}
+            </span>
+            <span className="shrink-0 font-semibold text-[var(--status-danger)]">Reponer</span>
+          </div>
+        </Link>
+      </section>
+
+      {/* Cuerpo principal */}
+      <div
+        className={`mt-5 grid gap-5 ${
+          mode === 'overview' ? 'lg:grid-cols-[minmax(0,1fr)_330px]' : 'grid-cols-1'
+        }`}
+      >
+        {/* Bloque principal: Pedidos y pagos activos */}
+        <section className="matte-card flex flex-col rounded-2xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-3.5">
+            <div className="flex items-center gap-2">
+              <Package className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
+                Pedidos y pagos activos
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['sinpe', `SINPE por validar`, summary?.kpis.sinpePendingCount ?? 0],
+                  ['production', `En producción`, summary?.productionQueueCount ?? 0],
+                  ['ready', `Listos`, summary?.readyDeliveriesCount ?? 0],
+                  ['all', `Todos`, null],
+                ] as const
+              ).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleStageChange(key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                    stage === key
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--accent)]/40'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span>{label}</span>
+                  {count !== null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        stage === key && key === 'sinpe' && count > 0
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {mode === 'orders' && (
+            <div className="mt-3.5 flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar por código (VRT-...), cliente o guía..."
+                  className="input-matte w-full rounded-xl py-2 pl-9 pr-3 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Lista de pedidos */}
+          <div className="mt-4 space-y-2.5">
+            {loading && orders.length === 0 ? (
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-20 animate-pulse rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60"
+                  />
+                ))}
+              </div>
+            ) : orders.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--hairline)] px-4 py-10 text-center">
+                <p className="text-sm font-medium text-[var(--text-primary)]">
+                  No hay pedidos en esta etapa
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Cambiá de pestaña arriba para ver otros pedidos o comprobantes.
+                </p>
+              </div>
+            ) : (
+              orders.map((order) => {
+                const isPendingSinpe =
+                  order.latestPayment?.method === 'SINPE' &&
+                  order.latestPayment?.status === 'PENDIENTE_VERIFICACION';
+                const itemsSummary =
+                  order.items.length > 0
+                    ? order.items.map((i) => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.itemLabel}`).join(' + ')
+                    : 'Pedido personalizado';
+                const deliveryLabel =
+                  order.deliveryMethod === 'CORREOS_CR'
+                    ? 'Correos de Costa Rica'
+                    : 'Retiro en Desamparados';
+
+                return (
+                  <article
+                    key={order.id}
+                    className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition sm:flex-row sm:items-center ${
+                      isPendingSinpe
+                        ? 'border-[var(--accent)]/40 bg-[var(--bg-elevated)]/90'
+                        : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/55 hover:border-[var(--accent)]/30'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-mono font-bold text-[var(--accent)]">
+                          {order.orderCode}
+                        </span>
+                        <span className="text-[var(--text-muted)]">
+                          {formatShortDate(order.createdAt)}
+                        </span>
+                        <span className={statusBadgeClass(order.status)}>
+                          {ORDER_STATUS_LABELS[order.status] || order.status}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {itemsSummary}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {order.customer?.fullName || 'Cliente'} · {deliveryLabel}
+                        {order.trackingCode ? ` · Guía ${order.trackingCode}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 sm:justify-end">
+                      <div className="text-left sm:text-right">
+                        <p className="text-sm font-bold text-[var(--text-primary)]">
+                          {formatCrc(order.totalCrc)}
+                        </p>
+                        <p className="text-[11px] font-medium text-[var(--accent)]">
+                          {isPendingSinpe
+                            ? 'SINPE recibido'
+                            : order.latestPayment?.method === 'PAYPAL'
+                            ? 'PayPal confirmado'
+                            : order.latestPayment?.status || 'Registrado'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderId(order.id)}
+                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                          isPendingSinpe
+                            ? 'btn-accent'
+                            : 'btn-ghost border border-[var(--hairline)]'
+                        }`}
+                      >
+                        {isPendingSinpe ? 'Revisar comprobante' : 'Gestionar'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          {/* Barra inferior: Estado de producción y entregas activas */}
+          <div className="mt-5 border-t border-[var(--hairline)] pt-4">
+            <div className="mb-2.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span>Estado de producción y entregas activas</span>
+              <span>
+                {activeTotalCount} en curso · PayPal se confirma al instante
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => handleStageChange('sinpe')}
+                className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40"
+              >
+                <p className="text-lg font-bold text-[var(--accent)]">
+                  {summary?.kpis.sinpePendingCount ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Validando pago</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('production')}
+                className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40"
+              >
+                <p className="text-lg font-bold text-sky-400">
+                  {summary?.productionBreakdown.printing ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Imprimiendo 3D</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('ready')}
+                className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40"
+              >
+                <p className="text-lg font-bold text-[var(--status-ok)]">
+                  {summary?.todayDeliveries.pickup ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Listos Desamparados</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStageChange('ready')}
+                className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40"
+              >
+                <p className="text-lg font-bold text-[var(--text-primary)]">
+                  {summary?.todayDeliveries.correos ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Guía Correos CR</p>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Columna derecha solo en Resumen del taller */}
+        {mode === 'overview' && (
+          <div className="space-y-5">
+            {/* Alertas de filamento */}
+            <section className="matte-card rounded-2xl p-4 sm:p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                  Alertas de filamento
+                </h2>
+                <Link
+                  to="/panel/catalogo?stock=low"
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  Ver inventario →
+                </Link>
+              </div>
+              <div className="mt-3 space-y-2">
+                {!summary || summary.lowStockAlerts.length === 0 ? (
+                  <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/50 px-3 py-4 text-xs text-[var(--text-muted)]">
+                    Todos los filamentos están por encima del mínimo configurado.
+                  </p>
+                ) : (
+                  summary.lowStockAlerts.slice(0, 4).map((alert) => (
+                    <Link
+                      key={alert.id}
+                      to={`/panel/catalogo?stock=low&q=${encodeURIComponent(alert.sku)}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 transition hover:border-[var(--accent)]/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {alert.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {alert.sku} · Mínimo {alert.minStock}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          alert.stockQty <= 1 ? 'badge-danger' : 'badge-warn'
+                        }`}
+                      >
+                        {alert.stockQty} ud.
+                      </span>
+                    </Link>
+                  ))
+                )}
+              </div>
+            </section>
+
+            {/* Entregas de hoy */}
+            <section className="matte-card rounded-2xl p-4 sm:p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">Entregas de hoy</h2>
+                <button
+                  type="button"
+                  onClick={() => handleStageChange('ready')}
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  Ver pestaña Listos →
+                </button>
+              </div>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleStageChange('ready')}
+                  className="flex w-full items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 text-left transition hover:border-[var(--accent)]/40"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Package className="h-4 w-4 text-[var(--accent)]" />
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Retiro en taller
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Desamparados, San José
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-sm font-bold text-[var(--accent)]">
+                    {summary?.todayDeliveries.pickup ?? 0}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleStageChange('ready')}
+                  className="flex w-full items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 text-left transition hover:border-[var(--accent)]/40"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Truck className="h-4 w-4 text-[var(--accent)]" />
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Correos de Costa Rica
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Listos para entregar en sucursal
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-sm font-bold text-[var(--text-primary)]">
+                    {summary?.todayDeliveries.correos ?? 0}
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {/* Drawer lateral: Verificación SINPE + Avance de producción */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          onClick={() => setSelectedOrderId(null)}
+        >
+          <aside
+            role="dialog"
+            aria-label={`Detalle del pedido ${selectedOrder.orderCode}`}
+            className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[var(--hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-[var(--accent)]">
+                    {selectedOrder.orderCode}
+                  </span>
+                  <span className={statusBadgeClass(selectedOrder.status)}>
+                    {ORDER_STATUS_LABELS[selectedOrder.status] || selectedOrder.status}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+                  {selectedOrder.customer?.fullName || 'Cliente'}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {selectedOrder.customer?.email}
+                  {selectedOrder.customer?.phoneCr ? ` · ${selectedOrder.customer.phoneCr}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrderId(null)}
+                aria-label="Cerrar panel de pedido"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Comprobante SINPE pendiente */}
+            {selectedOrder.latestPayment &&
+              selectedOrder.latestPayment.method === 'SINPE' &&
+              selectedOrder.latestPayment.status === 'PENDIENTE_VERIFICACION' && (
+                <div className="mt-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                      Verificación de comprobante SINPE
+                    </h3>
+                    <span className="text-sm font-bold text-[var(--text-primary)]">
+                      {formatCrc(selectedOrder.totalCrc)}
+                    </span>
+                  </div>
+
+                  {selectedOrder.latestPayment.externalRef && (
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Referencia bancaria: {selectedOrder.latestPayment.externalRef}
+                    </p>
+                  )}
+
+                  {selectedOrder.latestPayment.hasProof && (
+                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--hairline)] bg-black/30">
+                      <img
+                        src={getAdminPaymentProofUrl(selectedOrder.latestPayment.id)}
+                        alt={`Comprobante SINPE ${selectedOrder.orderCode}`}
+                        className="max-h-64 w-full object-contain"
+                      />
+                      <a
+                        href={getAdminPaymentProofUrl(selectedOrder.latestPayment.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-center gap-1.5 border-t border-[var(--hairline)] py-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--bg-surface-hover)]"
+                      >
+                        Abrir comprobante en tamaño completo
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === selectedOrder.latestPayment.id}
+                      onClick={() => handleVerifySinpe(selectedOrder.latestPayment!.id)}
+                      className="btn-accent flex-1 rounded-xl px-4 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Confirmar pago → En producción
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectBox((v) => !v)}
+                      className="btn-ghost rounded-xl border border-[var(--status-danger)]/40 px-3.5 py-2.5 text-xs font-semibold text-[var(--status-danger)] inline-flex items-center gap-1"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      Rechazar
+                    </button>
+                  </div>
+
+                  {showRejectBox && (
+                    <div className="mt-3 space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3">
+                      <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                        Motivo claro para el cliente *
+                      </label>
+                      <CustomSelect
+                        value={rejectReason}
+                        onChange={setRejectReason}
+                        options={SINPE_REJECTION_REASONS.map((r) => ({ value: r, label: r }))}
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === selectedOrder.latestPayment.id}
+                        onClick={() => handleRejectSinpe(selectedOrder.latestPayment!.id)}
+                        className="w-full rounded-xl bg-[var(--status-danger)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+                      >
+                        Confirmar rechazo del comprobante
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Avance de orden en taller */}
+            <div className="mt-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Avance de orden en taller
+              </h3>
+
+              {selectedOrder.deliveryMethod === 'CORREOS_CR' &&
+                (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).includes('ENVIADO') && (
+                  <div className="mt-3">
+                    <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                      Número de guía Correos de Costa Rica *
+                    </label>
+                    <input
+                      type="text"
+                      value={trackingDraft}
+                      onChange={(e) => setTrackingDraft(e.target.value)}
+                      placeholder="Ej: CR-2026-884210"
+                      className="input-matte w-full rounded-xl px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).length === 0 ? (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Este pedido ya se encuentra en estado final.
+                  </p>
+                ) : (
+                  (ORDER_NEXT_TRANSITIONS[selectedOrder.status] || []).map((nextStatus) => (
+                    <button
+                      key={nextStatus}
+                      type="button"
+                      disabled={busyId === selectedOrder.id}
+                      onClick={() => handleAdvanceStatus(selectedOrder, nextStatus)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        nextStatus === 'CANCELADO'
+                          ? 'border border-[var(--status-danger)]/40 text-[var(--status-danger)] hover:bg-[var(--status-danger)]/10'
+                          : 'btn-accent'
+                      }`}
+                    >
+                      <span>Pasar a {ORDER_STATUS_LABELS[nextStatus] || nextStatus}</span>
+                      {nextStatus !== 'CANCELADO' && <ArrowRight className="h-3.5 w-3.5" />}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Detalle de ítems y montos */}
+            <div className="mt-4 space-y-2 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/40 p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Productos y montos
+                </h3>
+                <a
+                  href={getAdminOrderInvoicePdfUrl(selectedOrder.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Comprobante PDF
+                </a>
+              </div>
+              <div className="divide-y divide-[var(--hairline)] text-xs">
+                {selectedOrder.items.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between py-2">
+                    <span className="text-[var(--text-primary)]">
+                      {item.qty}× {item.itemLabel}
+                    </span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {formatCrc(item.unitPriceCrc * item.qty)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-[var(--hairline)] pt-2.5 text-xs space-y-1">
+                <div className="flex justify-between text-[var(--text-muted)]">
+                  <span>IVA 13 % incluido</span>
+                  <span>{formatCrc(selectedOrder.taxIvaCrc)}</span>
+                </div>
+                <div className="flex justify-between text-[var(--text-muted)]">
+                  <span>Envío</span>
+                  <span>{formatCrc(selectedOrder.shippingCrc)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-[var(--text-primary)] pt-1">
+                  <span>Total del pedido</span>
+                  <span>{formatCrc(selectedOrder.totalCrc)}</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </AdminLayout>
+  );
+}
