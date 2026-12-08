@@ -12,5 +12,5 @@ Esta carpeta contiene los 3 flujos completos listos para importar en tu instanci
 3. En `backend/.env` (y en tu entorno de `n8n` o PC de casa), definí:
    - `N8N_BASE_URL=http://localhost:5678` (o la URL pública de tu PC de casa con túnel).
    - `N8N_WEBHOOK_SECRET=<tu-clave-secreta-compartida>`.
-   - `VERTICE_ADMIN_EMAIL=sebasflores992@gmail.com`.
+   - `VERTICE_ADMIN_EMAIL=sebasseb2109@gmail.com` (correo receptor de alertas admin; la credencial Gmail OAuth que envía usa `sebasflores992@gmail.com`).
 4. Activá los 3 flujos en `n8n` y probalos desde `POST /api/v1/admin/webhooks/test`.

@@ -203,7 +203,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const health = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nreturn [{ json: {\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Vértice CR · Resumen semanal de operación (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · Resumen semanal Vértice CR</h2><p>Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Revisá tus métricas de ventas, IVA 13 %, cotizaciones pendientes y alertas de filamento en el panel de administración.</p></div>`\n} }];"
+        "jsCode": "const health = $json || {};\nconst fecha = new Date().toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });\nreturn [{ json: {\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · Resumen semanal de operación (${fecha})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Buenos días · Resumen semanal Vértice CR</h2><p>Estado del servicio: <strong>${health.status || 'ok'}</strong>.</p><p>Revisá tus métricas de ventas, IVA 13 %, cotizaciones pendientes y alertas de filamento en el panel de administración.</p></div>`\n} }];"
       },
       "id": "wf01-format-weekly",
       "name": "Armar Resumen Ejecutivo HTML",

@@ -88,7 +88,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Dante (AG-08) · Bloqueo de fuerza bruta en acceso (${$json.maskedIp})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #ef4444;border-radius:12px\"><h2 style=\"color:#ef4444;margin:0 0 12px\">Escudo Dante · Intento de fuerza bruta bloqueado</h2><p>IP enmascarada: <strong>${$json.maskedIp}</strong></p><p>Cuenta objetivo: ${$json.actorEmail}</p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">Evento archivado en 18 Auditoría OWASP A09 (ID: ${$json.eventId}).</p></div>`\n} }];"
+        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `Dante (AG-08) · Bloqueo de fuerza bruta en acceso (${$json.maskedIp})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #ef4444;border-radius:12px\"><h2 style=\"color:#ef4444;margin:0 0 12px\">Escudo Dante · Intento de fuerza bruta bloqueado</h2><p>IP enmascarada: <strong>${$json.maskedIp}</strong></p><p>Cuenta objetivo: ${$json.actorEmail}</p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">Evento archivado en 18 Auditoría OWASP A09 (ID: ${$json.eventId}).</p></div>`\n} }];"
       },
       "id": "wf03-tpl-brute",
       "name": "Plantilla: Fuerza Bruta Login",
@@ -98,7 +98,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Dante (AG-08) · Archivo 3D o imagen maliciosa bloqueada`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #f59e0b;border-radius:12px\"><h2 style=\"color:#f59e0b;margin:0 0 12px\">Escudo Dante · Carga de archivo rechazada</h2><p>IP enmascarada: <strong>${$json.maskedIp}</strong></p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">Ningún archivo pasó al almacenamiento privado (ID: ${$json.eventId}).</p></div>`\n} }];"
+        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `Dante (AG-08) · Archivo 3D o imagen maliciosa bloqueada`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #f59e0b;border-radius:12px\"><h2 style=\"color:#f59e0b;margin:0 0 12px\">Escudo Dante · Carga de archivo rechazada</h2><p>IP enmascarada: <strong>${$json.maskedIp}</strong></p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">Ningún archivo pasó al almacenamiento privado (ID: ${$json.eventId}).</p></div>`\n} }];"
       },
       "id": "wf03-tpl-file",
       "name": "Plantilla: Archivo Malicioso",
@@ -108,7 +108,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Dante (AG-08) · Alerta de seguridad (${$json.threatType})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border:1px solid #ff6a1f;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Escudo Dante · Evento bloqueado</h2><p>Tipo: <strong>${$json.threatType}</strong> · IP: <strong>${$json.maskedIp}</strong></p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">ID de evento: ${$json.eventId}</p></div>`\n} }];"
+        "jsCode": "return [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `Dante (AG-08) · Alerta de seguridad (${$json.threatType})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border:1px solid #ff6a1f;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Escudo Dante · Evento bloqueado</h2><p>Tipo: <strong>${$json.threatType}</strong> · IP: <strong>${$json.maskedIp}</strong></p><p>Detalle: ${$json.detail}</p><p style=\"font-size:12px;color:#a1a1aa\">ID de evento: ${$json.eventId}</p></div>`\n} }];"
       },
       "id": "wf03-tpl-other",
       "name": "Plantilla: Inyección Prompt / Bot",

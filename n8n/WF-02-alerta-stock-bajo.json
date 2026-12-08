@@ -91,7 +91,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `URGENTE · Stock crítico en bodega: ${$json.name} (${$json.stockQty} ud.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #ef4444;border-radius:12px\"><h2 style=\"color:#ef4444;margin:0 0 12px\">Alerta crítica de filamento</h2><p><strong>${$json.name}</strong> (${$json.sku}) cayó a <strong>${$json.stockQty} unidad(es)</strong> (mínimo: ${$json.minStock}).</p><p>Reposición sugerida por Bruno: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p><p>Revisalo en <strong>Catálogo e inventario</strong> para confirmar la compra.</p></div>`\n} }];"
+        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `URGENTE · Stock crítico en bodega: ${$json.name} (${$json.stockQty} ud.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#181214;color:#f4f4f5;padding:24px;border:1px solid #ef4444;border-radius:12px\"><h2 style=\"color:#ef4444;margin:0 0 12px\">Alerta crítica de filamento</h2><p><strong>${$json.name}</strong> (${$json.sku}) cayó a <strong>${$json.stockQty} unidad(es)</strong> (mínimo: ${$json.minStock}).</p><p>Reposición sugerida por Bruno: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p><p>Revisalo en <strong>Catálogo e inventario</strong> para confirmar la compra.</p></div>`\n} }];"
       },
       "id": "wf02-tpl-critical",
       "name": "Plantilla: Alerta Crítica Inmediata",
@@ -101,7 +101,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasflores992@gmail.com',\n  subject: `Vértice CR · Aviso de stock bajo: ${$json.name} (${$json.stockQty} uds.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Aviso de reposición en bodega</h2><p><strong>${$json.name}</strong> (${$json.sku}) llegó a <strong>${$json.stockQty} uds.</strong> (mínimo configurado: ${$json.minStock}).</p><p>Pedido sugerido: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p></div>`\n} }];"
+        "jsCode": "const est = Number($json.estimatedCostCrc || 0).toLocaleString('es-CR');\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: $env.VERTICE_ADMIN_EMAIL || 'sebasseb2109@gmail.com',\n  subject: `Vértice CR · Aviso de stock bajo: ${$json.name} (${$json.stockQty} uds.)`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;background:#111114;color:#f4f4f5;padding:24px;border-radius:12px\"><h2 style=\"color:#ff6a1f;margin:0 0 12px\">Aviso de reposición en bodega</h2><p><strong>${$json.name}</strong> (${$json.sku}) llegó a <strong>${$json.stockQty} uds.</strong> (mínimo configurado: ${$json.minStock}).</p><p>Pedido sugerido: <strong>+${$json.recommendedOrderQty} uds.</strong> (~₡${est}).</p></div>`\n} }];"
       },
       "id": "wf02-tpl-low",
       "name": "Plantilla: Aviso Reposición Bodega",
