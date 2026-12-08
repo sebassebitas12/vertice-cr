@@ -27,6 +27,13 @@ const ROLE_OPTIONS = [
   { value: 'auditor', label: 'Auditor externo (Solo lectura en bitácora)' },
 ];
 
+const ROLE_LABELS: Record<string, string> = {
+  admin: 'Administrador',
+  taller: 'Operador Taller',
+  auditor: 'Auditor',
+  cliente: 'Cliente',
+};
+
 export default function AdminSettingsPage() {
   const [tab, setTab] = useState<SettingsTab>('general');
   const [data, setData] = useState<AdminSettingsResponse | null>(null);
@@ -34,11 +41,26 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmDisableSecAlerts, setConfirmDisableSecAlerts] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'taller' | 'admin' | 'auditor'>('taller');
+
+  useEffect(() => {
+    if (!confirmSaveOpen && !inviteOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setConfirmSaveOpen(false);
+        setInviteOpen(false);
+        setModalError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmSaveOpen, inviteOpen]);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -60,12 +82,31 @@ export default function AdminSettingsPage() {
     loadSettings();
   }, [loadSettings]);
 
+  const openSaveConfirm = () => {
+    if (!draft) return;
+    const digits = String(draft.sinpePhone || '').replace(/\D/g, '');
+    if (digits.length !== 8) {
+      setFeedback({
+        type: 'err',
+        text: 'El número SINPE de Costa Rica debe tener exactamente 8 dígitos (ej: 88881234).',
+      });
+      return;
+    }
+    setModalError(null);
+    setConfirmSaveOpen(true);
+  };
+
   const handleConfirmSave = async () => {
     if (!draft) return;
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
-      const res = await updateAdminSettings(draft);
+      const cleanDraft = {
+        ...draft,
+        sinpePhone: String(draft.sinpePhone || '').replace(/\D/g, ''),
+      };
+      const res = await updateAdminSettings(cleanDraft);
       setData(res);
       setDraft(res.settings);
       setConfirmSaveOpen(false);
@@ -74,19 +115,22 @@ export default function AdminSettingsPage() {
         text: 'Configuración guardada y sellada en Auditoría. Las cotizaciones previas conservan su precio.',
       });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos guardar los cambios',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos guardar los cambios');
     } finally {
       setBusy(false);
     }
   };
 
   const handleToggleNotification = async (
-    key: 'notifyWeeklyReport' | 'notifySecurityAlerts' | 'notifyLowStock'
+    key: 'notifyWeeklyReport' | 'notifySecurityAlerts' | 'notifyLowStock',
+    confirmed = false
   ) => {
     if (!draft) return;
+    if (key === 'notifySecurityAlerts' && draft.notifySecurityAlerts && !confirmed) {
+      setConfirmDisableSecAlerts(true);
+      return;
+    }
+    setConfirmDisableSecAlerts(false);
     setBusy(true);
     try {
       const res = await updateAdminNotifications({ [key]: !draft[key] });
@@ -107,6 +151,7 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     if (!inviteEmail.trim()) return;
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       const res = await inviteAdminTeamMember(inviteEmail.trim(), inviteRole);
@@ -115,15 +160,12 @@ export default function AdminSettingsPage() {
       setFeedback({
         type: 'ok',
         text: res.invitation.assignedImmediately
-          ? `Rol ${inviteRole} asignado de inmediato a ${res.invitation.email}.`
+          ? `Rol ${ROLE_LABELS[inviteRole] || inviteRole} asignado de inmediato a ${res.invitation.email}.`
           : `Invitación creada para ${res.invitation.email} (vigencia 48 h).`,
       });
       await loadSettings();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos enviar la invitación',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos enviar la invitación');
     } finally {
       setBusy(false);
     }
@@ -161,7 +203,7 @@ export default function AdminSettingsPage() {
     <button
       type="button"
       disabled={busy || !draft}
-      onClick={() => setConfirmSaveOpen(true)}
+      onClick={openSaveConfirm}
       className="btn-accent inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
     >
       <Save className="h-3.5 w-3.5" />
@@ -292,7 +334,7 @@ export default function AdminSettingsPage() {
               <p className="text-xs font-bold text-[var(--text-primary)]">
                 Tarifa por gramo según material (₡/g)
               </p>
-              {(['PLA+', 'PETG', 'ASA', 'TPU'] as const).map((poly) => (
+              {(['PLA+', 'PETG', 'ABS', 'ASA', 'TPU'] as const).map((poly) => (
                 <div
                   key={poly}
                   className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2"
@@ -396,7 +438,10 @@ export default function AdminSettingsPage() {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setInviteOpen(true)}
+                  onClick={() => {
+                    setModalError(null);
+                    setInviteOpen(true);
+                  }}
                   className="btn-ghost inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-1 text-xs font-semibold"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -426,13 +471,35 @@ export default function AdminSettingsPage() {
                     <div className="flex flex-wrap gap-1">
                       {member.roles.map((r) => (
                         <span key={r} className="badge-info">
-                          {r}
+                          {ROLE_LABELS[r] || r}
                         </span>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
+
+              {(data?.invitations || []).length > 0 && (
+                <div className="border-t border-[var(--hairline)] pt-3 space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Invitaciones pendientes ({data?.invitations.length})
+                  </p>
+                  {(data?.invitations || []).map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[var(--text-primary)]">{inv.email}</p>
+                        <p className="text-[10px] text-[var(--text-muted)]">
+                          Vence: {new Date(inv.expiresAt).toLocaleDateString('es-CR')}
+                        </p>
+                      </div>
+                      <span className="badge-warn">{ROLE_LABELS[inv.roleCode] || inv.roleCode}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         </div>
@@ -442,7 +509,7 @@ export default function AdminSettingsPage() {
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-[var(--accent)]" />
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Correos automáticos del negocio (n8n WF-01 / WF-02 / WF-03)
+              Correos automáticos del negocio
             </h2>
           </div>
 
@@ -451,42 +518,69 @@ export default function AdminSettingsPage() {
               [
                 'notifyWeeklyReport',
                 'Resumen diario y semanal al correo admin (07:00 CR)',
-                'Envía hoja de ruta diaria y reporte semanal de lunes vía WF-01.',
+                'Envía la hoja de ruta diaria y el resumen financiero semanal de los lunes.',
               ],
               [
                 'notifySecurityAlerts',
-                'Alertas de ataque al correo (Dante AG-08)',
-                'Notifica inmediatamente bloqueos de fuerza bruta, bots o archivos maliciosos vía WF-03.',
+                'Alertas de ataque al correo (Dante)',
+                'Notifica inmediatamente bloqueos de fuerza bruta, bots o archivos maliciosos.',
               ],
               [
                 'notifyLowStock',
                 'Aviso inmediato de filamento bajo mínimo',
-                'Dispara alerta cuando una bobina cruza el mínimo configurado en Kardex vía WF-02.',
+                'Dispara alerta automática cuando una bobina cruza el mínimo configurado en Kardex.',
               ],
             ] as const
           ).map(([key, label, desc]) => (
             <div
               key={key}
-              className="flex items-center justify-between gap-4 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4"
+              className="space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4"
             >
-              <div>
-                <p className="text-xs font-bold text-[var(--text-primary)]">{label}</p>
-                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{desc}</p>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleToggleNotification(key)}
-                className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
-                  draft[key] ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
-                }`}
-              >
-                <span
-                  className={`block h-4 w-4 rounded-full bg-white transition-transform ${
-                    draft[key] ? 'translate-x-4' : 'translate-x-0'
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold text-[var(--text-primary)]">{label}</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{desc}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleToggleNotification(key, false)}
+                  aria-label={`Cambiar ${label}`}
+                  className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
+                    draft[key] ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`block h-4 w-4 rounded-full bg-white transition-transform ${
+                      draft[key] ? 'translate-x-4' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+              {key === 'notifySecurityAlerts' && confirmDisableSecAlerts && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-danger)]/45 bg-[var(--status-danger)]/10 p-2.5 text-xs">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    ¿Seguro que querés desactivar las alertas de seguridad por correo?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDisableSecAlerts(false)}
+                      className="btn-ghost rounded-lg px-2.5 py-1 text-xs"
+                    >
+                      Mantener
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleToggleNotification('notifySecurityAlerts', true)}
+                      className="rounded-lg bg-[var(--status-danger)] px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Sí, desactivar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </section>
@@ -508,24 +602,50 @@ export default function AdminSettingsPage() {
             <p className="text-xs text-[var(--text-muted)]">
               Todo ajuste queda sellado en Auditoría OWASP A09 y solo aplica a cotizaciones nuevas.
             </p>
-            <div className="space-y-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 text-xs">
-              <div className="flex justify-between">
-                <span>Hora máquina</span>
-                <strong>
-                  ₡{data.settings.machineRateCrcHour} → ₡{draft.machineRateCrcHour}
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span>SINPE oficial</span>
-                <strong>{draft.sinpePhone}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Tarifa ASA/g</span>
-                <strong>
-                  ₡{data.settings.polymerRatesCrc.ASA} → ₡{draft.polymerRatesCrc.ASA}
-                </strong>
-              </div>
-            </div>
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+            {(() => {
+              const cur = data.settings;
+              const changes: Array<{ label: string; before: string; after: string }> = [];
+              const addIfChanged = (label: string, a: string | number, b: string | number) => {
+                if (String(a) !== String(b)) changes.push({ label, before: String(a), after: String(b) });
+              };
+              addIfChanged('Hora máquina', `₡${cur.machineRateCrcHour}`, `₡${draft.machineRateCrcHour}`);
+              addIfChanged('Margen sugerido', `${cur.defaultMarginPct} %`, `${draft.defaultMarginPct} %`);
+              addIfChanged('Colchón merma', `${cur.defaultWastePct} %`, `${draft.defaultWastePct} %`);
+              addIfChanged('Vigencia cotizaciones', `${cur.quoteValidityDays} d`, `${draft.quoteValidityDays} d`);
+              addIfChanged('Pedido mínimo', `₡${cur.minOrderCrc}`, `₡${draft.minOrderCrc}`);
+              for (const poly of ['PLA+', 'PETG', 'ABS', 'ASA', 'TPU'] as const) {
+                addIfChanged(
+                  `Tarifa ${poly}/g`,
+                  `₡${cur.polymerRatesCrc[poly] ?? '—'}`,
+                  `₡${draft.polymerRatesCrc[poly] ?? '—'}`
+                );
+              }
+              addIfChanged('Teléfono SINPE', cur.sinpePhone, draft.sinpePhone);
+              addIfChanged('Titular SINPE', cur.sinpeHolder, draft.sinpeHolder);
+              addIfChanged('Horario taller', cur.workshopHours, draft.workshopHours);
+              addIfChanged('Envío GAM', `₡${cur.shippingGamCrc}`, `₡${draft.shippingGamCrc}`);
+              addIfChanged('Envío Fuera GAM', `₡${cur.shippingOutsideGamCrc}`, `₡${draft.shippingOutsideGamCrc}`);
+
+              return (
+                <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 text-xs">
+                  {changes.length === 0 ? (
+                    <p className="text-[var(--text-muted)]">
+                      No detectamos modificaciones respecto a la configuración guardada actualmente.
+                    </p>
+                  ) : (
+                    changes.map((c) => (
+                      <div key={c.label} className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-secondary)]">{c.label}</span>
+                        <strong className="text-right text-[var(--text-primary)]">
+                          {c.before} → <span className="text-[var(--accent)]">{c.after}</span>
+                        </strong>
+                      </div>
+                    ))
+                  )}
+                </div>
+              );
+            })()}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -567,6 +687,7 @@ export default function AdminSettingsPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                 Correo electrónico *

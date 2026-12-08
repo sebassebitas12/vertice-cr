@@ -202,6 +202,13 @@ export function confirmMfaTotp(code: string) {
   });
 }
 
+export function disableMfaTotp(payload: { code: string; currentPassword?: string | null }) {
+  return apiRequest<{ mfaEnabled: boolean }>('/auth/mfa/disable', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function changeAccountPassword(payload: {
   currentPassword: string;
   newPassword: string;
@@ -361,6 +368,12 @@ export function resubmitSinpeProof(orderId: string, proofFile: File, sinpeRef?: 
       body: form,
     }
   );
+}
+
+export function cancelMyOrder(orderId: string) {
+  return apiRequest<{ order: OrderDto }>(`/me/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+  });
 }
 
 export function listMyQuotes() {

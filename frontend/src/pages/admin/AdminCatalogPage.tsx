@@ -44,7 +44,25 @@ import { formatCrc } from '../../utils/format';
 type CatalogTab = 'supplies' | 'products' | 'kardex';
 type StockFilter = 'all' | 'low' | 'critical' | 'ok';
 
-const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ASA', 'TPU', 'Repuestos'] as const;
+const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'Repuestos'] as const;
+
+const SUPPLY_TYPE_OPTIONS = [
+  { value: 'FILAMENTO', label: 'Filamento 3D' },
+  { value: 'BOQUILLA', label: 'Boquilla / Nozzle' },
+  { value: 'CAMA_PEI', label: 'Cama PEI / Superficie' },
+  { value: 'ADHESIVO', label: 'Adhesivo / Fijador' },
+  { value: 'REPUESTO', label: 'Repuesto de impresora' },
+] as const;
+
+const SUPPLY_TYPE_LABELS: Record<string, string> = {
+  FILAMENTO: 'Filamento',
+  BOQUILLA: 'Boquilla',
+  CAMA_PEI: 'Cama PEI',
+  ADHESIVO: 'Adhesivo',
+  REPUESTO: 'Repuesto',
+};
+
+type SupplyTypeKey = (typeof SUPPLY_TYPE_OPTIONS)[number]['value'];
 
 const KARDEX_REASON_LABELS: Record<string, string> = {
   SUPPLIER_RESTOCK: 'Reposición de proveedor',
@@ -81,16 +99,24 @@ export default function AdminCatalogPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [confirmHideId, setConfirmHideId] = useState<string | null>(null);
 
   // Modal Ajustar Stock (Kardex)
   const [adjustSupply, setAdjustSupply] = useState<AdminSupply | null>(null);
   const [adjustReason, setAdjustReason] = useState<KardexReasonCode>('SUPPLIER_RESTOCK');
-  const [adjustQty, setAdjustQty] = useState<number>(5);
+  const [adjustDirection, setAdjustDirection] = useState<'add' | 'sub'>('add');
+  const [adjustQtyDraft, setAdjustQtyDraft] = useState<string>('5');
   const [adjustNotes, setAdjustNotes] = useState<string>('');
 
   // Modal Editar Insumo (sin stock_qty directo)
   const [editSupply, setEditSupply] = useState<AdminSupply | null>(null);
   const [editName, setEditName] = useState('');
+  const [editSupplyType, setEditSupplyType] = useState<SupplyTypeKey>('FILAMENTO');
+  const [editPolymer, setEditPolymer] = useState<string>('PLA+');
+  const [editColorName, setEditColorName] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editIsActive, setEditIsActive] = useState(true);
   const [editCost, setEditCost] = useState(0);
   const [editPrice, setEditPrice] = useState(0);
   const [editMinStock, setEditMinStock] = useState(3);
@@ -105,12 +131,15 @@ export default function AdminCatalogPage() {
   const [editProdCost, setEditProdCost] = useState(4500);
   const [editProdHours, setEditProdHours] = useState(2);
   const [editProdImageUrl, setEditProdImageUrl] = useState('');
+  const [editProdFeatured, setEditProdFeatured] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   // Modal Crear Nuevo (Insumo o Pieza 3D)
   const [createOpen, setCreateOpen] = useState(false);
   const [newSku, setNewSku] = useState('');
   const [newName, setNewName] = useState('');
+  const [newSupplyType, setNewSupplyType] = useState<SupplyTypeKey>('FILAMENTO');
+  const [newColorName, setNewColorName] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
   const [newPolymer, setNewPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
@@ -152,6 +181,37 @@ export default function AdminCatalogPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const closeCreateModal = useCallback(() => {
+    setCreateOpen(false);
+    setModalError(null);
+    setNewSku('');
+    setNewName('');
+    setNewSupplyType('FILAMENTO');
+    setNewColorName('');
+    setNewDescription('');
+    setNewImageUrl('');
+    setNewCost(4500);
+    setNewPrice(9500);
+    setNewStock(5);
+    setNewMinStock(3);
+    setNewEstHours(2);
+  }, []);
+
+  useEffect(() => {
+    if (!adjustSupply && !editSupply && !editProduct && !createOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAdjustSupply(null);
+        setEditSupply(null);
+        setEditProduct(null);
+        if (createOpen) closeCreateModal();
+        setModalError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [adjustSupply, editSupply, editProduct, createOpen, closeCreateModal]);
 
   const handleTabChange = (next: CatalogTab) => {
     setTab(next);
@@ -202,9 +262,11 @@ export default function AdminCatalogPage() {
   }, [products, search]);
 
   const openAdjustModal = (supply: AdminSupply, defaultDelta = 5) => {
+    setModalError(null);
     setAdjustSupply(supply);
     setAdjustReason(defaultDelta > 0 ? 'SUPPLIER_RESTOCK' : 'PRODUCTION_CONSUMPTION');
-    setAdjustQty(Math.abs(defaultDelta));
+    setAdjustDirection(defaultDelta >= 0 ? 'add' : 'sub');
+    setAdjustQtyDraft(String(Math.max(1, Math.abs(defaultDelta))));
     setAdjustNotes('');
   };
 
@@ -213,27 +275,28 @@ export default function AdminCatalogPage() {
     [adjustReason]
   );
 
+  const adjustMagnitude = Math.max(0, Math.round(Math.abs(Number(adjustQtyDraft) || 0)));
   const computedDelta =
     selectedReasonMeta.sign === -1
-      ? -Math.abs(adjustQty)
+      ? -adjustMagnitude
       : selectedReasonMeta.sign === 1
-      ? Math.abs(adjustQty)
-      : adjustQty;
+      ? adjustMagnitude
+      : adjustDirection === 'sub'
+      ? -adjustMagnitude
+      : adjustMagnitude;
 
   const handleApplyMovement = async () => {
     if (!adjustSupply) return;
     if (computedDelta === 0) {
-      setFeedback({ type: 'err', text: 'La cantidad del ajuste debe ser distinta de 0.' });
+      setModalError('La cantidad del ajuste debe ser distinta de 0.');
       return;
     }
     if (adjustSupply.stockQty + computedDelta < 0) {
-      setFeedback({
-        type: 'err',
-        text: 'El nuevo saldo no puede quedar negativo. Revisá la cantidad.',
-      });
+      setModalError('El nuevo saldo no puede quedar negativo. Revisá la cantidad.');
       return;
     }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       await recordKardexMovement({
@@ -249,18 +312,24 @@ export default function AdminCatalogPage() {
       setAdjustSupply(null);
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos registrar el movimiento',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos registrar el movimiento');
     } finally {
       setBusy(false);
     }
   };
 
   const openEditModal = (s: AdminSupply) => {
+    setModalError(null);
     setEditSupply(s);
     setEditName(s.name);
+    const validType: SupplyTypeKey = SUPPLY_TYPE_OPTIONS.some((o) => o.value === s.supplyType)
+      ? (s.supplyType as SupplyTypeKey)
+      : 'FILAMENTO';
+    setEditSupplyType(validType);
+    setEditPolymer(s.polymer || 'PLA+');
+    setEditColorName(s.colorName || '');
+    setEditImageUrl(s.imageUrl || '');
+    setEditIsActive(s.isActive !== false);
     setEditCost(s.costCrc);
     setEditPrice(s.priceCrc);
     setEditMinStock(s.minStock);
@@ -268,11 +337,21 @@ export default function AdminCatalogPage() {
 
   const handleSaveEdit = async () => {
     if (!editSupply) return;
+    if (editName.trim().length < 2) {
+      setModalError('El nombre del insumo debe tener al menos 2 caracteres.');
+      return;
+    }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       await updateAdminSupply(editSupply.id, {
         name: editName.trim(),
+        supplyType: editSupplyType,
+        polymer: editSupplyType === 'FILAMENTO' ? editPolymer : null,
+        colorName: editColorName.trim() || null,
+        imageUrl: editImageUrl.trim() || null,
+        isActive: editIsActive,
         costCrc: editCost,
         priceCrc: editPrice,
         minStock: editMinStock,
@@ -281,16 +360,14 @@ export default function AdminCatalogPage() {
       setEditSupply(null);
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos actualizar el insumo',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos actualizar el insumo');
     } finally {
       setBusy(false);
     }
   };
 
   const openEditProductModal = (p: AdminProduct) => {
+    setModalError(null);
     setEditProduct(p);
     setEditProdName(p.name);
     setEditProdDesc(p.description || '');
@@ -307,11 +384,17 @@ export default function AdminCatalogPage() {
     setEditProdCost(p.unitCostCrc || 0);
     setEditProdHours(p.estHours || 2);
     setEditProdImageUrl(p.imageUrl || '');
+    setEditProdFeatured(Boolean(p.isFeatured));
   };
 
   const handleSaveEditProduct = async () => {
-    if (!editProduct || !editProdName.trim()) return;
+    if (!editProduct) return;
+    if (editProdName.trim().length < 2) {
+      setModalError('El nombre de la pieza debe tener al menos 2 caracteres.');
+      return;
+    }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       await updateAdminProduct(editProduct.id, {
@@ -323,15 +406,13 @@ export default function AdminCatalogPage() {
         unitCostCrc: editProdCost,
         estHours: editProdHours,
         imageUrl: editProdImageUrl.trim() || null,
+        isFeatured: editProdFeatured,
       });
       setFeedback({ type: 'ok', text: `Pieza 3D "${editProdName.trim()}" actualizada.` });
       setEditProduct(null);
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos actualizar la pieza 3D',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos actualizar la pieza 3D');
     } finally {
       setBusy(false);
     }
@@ -343,16 +424,13 @@ export default function AdminCatalogPage() {
   ) => {
     if (!file) return;
     setUploadingImage(true);
-    setFeedback(null);
+    setModalError(null);
     try {
       const res = await uploadAdminCatalogImage(file);
       onUrl(res.imageUrl);
       setFeedback({ type: 'ok', text: 'Imagen subida correctamente.' });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos subir la imagen',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos subir la imagen');
     } finally {
       setUploadingImage(false);
     }
@@ -360,14 +438,13 @@ export default function AdminCatalogPage() {
 
   const handleAiFillProduct = async () => {
     if (newName.trim().length < 2) {
-      setFeedback({
-        type: 'err',
-        text: 'Escribí primero el nombre de la pieza 3D para que la IA complete los detalles.',
-      });
+      setModalError(
+        'Escribí primero el nombre de la pieza 3D para que la IA complete los detalles.'
+      );
       return;
     }
     setAiDrafting(true);
-    setFeedback(null);
+    setModalError(null);
     try {
       const { draft } = await generateAdminProductAiDraft({
         name: newName.trim(),
@@ -385,10 +462,7 @@ export default function AdminCatalogPage() {
         text: 'Ficha técnica completada con IA. Revisá el precio y subí una foto si deseás.',
       });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA');
     } finally {
       setAiDrafting(false);
     }
@@ -397,14 +471,15 @@ export default function AdminCatalogPage() {
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
-      setFeedback({ type: 'err', text: 'Indicá el nombre del registro.' });
+      setModalError('Indicá el nombre del registro.');
       return;
     }
     if (tab !== 'products' && !newSku.trim()) {
-      setFeedback({ type: 'err', text: 'Completá el código SKU del insumo.' });
+      setModalError('Completá el código SKU del insumo.');
       return;
     }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       if (tab === 'products') {
@@ -435,26 +510,21 @@ export default function AdminCatalogPage() {
         await createAdminSupply({
           sku: newSku.trim(),
           name: newName.trim(),
-          supplyType: 'FILAMENTO',
-          polymer: newPolymer,
+          supplyType: newSupplyType,
+          polymer: newSupplyType === 'FILAMENTO' ? newPolymer : null,
+          colorName: newColorName.trim() || null,
           costCrc: newCost,
           priceCrc: newPrice,
           stockQty: newStock,
           minStock: newMinStock,
+          imageUrl: newImageUrl.trim() || null,
         });
         setFeedback({ type: 'ok', text: `Insumo "${newName.trim()}" agregado a bodega.` });
       }
-      setCreateOpen(false);
-      setNewSku('');
-      setNewName('');
-      setNewDescription('');
-      setNewImageUrl('');
+      closeCreateModal();
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos crear el registro',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos crear el registro');
     } finally {
       setBusy(false);
     }
@@ -462,6 +532,7 @@ export default function AdminCatalogPage() {
 
   const handleTogglePublish = async (p: AdminProduct) => {
     setBusy(true);
+    setConfirmHideId(null);
     try {
       await toggleAdminProductPublish(p.id, !p.isPublished);
       setFeedback({
@@ -549,7 +620,10 @@ export default function AdminCatalogPage() {
       </button>
       <button
         type="button"
-        onClick={() => setCreateOpen(true)}
+        onClick={() => {
+          setModalError(null);
+          setCreateOpen(true);
+        }}
         className="btn-accent inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
       >
         <Plus className="h-3.5 w-3.5" />
@@ -819,7 +893,11 @@ export default function AdminCatalogPage() {
                     const isCritical = s.stockQty <= 1;
                     const isLow = !isCritical && s.stockQty <= s.minStock;
                     return (
-                      <tr key={s.id} className="hover:bg-[var(--bg-elevated)]/40">
+                      <tr
+                        key={s.id}
+                        onClick={() => openEditModal(s)}
+                        className="cursor-pointer transition hover:bg-[var(--bg-elevated)]/60"
+                      >
                         <td className="py-3 pr-3">
                           <div className="flex items-center gap-3">
                             {s.imageUrl ? (
@@ -838,12 +916,13 @@ export default function AdminCatalogPage() {
                               <p className="text-[11px] text-[var(--text-muted)]">
                                 {s.sku}
                                 {s.diameterMm ? ` · ${s.diameterMm} mm` : ''}
+                                {!s.isActive ? ' · Archivado' : ''}
                               </p>
                             </div>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-[var(--text-secondary)]">
-                          {s.polymer || s.supplyType}
+                          {s.polymer || SUPPLY_TYPE_LABELS[s.supplyType] || s.supplyType}
                         </td>
                         <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">
                           {formatCrc(s.priceCrc)}
@@ -877,7 +956,7 @@ export default function AdminCatalogPage() {
                             {isCritical ? 'Crítico · Reponer' : isLow ? 'Bajo mínimo' : 'Óptimo'}
                           </span>
                         </td>
-                        <td className="py-3 pl-3 text-right">
+                        <td className="py-3 pl-3 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
@@ -906,7 +985,12 @@ export default function AdminCatalogPage() {
 
           {/* Tarjetas rápidas móvil (390 px · Mockup 12) */}
           <div className="mt-4 space-y-2.5 md:hidden">
-            {filteredSupplies.map((s) => {
+            {filteredSupplies.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[var(--hairline)] py-8 text-center text-xs text-[var(--text-muted)]">
+                No hay insumos que coincidan con este filtro.
+              </p>
+            ) : (
+              filteredSupplies.map((s) => {
               const isCritical = s.stockQty <= 1;
               const isLow = !isCritical && s.stockQty <= s.minStock;
               return (
@@ -958,7 +1042,8 @@ export default function AdminCatalogPage() {
                   </div>
                 </div>
               );
-            })}
+              })
+            )}
           </div>
 
           <div className="mt-4 flex items-center justify-between border-t border-[var(--hairline)] pt-3 text-[11px] text-[var(--text-muted)]">
@@ -990,54 +1075,92 @@ export default function AdminCatalogPage() {
           </div>
 
           <div className="space-y-2">
-            {filteredProducts.map((p) => (
-              <div
-                key={p.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  {p.imageUrl ? (
-                    <img
-                      src={p.imageUrl}
-                      alt={p.name}
-                      className="h-12 w-12 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
-                      <Boxes className="h-5 w-5" />
+            {filteredProducts.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[var(--hairline)] py-8 text-center text-xs text-[var(--text-muted)]">
+                No hay piezas 3D que coincidan con la búsqueda.
+              </p>
+            ) : (
+              filteredProducts.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => openEditProductModal(p)}
+                  className="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5 transition hover:border-[var(--accent)]/45 hover:bg-[var(--bg-elevated)]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {p.imageUrl ? (
+                      <img
+                        src={p.imageUrl}
+                        alt={p.name}
+                        className="h-12 w-12 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                        <Boxes className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {p.name}
+                        </p>
+                        {p.isFeatured && <span className="badge-info">Portada</span>}
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {p.category} · {p.defaultPolymer} · {formatCrc(p.basePriceCrc)} · {p.estHours} h
+                      </p>
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[var(--text-primary)]">{p.name}</p>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {p.category} · {p.defaultPolymer} · {formatCrc(p.basePriceCrc)} · {p.estHours} h
-                    </p>
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className={p.isPublished ? 'badge-success' : 'badge-warn'}>
+                      {p.isPublished ? 'Publicada' : 'Oculta'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => openEditProductModal(p)}
+                      className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                    {confirmHideId === p.id ? (
+                      <div className="flex items-center gap-1.5 rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 px-2.5 py-1 text-xs">
+                        <span className="font-medium text-[var(--text-primary)]">¿Ocultar?</span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmHideId(null)}
+                          className="btn-ghost rounded-lg px-2 py-0.5 text-[11px]"
+                        >
+                          No
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleTogglePublish(p)}
+                          className="rounded-lg bg-[var(--status-danger)] px-2 py-0.5 text-[11px] font-semibold text-white"
+                        >
+                          Sí, ocultar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          p.isPublished ? setConfirmHideId(p.id) : handleTogglePublish(p)
+                        }
+                        className="btn-ghost rounded-xl px-3 py-1.5 text-xs font-semibold"
+                      >
+                        {p.isPublished ? 'Ocultar' : 'Publicar'}
+                      </button>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={p.isPublished ? 'badge-success' : 'badge-warn'}>
-                    {p.isPublished ? 'Publicada' : 'Oculta'}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => openEditProductModal(p)}
-                    className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleTogglePublish(p)}
-                    className="btn-ghost rounded-xl px-3 py-1.5 text-xs font-semibold"
-                  >
-                    {p.isPublished ? 'Ocultar' : 'Publicar'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
       )}
@@ -1160,6 +1283,7 @@ export default function AdminCatalogPage() {
             </div>
 
             <div className="mt-4 space-y-3">
+              {modalError && <div className="alert-danger text-xs">{modalError}</div>}
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   Motivo predefinido *
@@ -1171,14 +1295,47 @@ export default function AdminCatalogPage() {
                 />
               </div>
 
+              {selectedReasonMeta.sign === 0 && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                    Dirección del conteo físico *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdjustDirection('add')}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        adjustDirection === 'add'
+                          ? 'border-[var(--status-ok)] bg-[var(--status-ok)]/15 text-[var(--status-ok)]'
+                          : 'border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      + Sumar sobrante
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdjustDirection('sub')}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        adjustDirection === 'sub'
+                          ? 'border-[var(--status-danger)] bg-[var(--status-danger)]/15 text-[var(--status-danger)]'
+                          : 'border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      − Restar faltante
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   Cantidad (unidades) *
                 </label>
                 <input
                   type="number"
-                  value={adjustQty}
-                  onChange={(e) => setAdjustQty(Number(e.target.value) || 0)}
+                  min={1}
+                  value={adjustQtyDraft}
+                  onChange={(e) => setAdjustQtyDraft(e.target.value)}
                   className="input-matte w-full rounded-xl px-3 py-2 text-sm font-semibold"
                 />
               </div>
@@ -1259,6 +1416,44 @@ export default function AdminCatalogPage() {
               Las existencias solo se modifican desde Ajustar stock para proteger el Kardex.
             </p>
             <div className="mt-4 space-y-3">
+              {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+              <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+                {editImageUrl ? (
+                  <img
+                    src={editImageUrl}
+                    alt={editName}
+                    className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                    <Boxes className="h-5 w-5" />
+                  </div>
+                )}
+                <div className="flex-1 space-y-1">
+                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                    <Upload className="h-3 w-3 text-[var(--accent)]" />
+                    {uploadingImage ? 'Subiendo...' : 'Cambiar / subir foto'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        handleUploadImageFile(f, setEditImageUrl);
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={editImageUrl}
+                    onChange={(e) => setEditImageUrl(e.target.value)}
+                    placeholder="O pegá una URL de imagen..."
+                    className="input-matte w-full rounded-lg px-2 py-1 text-[11px]"
+                  />
+                </div>
+              </div>
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
                 <input
@@ -1268,6 +1463,55 @@ export default function AdminCatalogPage() {
                   className="input-matte w-full rounded-xl px-3 py-2 text-sm"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Tipo *</label>
+                  <CustomSelect
+                    value={editSupplyType}
+                    onChange={(v) => setEditSupplyType(v as SupplyTypeKey)}
+                    options={SUPPLY_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  />
+                </div>
+                {editSupplyType === 'FILAMENTO' ? (
+                  <div>
+                    <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero</label>
+                    <CustomSelect
+                      value={editPolymer}
+                      onChange={setEditPolymer}
+                      options={[
+                        { value: 'PLA+', label: 'PLA+' },
+                        { value: 'PETG', label: 'PETG' },
+                        { value: 'ASA', label: 'ASA' },
+                        { value: 'ABS', label: 'ABS' },
+                        { value: 'TPU', label: 'TPU' },
+                      ]}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="mb-1 block text-xs text-[var(--text-secondary)]">Color / variante</label>
+                    <input
+                      type="text"
+                      value={editColorName}
+                      onChange={(e) => setEditColorName(e.target.value)}
+                      placeholder="Ej: 0.4 mm latón"
+                      className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+              {editSupplyType === 'FILAMENTO' && (
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Color de bobina</label>
+                  <input
+                    type="text"
+                    value={editColorName}
+                    onChange={(e) => setEditColorName(e.target.value)}
+                    placeholder="Ej: Negro mate"
+                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo (₡)</label>
@@ -1300,6 +1544,15 @@ export default function AdminCatalogPage() {
                   />
                 </div>
               </div>
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={editIsActive}
+                  onChange={(e) => setEditIsActive(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                <span>Insumo activo y visible en tienda/bodega</span>
+              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1345,6 +1598,8 @@ export default function AdminCatalogPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
 
             <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3">
               {editProdImageUrl ? (
@@ -1464,6 +1719,16 @@ export default function AdminCatalogPage() {
               </div>
             </div>
 
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={editProdFeatured}
+                onChange={(e) => setEditProdFeatured(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              <span>Destacar esta pieza en la portada principal</span>
+            </label>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1489,7 +1754,7 @@ export default function AdminCatalogPage() {
       {createOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-          onClick={() => setCreateOpen(false)}
+          onClick={closeCreateModal}
         >
           <form
             onSubmit={handleCreateItem}
@@ -1503,12 +1768,14 @@ export default function AdminCatalogPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={closeCreateModal}
                 className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
 
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
@@ -1539,55 +1806,78 @@ export default function AdminCatalogPage() {
               />
             </div>
 
-            {tab === 'products' && (
-              <>
-                <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
-                  {newImageUrl ? (
-                    <img
-                      src={newImageUrl}
-                      alt={newName || 'Vista previa'}
-                      className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--accent)]">
-                      <Upload className="h-4 w-4" />
-                    </div>
-                  )}
-                  <div className="flex-1 space-y-1">
-                    <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
-                      <Upload className="h-3 w-3 text-[var(--accent)]" />
-                      {uploadingImage ? 'Subiendo...' : 'Subir foto de la pieza'}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        disabled={uploadingImage}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = '';
-                          handleUploadImageFile(f, setNewImageUrl);
-                        }}
-                      />
-                    </label>
-                    <p className="text-[10px] text-[var(--text-muted)]">
-                      JPG, PNG o WEBP (se guarda en el catálogo público).
-                    </p>
-                  </div>
+            <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+              {newImageUrl ? (
+                <img
+                  src={newImageUrl}
+                  alt={newName || 'Vista previa'}
+                  className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                  <Upload className="h-4 w-4" />
                 </div>
+              )}
+              <div className="flex-1 space-y-1">
+                <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                  <Upload className="h-3 w-3 text-[var(--accent)]" />
+                  {uploadingImage
+                    ? 'Subiendo...'
+                    : tab === 'products'
+                    ? 'Subir foto de la pieza'
+                    : 'Subir foto del insumo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={uploadingImage}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      handleUploadImageFile(f, setNewImageUrl);
+                    }}
+                  />
+                </label>
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  JPG, PNG o WEBP (se guarda en el catálogo público).
+                </p>
+              </div>
+            </div>
 
+            {tab === 'products' ? (
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Descripción y detalles
+                </label>
+                <textarea
+                  rows={2}
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="Escribí los detalles o tocá 'Completar con IA' arriba..."
+                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Descripción y detalles
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={newDescription}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    placeholder="Escribí los detalles o tocá 'Completar con IA' arriba..."
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Tipo de insumo *</label>
+                  <CustomSelect
+                    value={newSupplyType}
+                    onChange={(v) => setNewSupplyType(v as SupplyTypeKey)}
+                    options={SUPPLY_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Color / variante</label>
+                  <input
+                    type="text"
+                    value={newColorName}
+                    onChange={(e) => setNewColorName(e.target.value)}
+                    placeholder="Ej: Verde Olivo / 0.4 mm"
                     className="input-matte w-full rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
-              </>
+              </div>
             )}
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -1693,7 +1983,7 @@ export default function AdminCatalogPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={closeCreateModal}
                 className="btn-ghost rounded-xl px-4 py-2 text-xs"
               >
                 Cancelar

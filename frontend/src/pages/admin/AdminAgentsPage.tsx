@@ -22,6 +22,25 @@ import { useAuth } from '../../context/AuthContext';
 
 type AgentsTab = 'roster' | 'activity' | 'alerts';
 
+const AGENT_NAMES: Record<string, string> = {
+  'AG-01': 'Sofía · Asesora de tienda',
+  'AG-02': 'Mateo · Guía de cotizaciones',
+  'AG-03': 'Tomás · Calculador de cotizaciones',
+  'AG-04': 'Elena · Lectora de facturas',
+  'AG-05': 'Bruno · Analista de bodega',
+  'AG-06': 'Valeria · Analista de finanzas',
+  'AG-07': 'Lucas · Redactor de campañas',
+  'AG-08': 'Dante · Escudo de seguridad',
+};
+
+const ACTIVITY_STATUS_LABELS: Record<string, string> = {
+  OK: 'Correcto',
+  BLOCKED: 'Bloqueado',
+  ERROR: 'Error',
+  FAILED: 'Fallido',
+  PAUSED: 'Pausado',
+};
+
 export default function AdminAgentsPage() {
   const { user } = useAuth();
   const isAdmin = Boolean(user?.roles?.includes('admin'));
@@ -30,6 +49,8 @@ export default function AdminAgentsPage() {
   const [data, setData] = useState<AiSecurityOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
+  const [confirmDisableAlerts, setConfirmDisableAlerts] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [danteQ, setDanteQ] = useState('');
@@ -55,12 +76,17 @@ export default function AdminAgentsPage() {
     loadData();
   }, [loadData]);
 
-  const handleTogglePauseAll = async () => {
+  const handleTogglePauseAll = async (confirmed = false) => {
     if (!data || !isAdmin) return;
+    const next = !data.controls.commercialPaused;
+    if (next && !confirmed) {
+      setConfirmPauseOpen(true);
+      return;
+    }
+    setConfirmPauseOpen(false);
     setBusy(true);
     setFeedback(null);
     try {
-      const next = !data.controls.commercialPaused;
       await setCommercialAiPaused(next);
       setFeedback({
         type: 'ok',
@@ -79,16 +105,21 @@ export default function AdminAgentsPage() {
     }
   };
 
-  const handleToggleSecurityAlerts = async () => {
+  const handleToggleSecurityAlerts = async (confirmed = false) => {
     if (!data || !isAdmin) return;
+    const next = !data.controls.securityAlertsEnabled;
+    if (!next && !confirmed) {
+      setConfirmDisableAlerts(true);
+      return;
+    }
+    setConfirmDisableAlerts(false);
     setBusy(true);
     try {
-      const next = !data.controls.securityAlertsEnabled;
       await setSecurityAlertsEnabled(next);
       setFeedback({
         type: 'ok',
         text: next
-          ? 'Avisos de ataque al correo (Dante · WF-03) activados.'
+          ? 'Avisos de ataque al correo activados.'
           : 'Avisos de ataque al correo pausados.',
       });
       await loadData();
@@ -171,7 +202,7 @@ export default function AdminAgentsPage() {
         <button
           type="button"
           disabled={busy}
-          onClick={handleTogglePauseAll}
+          onClick={() => handleTogglePauseAll(false)}
           className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
             data.controls.commercialPaused
               ? 'btn-accent'
@@ -211,6 +242,31 @@ export default function AdminAgentsPage() {
           <button type="button" onClick={() => setFeedback(null)}>
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+
+      {confirmPauseOpen && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-danger)]/50 bg-[var(--status-danger)]/10 px-4 py-3 text-xs">
+          <span className="font-semibold text-[var(--text-primary)]">
+            ¿Confirmás pausar todos los asistentes comerciales (Sofía, Mateo, Tomás, Elena, Bruno, Valeria y Lucas)? El escudo de seguridad de Dante seguirá activo.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmPauseOpen(false)}
+              className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleTogglePauseAll(true)}
+              className="rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Sí, pausar IA comercial
+            </button>
+          </div>
         </div>
       )}
 
@@ -343,24 +399,35 @@ export default function AdminAgentsPage() {
                     Aún no hay ejecuciones registradas en los últimos 30 días.
                   </p>
                 ) : (
-                  (data?.liveActivity || []).map((act) => (
-                    <div
-                      key={act.id}
-                      className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <strong className="text-[var(--accent)]">{act.agentCode}</strong>
-                        <span className={act.status === 'BLOCKED' ? 'badge-danger' : 'badge-success'}>
-                          {act.status}
-                        </span>
+                  (data?.liveActivity || []).map((act) => {
+                    const st = String(act.status || '').toUpperCase();
+                    const badgeCls =
+                      st === 'BLOCKED' || st === 'ERROR' || st === 'FAILED'
+                        ? 'badge-danger'
+                        : st === 'OK'
+                        ? 'badge-success'
+                        : 'badge-warn';
+                    return (
+                      <div
+                        key={act.id}
+                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-[var(--accent)]">
+                            {AGENT_NAMES[act.agentCode] || act.agentCode}
+                          </strong>
+                          <span className={badgeCls}>
+                            {ACTIVITY_STATUS_LABELS[st] || act.status}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[var(--text-primary)]">{act.outputSummary}</p>
+                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                          {act.providerModel} · {act.latencyMs} ms ·{' '}
+                          {new Date(act.createdAt).toLocaleString('es-CR')}
+                        </p>
                       </div>
-                      <p className="mt-1 text-[var(--text-primary)]">{act.outputSummary}</p>
-                      <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                        {act.providerModel} · {act.latencyMs} ms ·{' '}
-                        {new Date(act.createdAt).toLocaleString('es-CR')}
-                      </p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </>
@@ -438,20 +505,21 @@ export default function AdminAgentsPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3.5">
+          <div className="space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3.5">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-[var(--text-primary)]">
                   Avisos de ataque al correo (Dante)
                 </p>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Fuerza bruta, bots, archivos falsos e inyecciones vía WF-03
+                  Fuerza bruta, bots, archivos falsos e inyecciones detectadas
                 </p>
               </div>
               <button
                 type="button"
                 disabled={!isAdmin || busy}
-                onClick={handleToggleSecurityAlerts}
+                onClick={() => handleToggleSecurityAlerts(false)}
+                aria-label="Activar o pausar avisos de ataque al correo"
                 className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
                   data?.controls.securityAlertsEnabled ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
                 }`}
@@ -463,6 +531,30 @@ export default function AdminAgentsPage() {
                 />
               </button>
             </div>
+            {confirmDisableAlerts && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--status-danger)]/45 bg-[var(--status-danger)]/10 p-2.5 text-[11px]">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  ¿Pausar avisos de ataques al correo?
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDisableAlerts(false)}
+                    className="btn-ghost rounded px-2 py-1 text-[11px]"
+                  >
+                    Mantener
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleToggleSecurityAlerts(true)}
+                    className="rounded bg-[var(--status-danger)] px-2 py-1 text-[11px] font-semibold text-white"
+                  >
+                    Sí, pausar
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>

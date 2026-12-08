@@ -94,6 +94,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const [range, setRange] = useState<'1d' | '7d' | '30d'>('7d');
   const [stage, setStage] = useState<OrderStage>(initialStage);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('q') || '');
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -114,6 +115,11 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         (pay.status === 'PENDIENTE' || pay.status === 'PENDIENTE_VERIFICACION')
     );
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
@@ -121,7 +127,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         fetchDashboardSummary(range),
         fetchAdminOrders({
           stage: stage === 'all' ? undefined : stage,
-          q: searchQuery.trim() || undefined,
+          q: debouncedSearch.trim() || undefined,
         }),
       ]);
       setSummary(sumRes);
@@ -134,11 +140,20 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     } finally {
       setLoading(false);
     }
-  }, [range, stage, searchQuery]);
+  }, [range, stage, debouncedSearch]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedOrder(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder]);
 
   useEffect(() => {
     if (selectedOrder) {
@@ -186,7 +201,25 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         text: `Comprobante rechazado (${rejectReason}). El cliente ya puede subir uno nuevo.`,
       });
       setShowRejectBox(false);
-      setSelectedOrder(null);
+      setSelectedOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              latestPayment: prev.latestPayment
+                ? {
+                    ...prev.latestPayment,
+                    status: 'RECHAZADO',
+                    rejectionReason: rejectReason,
+                  }
+                : null,
+              payments: prev.payments.map((p) =>
+                p.id === paymentId
+                  ? { ...p, status: 'RECHAZADO', rejectionReason: rejectReason }
+                  : p
+              ),
+            }
+          : null
+      );
       await loadData();
     } catch (err) {
       setFeedback({
@@ -234,13 +267,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     }
   };
 
-  const sinpePendingTotalCrc = useMemo(
-    () =>
-      orders
-        .filter((o) => isPendingSinpePayment(o.latestPayment))
-        .reduce((acc, o) => acc + o.totalCrc, 0),
-    [orders]
-  );
+  const sinpePendingTotalCrc = summary?.kpis.sinpePendingTotalCrc ?? 0;
 
   const todayLabel = useMemo(() => {
     const raw = new Date().toLocaleDateString('es-CR', {
@@ -302,9 +329,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
 
   const activeTotalCount =
     (summary?.kpis.sinpePendingCount ?? 0) +
-    (summary?.productionBreakdown.printing ?? 0) +
-    (summary?.productionBreakdown.ready ?? 0) +
-    (summary?.todayDeliveries.correos ?? 0);
+    (summary?.productionQueueCount ?? 0) +
+    (summary?.readyDeliveriesCount ?? 0);
 
   return (
     <AdminLayout
@@ -524,17 +550,21 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 const firstImg = order.items.find((i) => i.imageUrl)?.imageUrl || null;
                 const paymentMethod = order.latestPayment?.method;
                 const paymentStatus = order.latestPayment?.status;
+                const isPaidStatus =
+                  paymentStatus === 'VERIFICADO' ||
+                  paymentStatus === 'CAPTURADO' ||
+                  paymentStatus === 'CONFIRMADO';
                 const paymentHint = isPendingSinpe
                   ? 'SINPE por aprobar'
-                  : paymentMethod === 'SINPE' && paymentStatus === 'CONFIRMADO'
+                  : paymentMethod === 'SINPE' && isPaidStatus
                   ? 'SINPE aprobado'
                   : paymentMethod === 'SINPE' && paymentStatus === 'RECHAZADO'
                   ? 'SINPE rechazado'
                   : (paymentMethod === 'PAYPAL' || paymentMethod === 'PAYPAL_SANDBOX') &&
-                    paymentStatus === 'CONFIRMADO'
+                    isPaidStatus
                   ? 'PayPal confirmado'
                   : paymentMethod === 'PAYPAL' || paymentMethod === 'PAYPAL_SANDBOX'
-                  ? 'PayPal sin confirmar'
+                  ? 'PayPal pendiente'
                   : paymentStatus || 'Registrado';
 
                 const openOrder = () => {
@@ -602,7 +632,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                           className={`text-[11px] font-medium ${
                             isPendingSinpe
                               ? 'text-[var(--accent)]'
-                              : paymentStatus === 'CONFIRMADO'
+                              : isPaidStatus
                               ? 'text-[var(--status-ok)]'
                               : paymentStatus === 'RECHAZADO'
                               ? 'text-[var(--status-danger)]'
@@ -659,10 +689,13 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 onClick={() => handleStageChange('production')}
                 className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-left transition hover:border-[var(--accent)]/40"
               >
-                <p className="text-lg font-bold text-sky-400">
-                  {summary?.productionBreakdown.printing ?? 0}
+                <p className="text-lg font-bold text-sky-600 dark:text-sky-400">
+                  {summary?.productionQueueCount ?? 0}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Imprimiendo 3D</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  En cola taller ({summary?.productionBreakdown.paid ?? 0} pag. ·{' '}
+                  {summary?.productionBreakdown.printing ?? 0} imp.)
+                </p>
               </button>
               <button
                 type="button"
@@ -893,7 +926,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                           <div
                             className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition ${
                               done
-                                ? 'bg-[var(--status-ok)] text-[#09120e]'
+                                ? 'bg-[var(--status-ok)] text-white'
                                 : active
                                 ? 'bg-[var(--accent)] text-white ring-4 ring-[var(--accent-soft)]'
                                 : 'border border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
@@ -939,7 +972,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   )}
 
                   {selectedOrder.latestPayment.hasProof && (
-                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--hairline)] bg-black/35">
+                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]">
                       <img
                         src={getAdminPaymentProofUrl(selectedOrder.latestPayment.id)}
                         alt={`Comprobante SINPE ${selectedOrder.orderCode}`}
@@ -1128,7 +1161,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                             />
                           </Suspense>
                         ) : isImg ? (
-                          <a href={url} target="_blank" rel="noreferrer" className="block bg-black/25">
+                          <a href={url} target="_blank" rel="noreferrer" className="block bg-[var(--bg-surface)]">
                             <img
                               src={url}
                               alt={att.fileName}

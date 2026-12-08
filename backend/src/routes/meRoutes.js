@@ -111,6 +111,12 @@ router.post(
   uploadProof.single('proof'),
   meController.resubmitSinpeProof
 );
+router.post(
+  '/orders/:id/cancel',
+  csrfProtection,
+  validateUuidParam('id'),
+  meController.cancelOrder
+);
 
 // Cotizaciones del cliente
 router.get('/quotes', meController.listQuotes);

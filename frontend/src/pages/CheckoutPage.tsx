@@ -121,7 +121,9 @@ export default function CheckoutPage() {
     discountPct: number;
     discountCrc: number;
   } | null>(null);
-  const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   const [paymentMethod, setPaymentMethod] = useState<'SINPE' | 'PAYPAL_SANDBOX'>('PAYPAL_SANDBOX');
   const [sinpeRef, setSinpeRef] = useState('');
@@ -273,11 +275,23 @@ export default function CheckoutPage() {
     try {
       const res = await validateCheckoutCoupon(code, effectiveSubtotalCrc);
       setAppliedCoupon(res);
-      setCouponFeedback(`Cupón ${res.couponCode} aplicado (-${res.discountPct} %).`);
+      setCouponFeedback({
+        type: 'ok',
+        text: `Cupón ${res.couponCode} aplicado (-${res.discountPct} %).`,
+      });
     } catch (err) {
       setAppliedCoupon(null);
-      setCouponFeedback(err instanceof ApiError ? err.message : 'Cupón no válido o expirado.');
+      setCouponFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Cupón no válido o expirado.',
+      });
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponFeedback(null);
   };
 
   const normalizeCrPhone = (raw: string) =>
@@ -698,20 +712,44 @@ export default function CheckoutPage() {
               type="text"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleApplyCoupon();
+                }
+              }}
               placeholder="Código de cupón"
               className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] pl-8 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
-          <button
-            type="button"
-            onClick={handleApplyCoupon}
-            className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50 cursor-pointer"
-          >
-            Aplicar
-          </button>
+          {appliedCoupon ? (
+            <button
+              type="button"
+              onClick={handleRemoveCoupon}
+              className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--status-danger)] hover:border-[var(--status-danger)]/50 cursor-pointer"
+            >
+              Quitar
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleApplyCoupon}
+              className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50 cursor-pointer"
+            >
+              Aplicar
+            </button>
+          )}
         </div>
         {couponFeedback && (
-          <p className="text-xs text-[var(--text-secondary)]">{couponFeedback}</p>
+          <p
+            className={`text-xs font-medium ${
+              couponFeedback.type === 'ok'
+                ? 'text-[var(--status-ok)]'
+                : 'text-[var(--status-danger)]'
+            }`}
+          >
+            {couponFeedback.text}
+          </p>
         )}
       </div>
 
@@ -989,11 +1027,12 @@ export default function CheckoutPage() {
                           type="tel"
                           required
                           inputMode="numeric"
-                          maxLength={8}
+                          maxLength={16}
                           aria-invalid={Boolean(fieldErrors.phoneCr)}
                           value={phoneCr}
                           onChange={(e) => {
-                            setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            const cleaned = normalizeCrPhone(e.target.value).slice(0, 8);
+                            setPhoneCr(cleaned);
                             if (fieldErrors.phoneCr) {
                               setFieldErrors((prev) => ({ ...prev, phoneCr: undefined }));
                             }
@@ -1058,7 +1097,7 @@ export default function CheckoutPage() {
                     <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="sm:col-span-3">
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Señas exactas (mínimo 10 caracteres){' '}
+                          Señas exactas (mínimo 5 caracteres){' '}
                           <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
@@ -1252,27 +1291,53 @@ export default function CheckoutPage() {
                       Comprobante SINPE (JPG, PNG, WEBP o PDF · máx. 5 MB){' '}
                       <span className="font-semibold text-[var(--accent)]">*</span>
                     </label>
-                    <label
-                      className={`flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] ${
-                        sinpeError && !sinpeFile
-                          ? 'border-red-500 ring-1 ring-red-500/40'
-                          : 'border-[var(--hairline)]'
-                      }`}
-                    >
-                      <Upload className="h-4 w-4 text-[var(--accent)]" />
-                      <span className="truncate">
-                        {sinpeFile ? sinpeFile.name : 'Seleccionar comprobante...'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf"
-                        onChange={(e) => {
-                          setSinpeFile(e.target.files?.[0] || null);
-                          setSinpeError(null);
-                        }}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label
+                        className={`flex flex-1 min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] ${
+                          sinpeError && !sinpeFile
+                            ? 'border-red-500 ring-1 ring-red-500/40'
+                            : 'border-[var(--hairline)]'
+                        }`}
+                      >
+                        <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <span className="truncate">
+                          {sinpeFile ? sinpeFile.name : 'Seleccionar comprobante...'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            e.target.value = '';
+                            if (!f) return;
+                            const okType =
+                              ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(
+                                f.type
+                              ) || /\.(jpe?g|png|webp|pdf)$/i.test(f.name);
+                            if (!okType) {
+                              setSinpeError('Solo se permiten comprobantes JPG, PNG, WEBP o PDF.');
+                              return;
+                            }
+                            if (f.size > 5 * 1024 * 1024) {
+                              setSinpeError('El archivo supera el límite de 5 MB.');
+                              return;
+                            }
+                            setSinpeFile(f);
+                            setSinpeError(null);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      {sinpeFile && (
+                        <button
+                          type="button"
+                          onClick={() => setSinpeFile(null)}
+                          className="shrink-0 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-2.5 text-xs font-semibold text-[var(--status-danger)] hover:border-[var(--status-danger)]/50 cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div>

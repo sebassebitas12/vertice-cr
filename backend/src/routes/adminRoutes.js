@@ -81,6 +81,9 @@ const createSupplySchema = z.object({
 const updateSupplySchema = z
   .object({
     name: z.string().trim().min(2).max(140).optional(),
+    supplyType: z.enum(['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO']).optional(),
+    polymer: z.string().trim().max(30).optional().nullable(),
+    diameterMm: z.coerce.number().positive().optional().nullable(),
     costCrc: z.coerce.number().min(0).optional(),
     priceCrc: z.coerce.number().min(0).optional(),
     minStock: z.coerce.number().int().min(0).optional(),
@@ -449,6 +452,11 @@ router.post(
   csrfProtection,
   validateUuidParam('id'),
   adminController.discardSupplierInvoice
+);
+router.get(
+  '/supplier-invoices/:id/file',
+  validateUuidParam('id'),
+  adminController.downloadSupplierInvoiceFile
 );
 
 // Pantalla 14 · Costos y Reportes (Solo admin)

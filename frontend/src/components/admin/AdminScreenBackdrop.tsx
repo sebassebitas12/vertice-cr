@@ -33,7 +33,7 @@ export default function AdminScreenBackdrop({ kind }: { kind: AdminBackdropKind 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden ${opacityClass}`}
+      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${opacityClass}`}
     >
       {kind === 'home' && (
         /* 10 · Malla poligonal 3D */

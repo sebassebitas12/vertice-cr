@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   FileSpreadsheet,
   Plus,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   extractSupplierInvoiceFile,
   fetchAdminSupplies,
   fetchSupplierInvoices,
+  getSupplierInvoiceFileUrl,
   type AdminSupply,
   type SupplierInvoice,
   type SupplierInvoiceItem,
@@ -24,6 +26,13 @@ import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
 type SupplierTab = 'draft' | 'confirmed' | 'directory';
+
+const INVOICE_STATUS_LABELS: Record<string, string> = {
+  BORRADOR: 'Borrador',
+  VALIDADA: 'Validada',
+  CONTABILIZADA: 'Contabilizada',
+  RECHAZADA: 'Descartada',
+};
 
 export default function AdminSuppliersPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -35,6 +44,10 @@ export default function AdminSuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmApply, setConfirmApply] = useState(false);
+  const [supplierFilter, setSupplierFilter] = useState<string | null>(null);
 
   // Modal captura rápida manual
   const [manualOpen, setManualOpen] = useState(false);
@@ -78,15 +91,19 @@ export default function AdminSuppliersPage() {
     [invoices]
   );
 
-  const visibleInvoices = tab === 'draft' ? draftInvoices : confirmedInvoices;
+  const visibleInvoices = useMemo(() => {
+    const base = tab === 'draft' ? draftInvoices : confirmedInvoices;
+    if (!supplierFilter) return base;
+    return base.filter((inv) => inv.supplierName === supplierFilter);
+  }, [tab, draftInvoices, confirmedInvoices, supplierFilter]);
 
   useEffect(() => {
-    if (visibleInvoices.length > 0 && !visibleInvoices.some((i) => i.id === selectedId)) {
-      setSelectedId(visibleInvoices[0].id);
-    } else if (visibleInvoices.length === 0) {
-      setSelectedId(null);
-    }
-  }, [visibleInvoices, selectedId]);
+    setSelectedId((prev) => {
+      if (visibleInvoices.length === 0) return null;
+      if (prev && visibleInvoices.some((i) => i.id === prev)) return prev;
+      return visibleInvoices[0].id;
+    });
+  }, [visibleInvoices]);
 
   const selected = useMemo(
     () => visibleInvoices.find((i) => i.id === selectedId) || null,
@@ -95,7 +112,30 @@ export default function AdminSuppliersPage() {
 
   useEffect(() => {
     setEditableItems(selected ? selected.extractedItems.map((item) => ({ ...item })) : []);
+    setConfirmDiscard(false);
+    setConfirmApply(false);
   }, [selected]);
+
+  const closeManualModal = useCallback(() => {
+    setManualOpen(false);
+    setModalError(null);
+    setMSupplier('');
+    setMTaxId('');
+    setMNumber('');
+    setMCurrency('USD');
+    setMDesc('');
+    setMQty(2);
+    setMUnitPrice(32);
+  }, []);
+
+  useEffect(() => {
+    if (!manualOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeManualModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [manualOpen, closeManualModal]);
 
   const suppliersDirectory = useMemo(() => {
     const map = new Map<string, { name: string; taxId: string; count: number; totalCrc: number }>();
@@ -158,8 +198,12 @@ export default function AdminSuppliersPage() {
 
   const handleManualCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mSupplier.trim() || !mDesc.trim()) return;
+    if (!mSupplier.trim() || !mDesc.trim()) {
+      setModalError('Completá el nombre del proveedor y el insumo comprado.');
+      return;
+    }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
       const res = await createManualSupplierInvoice({
@@ -176,9 +220,8 @@ export default function AdminSuppliersPage() {
           },
         ],
       });
-      setManualOpen(false);
-      setMSupplier('');
-      setMDesc('');
+      closeManualModal();
+      setSupplierFilter(null);
       setTab('draft');
       setSelectedId(res.invoice.id);
       setFeedback({
@@ -187,14 +230,57 @@ export default function AdminSuppliersPage() {
       });
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos guardar el borrador',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos guardar el borrador');
     } finally {
       setBusy(false);
     }
   };
+
+  const handleItemFieldChange = (
+    idx: number,
+    patch: Partial<Pick<SupplierInvoiceItem, 'description' | 'qty' | 'unitCostCrc'>>
+  ) => {
+    setEditableItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const nextQty = patch.qty !== undefined ? Math.max(1, Math.round(patch.qty)) : item.qty;
+        const nextUnit =
+          patch.unitCostCrc !== undefined
+            ? Math.max(0, Math.round(patch.unitCostCrc))
+            : item.unitCostCrc;
+        return {
+          ...item,
+          ...patch,
+          qty: nextQty,
+          unitCostCrc: nextUnit,
+          lineTotalCrc: nextQty * nextUnit,
+        };
+      })
+    );
+  };
+
+  const liveTotals = useMemo(() => {
+    if (!selected) return { subtotal: 0, tax: 0, total: 0, stockUnits: 0 };
+    const subtotalFromLines = editableItems.reduce(
+      (sum, it) => sum + Math.max(0, Math.round(it.qty * it.unitCostCrc)),
+      0
+    );
+    const linesDiffer =
+      selected.status === 'BORRADOR' &&
+      editableItems.length > 0 &&
+      Math.abs(subtotalFromLines - selected.subtotalCrc) > 1;
+    const subtotal = linesDiffer ? subtotalFromLines : selected.subtotalCrc;
+    const tax = linesDiffer
+      ? Math.round(Math.max(0, subtotal - selected.discountCrc) * 0.13)
+      : selected.taxCrc;
+    const total = linesDiffer
+      ? Math.max(0, subtotal - selected.discountCrc) + tax
+      : selected.totalCrc;
+    const stockUnits = editableItems
+      .filter((it) => it.action === 'LINK_SUPPLY' || it.action === 'CREATE_SUPPLY')
+      .reduce((sum, it) => sum + Math.max(1, it.qty), 0);
+    return { subtotal, tax, total, stockUnits };
+  }, [selected, editableItems]);
 
   const handleItemActionChange = (idx: number, nextValue: string) => {
     setEditableItems((prev) =>
@@ -213,6 +299,7 @@ export default function AdminSuppliersPage() {
 
   const handleConfirmInvoice = async () => {
     if (!selected) return;
+    setConfirmApply(false);
     setBusy(true);
     setFeedback(null);
     try {
@@ -234,6 +321,7 @@ export default function AdminSuppliersPage() {
 
   const handleDiscard = async () => {
     if (!selected) return;
+    setConfirmDiscard(false);
     setBusy(true);
     setFeedback(null);
     try {
@@ -311,7 +399,10 @@ export default function AdminSuppliersPage() {
       />
       <button
         type="button"
-        onClick={() => setManualOpen(true)}
+        onClick={() => {
+          setModalError(null);
+          setManualOpen(true);
+        }}
         className="btn-ghost inline-flex items-center gap-1.5 rounded-full border border-[var(--hairline)] px-3.5 py-1.5 text-xs font-medium"
       >
         <Plus className="h-3.5 w-3.5" />
@@ -363,9 +454,15 @@ export default function AdminSuppliersPage() {
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {suppliersDirectory.map((sup) => (
-                <div
+                <button
                   key={sup.name}
-                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4"
+                  type="button"
+                  onClick={() => {
+                    setSupplierFilter(sup.name);
+                    const hasDraft = draftInvoices.some((i) => i.supplierName === sup.name);
+                    setTab(hasDraft ? 'draft' : 'confirmed');
+                  }}
+                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4 text-left transition hover:border-[var(--accent)]/50 hover:bg-[var(--bg-elevated)]"
                 >
                   <p className="text-sm font-bold text-[var(--text-primary)]">{sup.name}</p>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Cédula: {sup.taxId}</p>
@@ -373,13 +470,57 @@ export default function AdminSuppliersPage() {
                     <span className="text-[var(--text-secondary)]">{sup.count} factura(s)</span>
                     <strong className="text-[var(--accent)]">{formatCrc(sup.totalCrc)}</strong>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
         </section>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="space-y-4">
+          {/* Zona persistente de arrastrar y soltar */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDropFile}
+            onClick={() => !busy && fileInputRef.current?.click()}
+            className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed px-4 py-3 text-xs transition ${
+              isDragging
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30'
+                : 'border-[var(--hairline-strong)] bg-[var(--bg-surface)]/80 hover:border-[var(--accent)]/60'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Upload className="h-4 w-4 text-[var(--accent)]" />
+              <span className="font-medium text-[var(--text-primary)]">
+                {busy
+                  ? 'Elena (AG-04) está leyendo el documento...'
+                  : isDragging
+                  ? 'Soltá aquí la factura para procesarla con Elena'
+                  : 'Arrastrá y soltá aquí una nueva factura (.XML, .PDF o foto) o hacé clic para subir'}
+              </span>
+            </div>
+            {supplierFilter && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSupplierFilter(null);
+                }}
+                className="badge-info cursor-pointer"
+              >
+                Proveedor: {supplierFilter} ×
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
           {/* Lista izquierda de facturas */}
           <section className="matte-card rounded-2xl p-4 space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -413,7 +554,7 @@ export default function AdminSuppliersPage() {
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className={inv.status === 'CONTABILIZADA' ? 'badge-success' : 'badge-warn'}>
-                      {inv.status}
+                      {INVOICE_STATUS_LABELS[inv.status] || inv.status}
                     </span>
                     <strong className="text-[var(--text-primary)]">{formatCrc(inv.totalCrc)}</strong>
                   </div>
@@ -432,11 +573,24 @@ export default function AdminSuppliersPage() {
                     Ingreso a bodega (lectura de Elena · AG-04)
                   </h2>
                 </div>
-                {selected.exchangeRateUsed && (
-                  <span className="badge-info">
-                    Tasa Hacienda: ₡{selected.exchangeRateUsed.toFixed(2)} / $1
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {selected.fileUrl && (
+                    <a
+                      href={getSupplierInvoiceFileUrl(selected.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-ghost inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] px-3 py-1 text-xs font-semibold text-[var(--accent)]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Ver archivo original
+                    </a>
+                  )}
+                  {selected.exchangeRateUsed && (
+                    <span className="badge-info">
+                      Tasa Hacienda: ₡{selected.exchangeRateUsed.toFixed(2)} / $1
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Paso 1: Proveedor y cédula */}
@@ -483,32 +637,86 @@ export default function AdminSuppliersPage() {
                         key={idx}
                         className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-3.5 space-y-2.5"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-bold text-[var(--text-primary)]">
-                              {item.description}
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              SKU: {item.sku} · Cantidad: <strong>+{item.qty} uds.</strong>
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs font-bold text-[var(--status-ok)]">
-                              {formatCrc(item.lineTotalCrc)}
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              Unit: {formatCrc(item.unitCostCrc)}
-                            </p>
-                          </div>
-                        </div>
-
-                        {selected.status === 'BORRADOR' && (
-                          <div className="max-w-md">
-                            <CustomSelect
-                              value={currentVal}
-                              onChange={(v) => handleItemActionChange(idx, v)}
-                              options={destinationOptions}
-                            />
+                        {selected.status === 'BORRADOR' ? (
+                          <>
+                            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_84px_126px]">
+                              <div>
+                                <label className="mb-1 block text-[10px] font-medium text-[var(--text-muted)]">
+                                  Descripción (SKU: {item.sku})
+                                </label>
+                                <input
+                                  type="text"
+                                  value={item.description}
+                                  onChange={(e) =>
+                                    handleItemFieldChange(idx, { description: e.target.value })
+                                  }
+                                  className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[10px] font-medium text-[var(--text-muted)]">
+                                  Cant.
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={item.qty}
+                                  onChange={(e) =>
+                                    handleItemFieldChange(idx, {
+                                      qty: Number(e.target.value) || 1,
+                                    })
+                                  }
+                                  className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[10px] font-medium text-[var(--text-muted)]">
+                                  Costo unit. (₡)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={item.unitCostCrc}
+                                  onChange={(e) =>
+                                    handleItemFieldChange(idx, {
+                                      unitCostCrc: Number(e.target.value) || 0,
+                                    })
+                                  }
+                                  className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="w-full max-w-md">
+                                <CustomSelect
+                                  value={currentVal}
+                                  onChange={(v) => handleItemActionChange(idx, v)}
+                                  options={destinationOptions}
+                                />
+                              </div>
+                              <p className="text-xs font-bold text-[var(--status-ok)]">
+                                Subtotal línea: {formatCrc(item.qty * item.unitCostCrc)}
+                              </p>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-bold text-[var(--text-primary)]">
+                                {item.description}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)]">
+                                SKU: {item.sku} · Cantidad: <strong>+{item.qty} uds.</strong>
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-xs font-bold text-[var(--status-ok)]">
+                                {formatCrc(item.lineTotalCrc)}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)]">
+                                Unit: {formatCrc(item.unitCostCrc)}
+                              </p>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -524,38 +732,89 @@ export default function AdminSuppliersPage() {
                 </p>
                 <div className="flex justify-between text-[var(--text-secondary)]">
                   <span>Subtotal</span>
-                  <span>{formatCrc(selected.subtotalCrc)}</span>
+                  <span>{formatCrc(liveTotals.subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-[var(--text-secondary)]">
                   <span>IVA 13 % factura</span>
-                  <span>{formatCrc(selected.taxCrc)}</span>
+                  <span>{formatCrc(liveTotals.tax)}</span>
                 </div>
                 <div className="flex justify-between border-t border-[var(--hairline)] pt-2 text-base font-extrabold text-[var(--accent)]">
                   <span>Total factura</span>
-                  <span>{formatCrc(selected.totalCrc)}</span>
+                  <span>{formatCrc(liveTotals.total)}</span>
                 </div>
               </div>
 
               {selected.status === 'BORRADOR' && (
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleDiscard}
-                    className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] px-4 py-2.5 text-xs font-medium text-[var(--status-danger)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Descartar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleConfirmInvoice}
-                    className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-semibold"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Confirmar compra y sumar al stock →
-                  </button>
+                <div className="space-y-2.5 pt-1">
+                  {confirmDiscard ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-danger)]/45 bg-[var(--status-danger)]/10 p-3 text-xs">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        ¿Seguro que querés descartar esta factura de {selected.supplierName}? No se modificará el stock.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDiscard(false)}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleDiscard}
+                          className="rounded-lg bg-[var(--status-danger)] px-3 py-1.5 text-xs font-semibold text-white"
+                        >
+                          Sí, descartar
+                        </button>
+                      </div>
+                    </div>
+                  ) : confirmApply ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/45 bg-[var(--accent-soft)]/25 p-3 text-xs">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        Se contabilizará por {formatCrc(liveTotals.total)} y se sumarán{' '}
+                        <strong>+{liveTotals.stockUnits} uds.</strong> al inventario y Kardex.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmApply(false)}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs"
+                        >
+                          Revisar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleConfirmInvoice}
+                          className="btn-accent rounded-lg px-3.5 py-1.5 text-xs font-semibold"
+                        >
+                          Confirmar ingreso
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDiscard(true)}
+                        className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] px-4 py-2.5 text-xs font-medium text-[var(--status-danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Descartar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmApply(true)}
+                        className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-semibold"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Confirmar compra y sumar al stock →
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -595,6 +854,7 @@ export default function AdminSuppliersPage() {
               </div>
             </section>
           )}
+          </div>
         </div>
       )}
 
@@ -602,7 +862,7 @@ export default function AdminSuppliersPage() {
       {manualOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setManualOpen(false)}
+          onClick={closeManualModal}
         >
           <form
             onSubmit={handleManualCreate}
@@ -613,10 +873,11 @@ export default function AdminSuppliersPage() {
               <h3 className="text-sm font-bold text-[var(--text-primary)]">
                 Registrar factura de proveedor
               </h3>
-              <button type="button" onClick={() => setManualOpen(false)}>
+              <button type="button" onClick={closeManualModal}>
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Proveedor *</label>
               <input
@@ -706,7 +967,7 @@ export default function AdminSuppliersPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setManualOpen(false)}
+                onClick={closeManualModal}
                 className="btn-ghost rounded-xl px-4 py-2 text-xs"
               >
                 Cancelar

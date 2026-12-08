@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Clock,
   Download,
+  Eye,
   FileText,
   Image as ImageIcon,
   Package,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
+  cancelMyOrder,
   listMyOrders,
   listMyQuotes,
   rejectMyQuote,
@@ -34,6 +36,12 @@ import {
 import { ApiError } from '../api/client';
 import { formatCrc } from '../utils/format';
 import CustomSelect from '../components/ui/CustomSelect';
+
+const QuoteModelPreview = lazy(() => import('../components/three/QuoteModelPreview'));
+
+const MAX_SINPE_PROOF_BYTES = 5 * 1024 * 1024;
+const ALLOWED_SINPE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+const ALLOWED_SINPE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 type TypeFilter = 'all' | 'order' | 'quote';
 type StatusFilter =
@@ -236,9 +244,8 @@ function matchesStatusFilter(item: UnifiedRecord, filter: StatusFilter): boolean
       case 'active':
         return !CLOSED_ORDER_STATUSES.includes(s);
       case 'waiting_quote':
-        return false;
       case 'quoted':
-        return s === 'PENDIENTE_PAGO';
+        return false;
       case 'production':
         return s === 'PAGADO' || s === 'EN_PRODUCCION';
       case 'delivery':
@@ -275,6 +282,8 @@ export default function MyOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
+  const [previewModelIds, setPreviewModelIds] = useState<Record<string, boolean>>({});
 
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [quotes, setQuotes] = useState<ClientQuoteRequestDto[]>([]);
@@ -285,11 +294,31 @@ export default function MyOrdersPage() {
   const [resubmitOrderId, setResubmitOrderId] = useState<string | null>(null);
   const [resubmitFile, setResubmitFile] = useState<File | null>(null);
   const [resubmitRef, setResubmitRef] = useState('');
+  const [resubmitError, setResubmitError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
   const [reviewTarget, setReviewTarget] = useState<OrderItemDto | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewModalError, setReviewModalError] = useState<string | null>(null);
+
+  const closeReviewModal = () => {
+    setReviewTarget(null);
+    setReviewComment('');
+    setReviewRating(5);
+    setReviewModalError(null);
+  };
+
+  useEffect(() => {
+    if (!reviewTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busyAction) {
+        closeReviewModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reviewTarget, busyAction]);
 
   useEffect(() => {
     const prev = document.title;
@@ -347,11 +376,34 @@ export default function MyOrdersPage() {
     setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleSelectResubmitFile = (file: File | null) => {
+    setResubmitError(null);
+    if (!file) {
+      setResubmitFile(null);
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    const validExt = ALLOWED_SINPE_EXTS.some((ext) => lowerName.endsWith(ext));
+    const validMime = !file.type || ALLOWED_SINPE_MIMES.includes(file.type);
+    if (!validExt || !validMime) {
+      setResubmitFile(null);
+      setResubmitError('Solo se permiten imágenes JPG, PNG, WebP o archivos PDF.');
+      return;
+    }
+    if (file.size > MAX_SINPE_PROOF_BYTES) {
+      setResubmitFile(null);
+      setResubmitError('El comprobante supera el límite de 5 MB.');
+      return;
+    }
+    setResubmitFile(file);
+  };
+
   const handleResubmitProof = async (e: FormEvent) => {
     e.preventDefault();
     if (!resubmitOrderId || !resubmitFile) return;
     setBusyAction(true);
     setError(null);
+    setResubmitError(null);
     try {
       await resubmitSinpeProof(resubmitOrderId, resubmitFile, resubmitRef);
       setResubmitOrderId(null);
@@ -360,7 +412,7 @@ export default function MyOrdersPage() {
       setNotice('Comprobante SINPE reenviado al taller para validación.');
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos subir el comprobante.');
+      setResubmitError(err instanceof ApiError ? err.message : 'No pudimos subir el comprobante.');
     } finally {
       setBusyAction(false);
     }
@@ -372,10 +424,25 @@ export default function MyOrdersPage() {
     try {
       await rejectMyQuote(quoteReqId);
       setConfirmRejectId(null);
-      setNotice(`Cotización ${code} rechazada. Ya liberaste ese espacio activo.`);
+      setNotice(`Solicitud ${code} cancelada. Ya liberaste ese espacio activo.`);
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos rechazar la cotización.');
+      setError(err instanceof ApiError ? err.message : 'No pudimos cancelar la solicitud.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleCancelOrder = async (orderId: string, orderCode: string) => {
+    setBusyAction(true);
+    setError(null);
+    try {
+      await cancelMyOrder(orderId);
+      setConfirmCancelOrderId(null);
+      setNotice(`Pedido ${orderCode} cancelado correctamente.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No pudimos cancelar el pedido.');
     } finally {
       setBusyAction(false);
     }
@@ -387,19 +454,21 @@ export default function MyOrdersPage() {
     const itemId =
       reviewTarget.itemKind === 'PRODUCT_3D' ? reviewTarget.product3dId : reviewTarget.supplyId;
     if (!itemId || reviewTarget.itemKind === 'CUSTOM') return;
+    if (reviewComment.trim().length < 5) {
+      setReviewModalError('Escribí al menos 5 caracteres para publicar tu reseña.');
+      return;
+    }
     setBusyAction(true);
-    setError(null);
+    setReviewModalError(null);
     try {
       await submitItemReview(reviewTarget.itemKind, itemId, {
         rating: reviewRating,
         comment: reviewComment.trim(),
       });
-      setReviewTarget(null);
-      setReviewComment('');
-      setReviewRating(5);
+      closeReviewModal();
       setNotice('Gracias. Publicamos tu reseña verificada en la ficha del producto.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos publicar tu reseña.');
+      setReviewModalError(err instanceof ApiError ? err.message : 'No pudimos publicar tu reseña.');
     } finally {
       setBusyAction(false);
     }
@@ -639,6 +708,7 @@ export default function MyOrdersPage() {
                   publishedQuote !== null &&
                   publishedQuote.status === 'ENVIADA' &&
                   !expired;
+                const canCancelQuote = ACTIVE_QUOTE_STATUSES.includes(qr.status) && !canDecide;
                 const photos = (qr.attachments || []).filter((a) => a.fileKind === 'PHOTO');
                 const models = (qr.attachments || []).filter((a) => a.fileKind === 'MODEL_3D');
                 const dims = qr.dimensionsCm || {};
@@ -656,7 +726,10 @@ export default function MyOrdersPage() {
                     className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                   >
                     {/* Cabecera compacta de tarjeta */}
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div
+                      onClick={() => toggleExpanded(entry.id)}
+                      className="flex cursor-pointer flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                    >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -759,6 +832,36 @@ export default function MyOrdersPage() {
                             )}
                           </>
                         )}
+
+                        {canCancelQuote &&
+                          (confirmRejectId === qr.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleRejectQuote(qr.id, qr.code)}
+                                className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                              >
+                                Confirmar cancelación
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRejectId(null)}
+                                className="rounded-full border border-[var(--hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                              >
+                                Volver
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => setConfirmRejectId(qr.id)}
+                              className="rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            >
+                              Cancelar solicitud
+                            </button>
+                          ))}
 
                         <button
                           type="button"
@@ -863,23 +966,57 @@ export default function MyOrdersPage() {
                             )}
 
                             {models.length > 0 && (
-                              <div className="flex flex-wrap gap-2">
-                                {models.map((att) => (
-                                  <a
-                                    key={att.id}
-                                    href={`/api/v1/me/quotes/${qr.id}/attachments/${att.id}`}
-                                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/50"
-                                  >
-                                    <Box className="h-4 w-4 text-[var(--accent)]" />
-                                    <span>{att.originalFilename}</span>
-                                    {att.sizeBytes > 0 && (
-                                      <span className="text-[var(--text-muted)]">
-                                        ({formatBytes(att.sizeBytes)})
-                                      </span>
-                                    )}
-                                    <Download className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                                  </a>
-                                ))}
+                              <div className="space-y-3">
+                                {models.map((att) => {
+                                  const modelUrl = `/api/v1/me/quotes/${qr.id}/attachments/${att.id}`;
+                                  const show3d = Boolean(previewModelIds[att.id]);
+                                  return (
+                                    <div key={att.id} className="space-y-2.5">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <a
+                                          href={modelUrl}
+                                          className="inline-flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/50"
+                                        >
+                                          <Box className="h-4 w-4 text-[var(--accent)]" />
+                                          <span>{att.originalFilename}</span>
+                                          {att.sizeBytes > 0 && (
+                                            <span className="text-[var(--text-muted)]">
+                                              ({formatBytes(att.sizeBytes)})
+                                            </span>
+                                          )}
+                                          <Download className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPreviewModelIds((prev) => ({
+                                              ...prev,
+                                              [att.id]: !prev[att.id],
+                                            }))
+                                          }
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
+                                        >
+                                          <Eye className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          <span>{show3d ? 'Ocultar vista 3D' : 'Ver en 3D'}</span>
+                                        </button>
+                                      </div>
+                                      {show3d && (
+                                        <Suspense
+                                          fallback={
+                                            <div className="h-56 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] animate-pulse" />
+                                          }
+                                        >
+                                          <QuoteModelPreview
+                                            fileUrl={modelUrl}
+                                            fileName={att.originalFilename}
+                                            fileSize={att.sizeBytes}
+                                            compact
+                                          />
+                                        </Suspense>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -961,7 +1098,10 @@ export default function MyOrdersPage() {
                   className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                 >
                   {/* Cabecera compacta de pedido */}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div
+                    onClick={() => toggleExpanded(entry.id)}
+                    className="flex cursor-pointer flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                  >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -1008,36 +1148,61 @@ export default function MyOrdersPage() {
                         . Podés subir uno nuevo sin perder tu pedido.
                       </p>
                       {resubmitOrderId === order.id ? (
-                        <form onSubmit={handleResubmitProof} className="flex flex-wrap items-center gap-2.5">
-                          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
-                            <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                            <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
+                        <form onSubmit={handleResubmitProof} className="space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
+                              <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
+                              <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                onChange={(e) => handleSelectResubmitFile(e.target.files?.[0] || null)}
+                                className="hidden"
+                              />
+                            </label>
                             <input
-                              type="file"
-                              accept=".jpg,.jpeg,.png,.webp,.pdf"
-                              onChange={(e) => setResubmitFile(e.target.files?.[0] || null)}
-                              className="hidden"
+                              type="text"
+                              maxLength={80}
+                              value={resubmitRef}
+                              onChange={(e) => setResubmitRef(e.target.value)}
+                              placeholder="Número de comprobante (opcional)"
+                              className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                             />
-                          </label>
-                          <input
-                            type="text"
-                            value={resubmitRef}
-                            onChange={(e) => setResubmitRef(e.target.value)}
-                            placeholder="Número de comprobante (opcional)"
-                            className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={!resubmitFile || busyAction}
-                            className="rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                          >
-                            Enviar comprobante
-                          </button>
+                            <button
+                              type="submit"
+                              disabled={!resubmitFile || busyAction}
+                              className="rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyAction ? 'Enviando...' : 'Enviar comprobante'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResubmitOrderId(null);
+                                setResubmitFile(null);
+                                setResubmitRef('');
+                                setResubmitError(null);
+                              }}
+                              className="rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                          {resubmitError && (
+                            <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                              {resubmitError}
+                            </p>
+                          )}
                         </form>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setResubmitOrderId(order.id)}
+                          onClick={() => {
+                            setResubmitOrderId(order.id);
+                            setResubmitFile(null);
+                            setResubmitRef('');
+                            setResubmitError(null);
+                          }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] cursor-pointer"
                         >
                           <span>Subir nuevo comprobante SINPE</span>
@@ -1060,6 +1225,35 @@ export default function MyOrdersPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {order.status === 'PENDIENTE_PAGO' &&
+                        (confirmCancelOrderId === order.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleCancelOrder(order.id, order.orderCode)}
+                              className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              Confirmar cancelación
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelOrderId(null)}
+                              className="rounded-full border border-[var(--hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Volver
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => setConfirmCancelOrderId(order.id)}
+                            className="rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                          >
+                            Cancelar pedido
+                          </button>
+                        ))}
                       {order.status !== 'CANCELADO' && (
                         <a
                           href={`/api/v1/me/orders/${order.id}/invoice.pdf`}
@@ -1271,6 +1465,9 @@ export default function MyOrdersPage() {
       {/* Modal de reseña verificada (100 % compatible con tema claro y oscuro) */}
       {reviewTarget && (
         <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busyAction) closeReviewModal();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
@@ -1284,13 +1481,23 @@ export default function MyOrdersPage() {
               <button
                 type="button"
                 aria-label="Cerrar"
-                onClick={() => setReviewTarget(null)}
+                disabled={busyAction}
+                onClick={closeReviewModal}
                 className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">{reviewTarget.itemLabel}</p>
+            {reviewModalError && (
+              <div
+                role="alert"
+                className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{reviewModalError}</span>
+              </div>
+            )}
             <form onSubmit={handleSubmitReview} className="space-y-4">
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (

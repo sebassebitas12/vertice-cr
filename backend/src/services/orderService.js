@@ -818,6 +818,55 @@ async function getMyOrderDetail(userId, orderId) {
   return order;
 }
 
+async function cancelMyPendingOrder({ userId, orderId, ip = null }) {
+  return sequelize.transaction(async (transaction) => {
+    const order = await Order.findByPk(orderId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!order || order.user_id !== userId) {
+      throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+    }
+    if (order.status !== 'PENDIENTE_PAGO') {
+      throw new AppError(
+        'Solo podés cancelar pedidos que aún estén pendientes de pago',
+        400,
+        'ORDER_CANNOT_CANCEL'
+      );
+    }
+
+    await order.update({ status: 'CANCELADO' }, { transaction });
+    await Payment.update(
+      { status: 'RECHAZADO' },
+      {
+        where: { order_id: order.id, status: 'PENDIENTE' },
+        transaction,
+      }
+    );
+
+    await recordAudit({
+      eventCode: 'ORDER_CANCELLED_BY_CUSTOMER',
+      entityType: 'orders',
+      entityId: order.id,
+      actorId: userId,
+      actorRole: 'cliente',
+      ip,
+      beforeData: { status: 'PENDIENTE_PAGO' },
+      afterData: { status: 'CANCELADO', orderCode: order.order_code },
+      transaction,
+    });
+
+    const reloaded = await Order.findByPk(order.id, {
+      include: [
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' },
+      ],
+      transaction,
+    });
+    return formatOrder(reloaded);
+  });
+}
+
 // ============================================================================
 // Panel 10 · Taller / Admin
 // ============================================================================
@@ -828,7 +877,7 @@ async function getDashboardSummary({ range = '7d' } = {}) {
 
   const [
     paidOrders,
-    pendingSinpeCount,
+    pendingSinpePayments,
     pendingQuotesCount,
     allSupplies,
     activeProductionOrders,
@@ -841,7 +890,18 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       },
       attributes: ['total_crc'],
     }),
-    Payment.count({ where: { method: 'SINPE', status: 'PENDIENTE' } }),
+    Payment.findAll({
+      where: { method: 'SINPE', status: 'PENDIENTE' },
+      attributes: ['id', 'amount_crc'],
+      include: [
+        {
+          model: Order,
+          as: 'order',
+          attributes: ['total_crc', 'status'],
+          where: { status: 'PENDIENTE_PAGO' },
+        },
+      ],
+    }),
     QuoteRequest.count({
       where: { status: { [Op.in]: ['RECIBIDA', 'EN_REVISION'] } },
     }),
@@ -863,6 +923,13 @@ async function getDashboardSummary({ range = '7d' } = {}) {
     (sum, o) => sum + Number(o.total_crc || 0),
     0
   );
+  const pendingSinpeCount = pendingSinpePayments.length;
+  const sinpePendingTotalCrc = Math.round(
+    pendingSinpePayments.reduce(
+      (sum, p) => sum + Number(p.order?.total_crc ?? p.amount_crc ?? 0),
+      0
+    )
+  );
   const lowStockAlerts = allSupplies.filter((s) => s.stock_qty <= s.min_stock);
 
   return {
@@ -871,6 +938,7 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       salesCrc: Math.round(totalSalesCrc),
       paidOrdersCount: paidOrders.length,
       sinpePendingCount: pendingSinpeCount,
+      sinpePendingTotalCrc,
       quotesPendingCount: pendingQuotesCount,
       lowStockCount: lowStockAlerts.length,
     },
@@ -1288,6 +1356,7 @@ module.exports = {
   resubmitSinpeProof,
   listMyOrders,
   getMyOrderDetail,
+  cancelMyPendingOrder,
   getDashboardSummary,
   listAdminOrders,
   getAdminOrderDetail,

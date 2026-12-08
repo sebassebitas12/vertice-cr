@@ -55,9 +55,25 @@ const EVENT_LABELS: Record<string, string> = {
   PRIVACY_ACCOUNT_ANONYMIZED: 'Anonimizó cuenta por solicitud ARCO',
   AUTH_REGISTER: 'Registró una cuenta nueva',
   AUTH_PASSWORD_CHANGED: 'Cambió su contraseña',
+  AUTH_MFA_ENABLED: 'Activó verificación en dos pasos (2FA)',
+  AUTH_MFA_DISABLED: 'Desactivó verificación en dos pasos (2FA)',
+  ORDER_CANCELLED_BY_CUSTOMER: 'Canceló pedido pendiente de pago',
   PROFILE_UPDATED: 'Actualizó datos de su perfil',
   DANTE_BLOCKED: 'Bloqueo preventivo del escudo Dante',
 };
+
+const WEBHOOK_STATE_LABELS: Record<string, string> = {
+  SENT: 'Enviado',
+  FAILED: 'Fallido',
+  PENDING: 'Pendiente',
+};
+
+function formatHumanValue(v: unknown): string {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
 
 const ENTITY_LABELS: Record<string, string> = {
   orders: 'Pedidos',
@@ -101,6 +117,7 @@ export default function AdminAuditPage() {
   const [tab, setTab] = useState<AuditTab>('all');
   const [range, setRange] = useState('30d');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [items, setItems] = useState<AuditEntryItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailView, setDetailView] = useState<'diff' | 'json'>('diff');
@@ -109,16 +126,21 @@ export default function AdminAuditPage() {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const loadLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchAuditLogs({ tab, range, q: search.trim() || undefined });
+      const res = await fetchAuditLogs({ tab, range, q: debouncedSearch.trim() || undefined });
       setItems(res.items);
-      if (res.items.length > 0 && !res.items.some((i) => i.id === selectedId)) {
-        setSelectedId(res.items[0].id);
-      } else if (res.items.length === 0) {
-        setSelectedId(null);
-      }
+      setSelectedId((prev) => {
+        if (res.items.length === 0) return null;
+        if (prev && res.items.some((i) => i.id === prev)) return prev;
+        return res.items[0].id;
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -127,7 +149,7 @@ export default function AdminAuditPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, range, search, selectedId]);
+  }, [tab, range, debouncedSearch]);
 
   useEffect(() => {
     loadLogs();
@@ -163,9 +185,13 @@ export default function AdminAuditPage() {
 
   const handleCopyId = async () => {
     if (!selected) return;
-    await navigator.clipboard.writeText(selected.id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
+    try {
+      await navigator.clipboard.writeText(selected.id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setFeedback({ type: 'err', text: 'No pudimos copiar el identificador al portapapeles.' });
+    }
   };
 
   const handleDownloadJson = () => {
@@ -297,8 +323,8 @@ export default function AdminAuditPage() {
                       </p>
                       <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                         {isWebhook
-                          ? `HTTP ${item.httpStatus ?? '—'} · Reintentos: ${item.retryCount ?? 0}`
-                          : `${formatEntityLabel(item.entityType)} · Rol ${item.actorRole} · ${item.id}`}
+                          ? `HTTP ${item.httpStatus ?? '—'} · Reintentos: ${item.retryCount ?? 0} · ${new Date(item.createdAt).toLocaleString('es-CR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+                          : `${formatEntityLabel(item.entityType)} · Rol ${item.actorRole} · ${new Date(item.createdAt).toLocaleString('es-CR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -319,10 +345,14 @@ export default function AdminAuditPage() {
                         className={
                           isFailedHook || item.eventCode === 'DANTE_BLOCKED'
                             ? 'badge-danger'
+                            : isWebhook && item.deliveryState === 'SENT'
+                            ? 'badge-success'
                             : 'badge-info'
                         }
                       >
-                        {isWebhook ? item.deliveryState : formatEntityLabel(item.entityType)}
+                        {isWebhook
+                          ? WEBHOOK_STATE_LABELS[item.deliveryState || ''] || item.deliveryState
+                          : formatEntityLabel(item.entityType)}
                       </span>
                     </div>
                   </div>
@@ -396,18 +426,74 @@ export default function AdminAuditPage() {
                 </div>
 
                 {detailView === 'diff' ? (
-                  <div className="space-y-2 text-xs">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                      Comparación Antes vs Después
-                    </p>
-                    {selected.beforeData && (
-                      <pre className="overflow-x-auto rounded-xl border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 p-3 font-mono text-[11px] text-[var(--text-primary)]">
-                        - {JSON.stringify(selected.beforeData, null, 2)}
-                      </pre>
+                  <div className="space-y-2.5 text-xs">
+                    {tab === 'webhooks' && (
+                      <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-[var(--text-muted)]">Estado entrega</span>
+                          <strong className={selected.deliveryState === 'SENT' ? 'text-[var(--status-ok)]' : 'text-[var(--status-danger)]'}>
+                            {WEBHOOK_STATE_LABELS[selected.deliveryState || ''] || selected.deliveryState || '—'}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[var(--text-muted)]">Código HTTP</span>
+                          <strong className="font-mono">{selected.httpStatus ?? 'Sin respuesta'}</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[var(--text-muted)]">Reintentos</span>
+                          <strong>{selected.retryCount ?? 0}</strong>
+                        </div>
+                        {Boolean((selected.payloadMeta as Record<string, unknown> | undefined)?.error) && (
+                          <div className="mt-2 rounded-lg border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 p-2 text-[11px] text-[var(--status-danger)]">
+                            <strong>Error reportado:</strong>{' '}
+                            {String((selected.payloadMeta as Record<string, unknown>).error)}
+                          </div>
+                        )}
+                      </div>
                     )}
-                    <pre className="overflow-x-auto rounded-xl border border-[var(--status-ok)]/35 bg-[var(--status-ok)]/10 p-3 font-mono text-[11px] text-[var(--text-primary)]">
-                      + {JSON.stringify(selected.afterData || selected.payloadMeta || {}, null, 2)}
-                    </pre>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Detalle de cambios registrados
+                    </p>
+                    {(() => {
+                      const beforeObj = (selected.beforeData || {}) as Record<string, unknown>;
+                      const afterObj = (selected.afterData || selected.payloadMeta || {}) as Record<string, unknown>;
+                      const keys = Array.from(new Set([...Object.keys(beforeObj), ...Object.keys(afterObj)]));
+                      if (keys.length === 0) {
+                        return (
+                          <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 text-[11px] text-[var(--text-muted)]">
+                            Evento registrado sin campos adicionales de modificación.
+                          </p>
+                        );
+                      }
+                      return (
+                        <div className="max-h-64 divide-y divide-[var(--hairline)] overflow-y-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]">
+                          {keys.map((k) => {
+                            const hasBefore = k in beforeObj;
+                            const hasAfter = k in afterObj;
+                            return (
+                              <div key={k} className="px-3 py-2 text-[11px]">
+                                <p className="font-semibold text-[var(--text-secondary)]">{k}</p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 break-all">
+                                  {hasBefore && (
+                                    <span className="rounded bg-[var(--status-danger)]/15 px-1.5 py-0.5 text-[var(--status-danger)] line-through">
+                                      {formatHumanValue(beforeObj[k])}
+                                    </span>
+                                  )}
+                                  {hasBefore && hasAfter && (
+                                    <span className="text-[var(--text-muted)]">→</span>
+                                  )}
+                                  {hasAfter && (
+                                    <span className="rounded bg-[var(--status-ok)]/15 px-1.5 py-0.5 font-medium text-[var(--status-ok)]">
+                                      {formatHumanValue(afterObj[k])}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <pre className="max-h-72 overflow-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 font-mono text-[11px] text-[var(--text-primary)]">

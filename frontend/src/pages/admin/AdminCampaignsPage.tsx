@@ -28,6 +28,20 @@ const DESTINATION_OPTIONS = [
   { value: '/cotizar', label: 'Servicio de piezas a medida (Cotizador)' },
 ];
 
+const OBJECTIVE_OPTIONS = [
+  { value: 'Ventas en tienda web', label: 'Ventas en tienda web' },
+  { value: 'Cotizaciones a medida', label: 'Cotizaciones a medida' },
+  { value: 'Promoción de temporada', label: 'Promoción de temporada' },
+  { value: 'Reconocimiento de marca', label: 'Reconocimiento de marca' },
+];
+
+const CAMPAIGN_STATUS_LABELS: Record<string, string> = {
+  ACTIVA: 'Activa',
+  PAUSADA: 'Pausada',
+  BORRADOR: 'Borrador',
+  FINALIZADA: 'Finalizada',
+};
+
 export default function AdminCampaignsPage() {
   const [tab, setTab] = useState<CampaignTab>('active');
   const [data, setData] = useState<AdminCampaignsResponse | null>(null);
@@ -36,6 +50,8 @@ export default function AdminCampaignsPage() {
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
 
   // Modal nueva campaña
   const [createOpen, setCreateOpen] = useState(false);
@@ -45,17 +61,39 @@ export default function AdminCampaignsPage() {
   const [budgetCrc, setBudgetCrc] = useState(25000);
   const [couponCode, setCouponCode] = useState('');
   const [discountPct, setDiscountPct] = useState(10);
+  const [maxUses, setMaxUses] = useState('');
+
+  const closeCreateModal = useCallback(() => {
+    setCreateOpen(false);
+    setModalError(null);
+    setName('');
+    setDestinationPath('/');
+    setObjective('Ventas en tienda web');
+    setBudgetCrc(25000);
+    setCouponCode('');
+    setDiscountPct(10);
+    setMaxUses('');
+  }, []);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeCreateModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [createOpen, closeCreateModal]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchAdminCampaigns(tab);
       setData(res);
-      if (res.items.length > 0 && !res.items.some((c) => c.id === selectedId)) {
-        setSelectedId(res.items[0].id);
-      } else if (res.items.length === 0) {
-        setSelectedId(null);
-      }
+      setSelectedId((prev) => {
+        if (res.items.length === 0) return null;
+        if (prev && res.items.some((c) => c.id === prev)) return prev;
+        return res.items[0].id;
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -64,7 +102,7 @@ export default function AdminCampaignsPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, selectedId]);
+  }, [tab]);
 
   useEffect(() => {
     loadData();
@@ -87,10 +125,16 @@ export default function AdminCampaignsPage() {
 
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (name.trim().length < 2) {
+      setModalError('Escribí un nombre de campaña de al menos 2 caracteres.');
+      return;
+    }
     setBusy(true);
+    setModalError(null);
     setFeedback(null);
     try {
+      const parsedMaxUses =
+        maxUses.trim() !== '' && Number(maxUses) >= 1 ? Math.round(Number(maxUses)) : null;
       const res = await createAdminCampaign({
         name: name.trim(),
         destinationPath,
@@ -98,10 +142,9 @@ export default function AdminCampaignsPage() {
         budgetCrc,
         couponCode: couponCode.trim() || null,
         discountPct: couponCode.trim() ? discountPct : 0,
+        maxUses: couponCode.trim() ? parsedMaxUses : null,
       });
-      setCreateOpen(false);
-      setName('');
-      setCouponCode('');
+      closeCreateModal();
       setSelectedId(res.campaign.id);
       setFeedback({
         type: 'ok',
@@ -109,10 +152,7 @@ export default function AdminCampaignsPage() {
       });
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos crear la campaña',
-      });
+      setModalError(err instanceof Error ? err.message : 'No pudimos crear la campaña');
     } finally {
       setBusy(false);
     }
@@ -139,11 +179,19 @@ export default function AdminCampaignsPage() {
     }
   };
 
-  const handleToggleStatus = async (c: AdminCampaign) => {
-    const next = c.status === 'ACTIVA' ? 'FINALIZADA' : 'ACTIVA';
+  const handleStatusChange = async (
+    c: AdminCampaign,
+    next: 'ACTIVA' | 'PAUSADA' | 'FINALIZADA'
+  ) => {
+    setConfirmEndId(null);
     setBusy(true);
+    setFeedback(null);
     try {
       await updateAdminCampaignStatus(c.id, next);
+      setFeedback({
+        type: 'ok',
+        text: `Campaña "${c.name}" actualizada a ${CAMPAIGN_STATUS_LABELS[next] || next}.`,
+      });
       await loadData();
     } catch (err) {
       setFeedback({
@@ -183,7 +231,10 @@ export default function AdminCampaignsPage() {
   const headerRight = (
     <button
       type="button"
-      onClick={() => setCreateOpen(true)}
+      onClick={() => {
+        setModalError(null);
+        setCreateOpen(true);
+      }}
       className="btn-accent inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
     >
       <Plus className="h-3.5 w-3.5" />
@@ -267,8 +318,16 @@ export default function AdminCampaignsPage() {
             (data?.items || []).map((c) => (
               <div
                 key={c.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelectedId(c.id)}
-                className={`cursor-pointer rounded-xl border p-4 transition ${
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedId(c.id);
+                  }
+                }}
+                className={`cursor-pointer rounded-xl border p-4 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   c.id === selected?.id
                     ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/25'
                     : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/60 hover:border-[var(--accent)]/35'
@@ -276,34 +335,90 @@ export default function AdminCampaignsPage() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-bold text-[var(--text-primary)]">{c.name}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[var(--text-primary)]">{c.name}</p>
+                      <span
+                        className={
+                          c.status === 'ACTIVA'
+                            ? 'badge-success'
+                            : c.status === 'FINALIZADA'
+                            ? 'badge-danger'
+                            : 'badge-warn'
+                        }
+                      >
+                        {CAMPAIGN_STATUS_LABELS[c.status] || c.status}
+                      </span>
+                    </div>
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {c.objective} · Pauta: {formatCrc(c.budgetCrc)}
                     </p>
                     {c.couponCode && (
                       <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                         <Tag className="h-3 w-3" />
-                        {c.couponCode} (−{c.discountPct} %) · {c.usesCount} usos
+                        {c.couponCode} (−{c.discountPct} %) · {c.usesCount}
+                        {c.maxUses ? `/${c.maxUses}` : ''} usos
                       </span>
                     )}
                   </div>
-                  <div className="text-right">
+                  <div className="text-right" onClick={(e) => e.stopPropagation()}>
                     <p className="text-sm font-bold text-[var(--status-ok)]">
                       {formatCrc(c.attributedSalesCrc)}
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {c.attributedOrdersCount} pedidos · {c.clicksCount} visitas
                     </p>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(c);
-                      }}
-                      className="mt-2 text-[11px] font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      {c.status === 'ACTIVA' ? 'Finalizar' : 'Reactivar'}
-                    </button>
+                    {confirmEndId === c.id ? (
+                      <div className="mt-2 flex items-center justify-end gap-1.5 text-[11px]">
+                        <span className="text-[var(--text-secondary)]">¿Finalizar?</span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmEndId(null)}
+                          className="btn-ghost rounded px-2 py-0.5"
+                        >
+                          No
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleStatusChange(c, 'FINALIZADA')}
+                          className="rounded bg-[var(--status-danger)] px-2 py-0.5 font-semibold text-white"
+                        >
+                          Sí
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex items-center justify-end gap-3">
+                        {c.status === 'ACTIVA' ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleStatusChange(c, 'PAUSADA')}
+                              className="text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
+                            >
+                              Pausar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmEndId(c.id)}
+                              className="text-[11px] font-semibold text-[var(--status-danger)] hover:underline"
+                            >
+                              Finalizar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleStatusChange(c, 'ACTIVA')}
+                            className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                          >
+                            Reactivar
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -396,7 +511,7 @@ export default function AdminCampaignsPage() {
       {createOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setCreateOpen(false)}
+          onClick={closeCreateModal}
         >
           <form
             onSubmit={handleCreateCampaign}
@@ -405,10 +520,11 @@ export default function AdminCampaignsPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Nueva campaña web</h3>
-              <button type="button" onClick={() => setCreateOpen(false)}>
+              <button type="button" onClick={closeCreateModal}>
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {modalError && <div className="alert-danger text-xs">{modalError}</div>}
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                 Nombre de la campaña *
@@ -448,15 +564,14 @@ export default function AdminCampaignsPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Objetivo</label>
-                <input
-                  type="text"
+                <CustomSelect
                   value={objective}
-                  onChange={(e) => setObjective(e.target.value)}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  onChange={setObjective}
+                  options={OBJECTIVE_OPTIONS}
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                   Cupón opcional
@@ -465,8 +580,8 @@ export default function AdminCampaignsPage() {
                   type="text"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                  placeholder="Ej: BIENVENIDA10"
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs font-mono"
+                  placeholder="BIENVENIDA10"
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs font-mono"
                 />
               </div>
               <div>
@@ -479,14 +594,27 @@ export default function AdminCampaignsPage() {
                   max={80}
                   value={discountPct}
                   onChange={(e) => setDiscountPct(Number(e.target.value) || 0)}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Tope usos
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={maxUses}
+                  onChange={(e) => setMaxUses(e.target.value)}
+                  placeholder="Sin límite"
+                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={closeCreateModal}
                 className="btn-ghost rounded-xl px-4 py-2 text-xs"
               >
                 Cancelar

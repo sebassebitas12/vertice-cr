@@ -1,4 +1,5 @@
 const { AppError } = require('../utils/errors');
+const { WorkshopSetting } = require('../models');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
 const catalogService = require('../services/catalogService');
@@ -180,8 +181,22 @@ async function rejectPayment(req, res, next) {
 
 async function listQuotes(req, res, next) {
   try {
-    const items = await quoteService.listAdminQuoteRequests(req.query);
-    res.status(200).json({ items });
+    const [items, settings] = await Promise.all([
+      quoteService.listAdminQuoteRequests(req.query),
+      WorkshopSetting.findByPk(1),
+    ]);
+    res.status(200).json({
+      items,
+      workshopRates: settings
+        ? {
+            machineRateCrcHour: Number(settings.machine_rate_crc_hour || 1150),
+            defaultMarginPct: Number(settings.default_margin_pct || 35),
+            defaultWastePct: Number(settings.default_waste_pct || 10),
+            quoteValidityDays: Number(settings.quote_validity_days || 7),
+            polymerRatesCrc: settings.polymer_rates_crc || {},
+          }
+        : null,
+    });
   } catch (err) {
     next(err);
   }
@@ -718,6 +733,21 @@ async function discardSupplierInvoice(req, res, next) {
   }
 }
 
+async function downloadSupplierInvoiceFile(req, res, next) {
+  try {
+    const file = await supplierInvoiceService.getSupplierInvoiceFile(req.params.id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${file.filename.replace(/"/g, '')}"`
+    );
+    res.status(200).send(file.buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getFinancialReport(req, res, next) {
   try {
     const report = await financialReportService.getFinancialReport({
@@ -990,6 +1020,7 @@ module.exports = {
   extractSupplierInvoice,
   confirmSupplierInvoice,
   discardSupplierInvoice,
+  downloadSupplierInvoiceFile,
   getFinancialReport,
   runValeriaReportBrief,
   updatePolymerRate,

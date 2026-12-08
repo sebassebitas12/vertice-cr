@@ -81,7 +81,6 @@ export default function AdvisorPanel({
       return;
     }
 
-    setQuestion('');
     setLoading(true);
     setError(null);
     try {
@@ -95,6 +94,7 @@ export default function AdvisorPanel({
         },
       });
       setResult(response);
+      setQuestion('');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -248,7 +248,7 @@ export default function AdvisorPanel({
           )}
 
           {error && (
-            <div className="rounded-2xl bg-[var(--bg-canvas)] p-4 text-xs font-medium text-amber-300">
+            <div className="alert-warn rounded-2xl p-4 text-xs font-medium">
               {error}
             </div>
           )}
@@ -351,9 +351,7 @@ export default function AdvisorPanel({
                 </div>
 
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  {isEs
-                    ? `Consultado en vivo en planta · ${result.meta.latencyMs} ms`
-                    : `Live workshop check · ${result.meta.latencyMs} ms`}
+                  Consultado en vivo en el taller de Desamparados
                 </span>
               </div>
             </div>
