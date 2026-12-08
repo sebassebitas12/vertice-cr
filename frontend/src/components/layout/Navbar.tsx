@@ -209,10 +209,11 @@ export default function Navbar() {
               <Link
                 to="/acceso"
                 onClick={closeMenus}
-                className="matte-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
+                className="matte-btn inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold sm:gap-2 sm:px-4 sm:text-sm whitespace-nowrap"
               >
-                <LogIn className="h-4 w-4 text-[var(--accent)]" />
-                <span>{labels.signIn}</span>
+                <LogIn className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                <span className="hidden sm:inline">{labels.signIn}</span>
+                <span className="sm:hidden">{labels.signInShort}</span>
               </Link>
             )}
 
