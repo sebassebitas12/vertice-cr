@@ -77,14 +77,14 @@ async function getWorkshopSettingsAdmin() {
 async function updateWorkshopSettings(payload, { actorId, actorRole, ip }) {
   const settings = await WorkshopSetting.findByPk(1);
   if (!settings) {
-    throw new AppError(404, 'SETTINGS_NOT_FOUND', 'Configuración del taller no encontrada');
+    throw new AppError('Configuración del taller no encontrada', 404, 'SETTINGS_NOT_FOUND');
   }
 
   const cleanPhone = payload.sinpePhone
     ? String(payload.sinpePhone).replace(/\D/g, '')
     : settings.sinpe_phone;
   if (cleanPhone.length !== 8) {
-    throw new AppError(400, 'INVALID_SINPE_PHONE', 'El teléfono SINPE de Costa Rica debe tener 8 dígitos');
+    throw new AppError('El teléfono SINPE de Costa Rica debe tener 8 dígitos', 400, 'INVALID_SINPE_PHONE');
   }
 
   const beforeData = {
@@ -161,7 +161,7 @@ async function updateWorkshopSettings(payload, { actorId, actorRole, ip }) {
 async function updateNotificationSettings(payload, { actorId, actorRole, ip }) {
   const settings = await WorkshopSetting.findByPk(1);
   if (!settings) {
-    throw new AppError(404, 'SETTINGS_NOT_FOUND', 'Configuración no encontrada');
+    throw new AppError('Configuración no encontrada', 404, 'SETTINGS_NOT_FOUND');
   }
   const updates = {};
   if (payload.notifyWeeklyReport !== undefined) {
@@ -192,7 +192,7 @@ async function inviteTeamMember({ email, roleCode, actorId, actorRole, ip }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const role = await Role.findOne({ where: { code: roleCode } });
   if (!role || !['taller', 'admin', 'auditor'].includes(role.code)) {
-    throw new AppError(400, 'INVALID_ROLE', 'Rol de equipo inválido');
+    throw new AppError('Rol de equipo inválido', 400, 'INVALID_ROLE');
   }
 
   const existingUser = await User.findOne({ where: { email: normalizedEmail } });

@@ -215,6 +215,25 @@ async function login({ email, password, ip = null, userAgent = null }) {
         ip,
         metadata: { attempts },
       });
+      try {
+        const n8nWebhookService = require('./n8nWebhookService');
+        const { WorkshopSetting } = require('../models');
+        const settings = await WorkshopSetting.findOne().catch(() => null);
+        if (!settings || settings.notify_security_alerts !== false) {
+          n8nWebhookService.dispatchN8nEventAsync({
+            workflowCode: 'WF-03',
+            eventName: 'BRUTE_FORCE_LOGIN',
+            payload: {
+              userId: user.id,
+              attempts,
+              ip: ip || 'unknown',
+              route: '/api/v1/auth/login',
+            },
+          });
+        }
+      } catch {
+        // Nunca bloquear flujo de autenticación
+      }
     }
 
     throw new AppError('Credenciales inválidas', 401, 'INVALID_CREDENTIALS');

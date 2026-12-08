@@ -4,6 +4,7 @@ const authController = require('../controllers/authController');
 const { authRateLimiter } = require('../middlewares/rateLimiters');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
 const { validateBody } = require('../middlewares/validateMiddleware');
+const { moderationGuard } = require('../middlewares/moderationGuard');
 const {
   authenticate,
   optionalAuthenticate,
@@ -68,6 +69,7 @@ router.post(
   '/register',
   authRateLimiter,
   csrfProtection,
+  moderationGuard(['fullName']),
   validateBody(registerSchema),
   authController.register
 );

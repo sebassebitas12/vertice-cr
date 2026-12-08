@@ -312,14 +312,14 @@ export default function PayPalEmbeddedGateway({
       </div>
 
       {capturing && (
-        <div className="badge-info flex items-center gap-2 rounded-xl border px-4 py-3 text-sm">
+        <div className="alert-info flex items-center gap-2 rounded-xl border px-4 py-3 text-sm">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
           <span>Procesando y confirmando tu pago...</span>
         </div>
       )}
 
       {gatewayState === 'cancelled' && (
-        <div className="badge-warn flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm">
+        <div className="alert-warn flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm">
           <span>Cancelaste el pago. Podés intentarlo de nuevo o pagar por SINPE Móvil.</span>
           <button
             type="button"
@@ -334,7 +334,7 @@ export default function PayPalEmbeddedGateway({
       {feedbackError && (
         <div
           role="alert"
-          className="badge-danger flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm"
+          className="alert-danger flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm"
         >
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />

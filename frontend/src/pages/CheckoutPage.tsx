@@ -776,7 +776,7 @@ export default function CheckoutPage() {
       {initError && (
         <div
           role="alert"
-          className="badge-danger mb-6 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm"
+          className="alert-danger mb-6 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{initError}</span>
@@ -925,7 +925,7 @@ export default function CheckoutPage() {
                 )}
 
                 {addressSavedNotice && (
-                  <p className="badge-success rounded-xl border px-3.5 py-2 text-xs font-medium">
+                  <p className="alert-success rounded-xl border px-3.5 py-2 text-xs font-medium">
                     {addressSavedNotice}
                   </p>
                 )}
@@ -1132,7 +1132,7 @@ export default function CheckoutPage() {
             {deliveryError && (
               <div
                 role="alert"
-                className="badge-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
               >
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{deliveryError}</span>
@@ -1293,7 +1293,7 @@ export default function CheckoutPage() {
                 {sinpeError && (
                   <div
                     role="alert"
-                    className="badge-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                    className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
                   >
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{sinpeError}</span>

@@ -706,7 +706,17 @@ async function approveAndSendQuote(requestId, payload, { actorId, actorRole, ip 
       transaction,
     });
 
-    return formatQuote(targetQuote);
+    const reqUser = await User.findByPk(reqRow.user_id, {
+      attributes: ['id', 'full_name', 'email'],
+      transaction,
+    });
+
+    return {
+      ...formatQuote(targetQuote),
+      quoteCode: reqRow.code,
+      customerEmail: reqUser?.email || null,
+      customerName: reqUser?.full_name || null,
+    };
   });
 }
 

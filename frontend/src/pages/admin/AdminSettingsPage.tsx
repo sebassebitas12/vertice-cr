@@ -131,14 +131,14 @@ export default function AdminSettingsPage() {
 
   // Exactamente 2 pestañas reales según Spec Pantalla 17
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       <button
         type="button"
         onClick={() => setTab('general')}
-        className={`rounded-full px-3.5 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'general'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         General del taller
@@ -146,10 +146,10 @@ export default function AdminSettingsPage() {
       <button
         type="button"
         onClick={() => setTab('emails')}
-        className={`rounded-full px-3.5 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'emails'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Correos automáticos
@@ -478,7 +478,7 @@ export default function AdminSettingsPage() {
                 disabled={busy}
                 onClick={() => handleToggleNotification(key)}
                 className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
-                  draft[key] ? 'bg-[var(--accent)]' : 'bg-zinc-600'
+                  draft[key] ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
                 }`}
               >
                 <span

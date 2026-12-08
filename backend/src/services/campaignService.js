@@ -57,6 +57,19 @@ function buildDeterministicMetaKit(campaign) {
   };
 }
 
+function toDbCampaignStatus(raw) {
+  const s = String(raw || '').toUpperCase();
+  if (s === 'DRAFT' || s === 'BORRADOR') return 'DRAFT';
+  if (s === 'ARCHIVED' || s === 'PAUSADA' || s === 'FINALIZADA') return 'ARCHIVED';
+  return 'APPROVED';
+}
+
+function toUiCampaignStatus(dbStatus) {
+  if (dbStatus === 'DRAFT') return 'BORRADOR';
+  if (dbStatus === 'ARCHIVED') return 'FINALIZADA';
+  return 'ACTIVA';
+}
+
 function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }) {
   const budgetCrc = Number(c.budget_crc || 0);
   const salesCrc = Number(attributed.salesCrc || 0);
@@ -75,7 +88,7 @@ function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }) {
     maxUses: c.max_uses,
     usesCount: Number(c.uses_count || 0),
     clicksCount: Number(c.clicks_count || 0),
-    status: c.status,
+    status: toUiCampaignStatus(c.status),
     attributedOrdersCount: attributed.ordersCount,
     attributedSalesCrc: salesCrc,
     roas,
@@ -94,9 +107,9 @@ async function listCampaigns({ tab = 'active' } = {}) {
   if (tab === 'coupons') {
     where.coupon_code = { [Op.ne]: null };
   } else if (tab === 'ended') {
-    where.status = { [Op.in]: ['PAUSADA', 'FINALIZADA'] };
+    where.status = 'ARCHIVED';
   } else if (tab === 'active') {
-    where.status = { [Op.in]: ['ACTIVA', 'BORRADOR'] };
+    where.status = { [Op.in]: ['APPROVED', 'DRAFT'] };
   }
 
   const [campaigns, attributedOrders] = await Promise.all([
@@ -152,7 +165,7 @@ async function createCampaign(payload, { actorId, actorRole, ip }) {
     coupon_code: coupon || null,
     discount_pct: coupon ? Math.min(80, Math.max(0, Number(payload.discountPct || 10))) : 0,
     max_uses: payload.maxUses ? Math.max(1, Number(payload.maxUses)) : null,
-    status: 'ACTIVA',
+    status: 'APPROVED',
     approved_by: actorId || null,
   };
 
@@ -180,7 +193,7 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
   const startedAt = Date.now();
   const campaign = await Campaign.findByPk(campaignId);
   if (!campaign) {
-    throw new AppError(404, 'CAMPAIGN_NOT_FOUND', 'Campaña no encontrada');
+    throw new AppError('Campaña no encontrada', 404, 'CAMPAIGN_NOT_FOUND');
   }
 
   let kit = buildDeterministicMetaKit(campaign);
@@ -277,9 +290,10 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
 async function updateCampaignStatus({ campaignId, status, actorId, actorRole, ip }) {
   const campaign = await Campaign.findByPk(campaignId);
   if (!campaign) {
-    throw new AppError(404, 'CAMPAIGN_NOT_FOUND', 'Campaña no encontrada');
+    throw new AppError('Campaña no encontrada', 404, 'CAMPAIGN_NOT_FOUND');
   }
-  await campaign.update({ status });
+  const dbStatus = toDbCampaignStatus(status);
+  await campaign.update({ status: dbStatus });
   await recordAudit({
     eventCode: 'CAMPAIGN_STATUS_UPDATED',
     entityType: 'campaigns',
@@ -287,7 +301,7 @@ async function updateCampaignStatus({ campaignId, status, actorId, actorRole, ip
     actorId,
     actorRole,
     ip,
-    afterData: { status },
+    afterData: { status: dbStatus },
   });
   return formatCampaign(campaign);
 }

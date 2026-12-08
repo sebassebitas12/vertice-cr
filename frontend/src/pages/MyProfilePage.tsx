@@ -534,7 +534,7 @@ export default function MyProfilePage() {
       {error && (
         <div
           role="alert"
-          className="badge-danger mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
+          className="alert-danger mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
@@ -543,7 +543,7 @@ export default function MyProfilePage() {
       {notice && (
         <div
           role="status"
-          className="badge-success mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
+          className="alert-success mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{notice}</span>

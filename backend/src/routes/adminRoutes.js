@@ -51,7 +51,7 @@ const quoteCalcSchema = z.object({
     .enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA'])
     .optional(),
   supplyId: z.string().uuid().optional().nullable(),
-  quantity: z.coerce.number().int().min(1).max(999).optional(),
+  quantity: z.coerce.number().int().min(1).max(99).optional(),
   weightGrams: z.coerce.number().positive(),
   polymerRateCrcG: z.coerce.number().positive().optional(),
   wastePct: z.coerce.number().min(0).max(100).optional(),
@@ -75,7 +75,7 @@ const createSupplySchema = z.object({
   priceCrc: z.coerce.number().min(0),
   stockQty: z.coerce.number().int().min(0).optional(),
   minStock: z.coerce.number().int().min(0).optional(),
-  imageUrl: z.string().trim().url().optional().nullable(),
+  imageUrl: z.string().trim().max(500).optional().nullable(),
 });
 
 const updateSupplySchema = z
@@ -85,7 +85,7 @@ const updateSupplySchema = z
     priceCrc: z.coerce.number().min(0).optional(),
     minStock: z.coerce.number().int().min(0).optional(),
     colorName: z.string().trim().max(60).optional().nullable(),
-    imageUrl: z.string().trim().url().optional().nullable(),
+    imageUrl: z.string().trim().max(500).optional().nullable(),
     isActive: z.boolean().optional(),
     stockQty: z.any().optional(),
     stock_qty: z.any().optional(),

@@ -156,7 +156,7 @@ export default function AdminCampaignsPage() {
   };
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       {(
         [
           ['active', 'Activas'],
@@ -168,10 +168,10 @@ export default function AdminCampaignsPage() {
           key={key}
           type="button"
           onClick={() => setTab(key)}
-          className={`rounded-full px-3 py-1 font-medium transition ${
+          className={`rounded-full px-3.5 py-1 font-semibold transition ${
             tab === key
-              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--accent)] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
           }`}
         >
           {label}

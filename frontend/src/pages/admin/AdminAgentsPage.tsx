@@ -120,14 +120,14 @@ export default function AdminAgentsPage() {
   };
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       <button
         type="button"
         onClick={() => setTab('roster')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'roster'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Mi equipo IA (8)
@@ -135,10 +135,10 @@ export default function AdminAgentsPage() {
       <button
         type="button"
         onClick={() => setTab('activity')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'activity'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Actividad en vivo
@@ -146,10 +146,10 @@ export default function AdminAgentsPage() {
       <button
         type="button"
         onClick={() => setTab('alerts')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'alerts'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Alertas de ataque ({data?.kpis.blockedCount ?? 0})
@@ -453,7 +453,7 @@ export default function AdminAgentsPage() {
                 disabled={!isAdmin || busy}
                 onClick={handleToggleSecurityAlerts}
                 className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
-                  data?.controls.securityAlertsEnabled ? 'bg-[var(--accent)]' : 'bg-zinc-600'
+                  data?.controls.securityAlertsEnabled ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]'
                 }`}
               >
                 <span

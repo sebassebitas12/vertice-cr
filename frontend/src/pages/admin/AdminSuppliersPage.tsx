@@ -263,14 +263,14 @@ export default function AdminSuppliersPage() {
   );
 
   const headerCenter = (
-    <div className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       <button
         type="button"
         onClick={() => setTab('draft')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'draft'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Por revisar ({draftInvoices.length})
@@ -278,10 +278,10 @@ export default function AdminSuppliersPage() {
       <button
         type="button"
         onClick={() => setTab('confirmed')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'confirmed'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Validadas ({confirmedInvoices.length})
@@ -289,10 +289,10 @@ export default function AdminSuppliersPage() {
       <button
         type="button"
         onClick={() => setTab('directory')}
-        className={`rounded-full px-3 py-1 font-medium transition ${
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
           tab === 'directory'
-            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
         }`}
       >
         Proveedores ({suppliersDirectory.length})

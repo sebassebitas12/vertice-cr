@@ -190,15 +190,63 @@ async function deductOrderSuppliesInTransaction(order, actorId, transaction) {
     transaction,
   });
 
+  const lowStockEvents = [];
   for (const item of items) {
     if (item.supply_id) {
-      await applyStockMovementInTransaction({
+      const res = await applyStockMovementInTransaction({
         supplyId: item.supply_id,
         reasonCode: 'ORDER_SALE',
         qtyDelta: -Math.abs(item.qty),
         referenceType: 'ORDER',
         referenceId: order.id,
         notes: `Venta confirmada pedido ${order.order_code}`,
+        actorId,
+        transaction,
+      });
+      if (res && res.lowStockTriggered && res.supply) {
+        lowStockEvents.push(res.supply);
+      }
+    }
+  }
+
+  if (lowStockEvents.length > 0) {
+    const n8nWebhookService = require('./n8nWebhookService');
+    const settings = await WorkshopSetting.findOne({ transaction }).catch(() => null);
+    if (!settings || settings.notify_low_stock !== false) {
+      for (const sup of lowStockEvents) {
+        n8nWebhookService.dispatchN8nEventAsync({
+          workflowCode: 'WF-02',
+          eventName: 'STOCK_LOW_ALERT',
+          payload: {
+            supplyId: sup.id,
+            sku: sup.sku,
+            name: sup.name,
+            stockQty: Number(sup.stock_qty || 0),
+            minStock: Number(sup.min_stock || 0),
+            costCrc: Number(sup.cost_crc || 0),
+            trigger: `ORDER_SALE:${order.order_code}`,
+          },
+        });
+      }
+    }
+  }
+}
+
+async function restoreOrderSuppliesInTransaction(order, actorId, transaction) {
+  const items = await OrderItem.findAll({
+    where: { order_id: order.id, item_kind: 'SUPPLY' },
+    transaction,
+  });
+
+  for (const item of items) {
+    if (item.supply_id) {
+      await applyStockMovementInTransaction({
+        supplyId: item.supply_id,
+        reasonCode: 'ORDER_CANCEL_RESTORE',
+        qtyDelta: Math.abs(item.qty),
+        referenceType: 'ORDER',
+        referenceId: order.id,
+        notes: `Reintegro por cancelación pedido ${order.order_code}`,
         actorId,
         transaction,
       });
@@ -1129,6 +1177,10 @@ async function advanceOrderStatus({
       { transaction }
     );
 
+    if (nextStatus === 'CANCELADO' && ['PAGADO', 'EN_PRODUCCION'].includes(beforeStatus)) {
+      await restoreOrderSuppliesInTransaction(order, actorId, transaction);
+    }
+
     await recordAudit({
       eventCode: 'ORDER_STATUS_ADVANCED',
       entityType: 'orders',
@@ -1169,6 +1221,7 @@ async function getAdminOrderDetail(orderId) {
   if (!order) {
     throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
   }
+  await attachOrderMedia([order]);
   return order;
 }
 

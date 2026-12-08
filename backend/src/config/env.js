@@ -89,9 +89,9 @@ module.exports = {
     process.env.GOOGLE_REDIRECT_URI ||
     'http://localhost:4000/api/v1/auth/google/callback',
   deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
-  deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
+  deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
   myMiniFactoryApiKey: process.env.MYMINIFACTORY_API_KEY || '',
   aiAdvisorMonthlyBudgetUsd: Number(
     process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15

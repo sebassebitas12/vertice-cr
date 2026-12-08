@@ -14,7 +14,11 @@ const createQuoteBodySchema = z.object({
 
 async function createQuote(req, res, next) {
   try {
-    const parsed = createQuoteBodySchema.safeParse(req.body);
+    const rawBody = { ...req.body };
+    if (rawBody.desiredPolymer === '') rawBody.desiredPolymer = null;
+    if (rawBody.baseProductId === '') rawBody.baseProductId = null;
+
+    const parsed = createQuoteBodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return next(
         new AppError(
