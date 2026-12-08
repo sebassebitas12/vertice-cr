@@ -196,10 +196,11 @@ async function downloadQuoteAttachment(req, res, next) {
         filename: file.filename,
       });
     }
+    const isInlineImage = /^image\//i.test(file.mimeType || '');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${file.filename.replace(/"/g, '')}"`
+      `${isInlineImage ? 'inline' : 'attachment'}; filename="${file.filename.replace(/"/g, '')}"`
     );
     res.status(200).send(file.buffer);
   } catch (err) {

@@ -434,7 +434,9 @@ export default function AdminQuotesPage() {
             ) : (
               quotes.map((q) => {
                 const isSelected = q.id === selected?.id;
-                const photoCount = q.attachments.filter((a) => a.fileKind === 'IMAGE').length;
+                const photoCount = q.attachments.filter(
+                  (a) => a.fileKind === 'PHOTO' || a.fileKind === 'IMAGE' || /^image\//i.test(a.mimeType)
+                ).length;
                 const has3d = q.attachments.some((a) => a.fileKind === 'MODEL_3D');
                 return (
                   <button
@@ -561,7 +563,10 @@ export default function AdminQuotesPage() {
                 <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
                   {selected.attachments.map((att) => {
                     const url = getAdminQuoteAttachmentUrl(selected.id, att.id);
-                    const isImage = att.fileKind === 'IMAGE';
+                    const isImage =
+                      att.fileKind === 'PHOTO' ||
+                      att.fileKind === 'IMAGE' ||
+                      /^image\//i.test(att.mimeType);
                     const meta = att.parsedMeta || {};
                     const vol = Number(meta.volumeCm3 || 0);
                     return (
