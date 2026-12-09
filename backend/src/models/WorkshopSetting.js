@@ -56,7 +56,7 @@ const WorkshopSetting = sequelize.define(
     sinpe_phone: {
       type: DataTypes.TEXT,
       allowNull: false,
-      defaultValue: '88452190',
+      defaultValue: '00000000',
     },
     sinpe_holder: {
       type: DataTypes.TEXT,

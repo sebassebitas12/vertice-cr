@@ -29,7 +29,7 @@ const DEMO_USERS = [
     email: 'admin@verticecr.app',
     full_name: 'Sebastián Flores (Admin)',
     roleCode: 'admin',
-    phone_cr: '88452190',
+    phone_cr: '00000000',
   },
   {
     email: 'taller@verticecr.app',

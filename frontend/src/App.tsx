@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import CartDrawer from './components/shop/CartDrawer';
+import ShopChatbotWidget from './components/shop/ShopChatbotWidget';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import ScreenBackdrop, { type BackdropVariant } from './components/ui/ScreenBackdrop';
 import VoiceReaderOverlay from './components/ui/VoiceReaderOverlay';
@@ -103,7 +104,7 @@ function CartToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 right-4 z-50 rounded-full bg-[var(--bg-elevated)] px-5 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-[var(--shadow-soft)] md:bottom-6"
+      className="fixed top-20 right-4 z-50 rounded-full bg-[var(--bg-elevated)] px-5 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-[var(--shadow-soft)]"
     >
       {toastMessage}
     </div>
@@ -322,6 +323,7 @@ function AppShell() {
       </div>
       <Footer />
       <CartDrawer />
+      <ShopChatbotWidget />
       <VoiceReaderOverlay />
       <CartToast />
       <SessionExpiredBanner />

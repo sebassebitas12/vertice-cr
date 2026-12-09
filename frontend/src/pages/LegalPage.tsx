@@ -315,11 +315,11 @@ export default function LegalPage() {
               <span>privacidad@verticecr.app</span>
             </a>
             <a
-              href="tel:+50688452190"
+              href="tel:+50600000000"
               className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
             >
               <Phone className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>(506) 8845-2190</span>
+              <span>(506) 0000-0000</span>
             </a>
           </div>
         </section>
@@ -436,10 +436,10 @@ export default function LegalPage() {
                 </a>{' '}
                 o al teléfono{' '}
                 <a
-                  href="tel:+50688452190"
+                  href="tel:+50600000000"
                   className="font-semibold text-[var(--text-primary)] whitespace-nowrap underline underline-offset-4 hover:text-[var(--accent)]"
                 >
-                  (506) 8845-2190
+                  (506) 0000-0000
                 </a>
                 .
               </p>
@@ -745,11 +745,11 @@ export default function LegalPage() {
               <span>privacidad@verticecr.app</span>
             </a>
             <a
-              href="tel:+50688452190"
+              href="tel:+50600000000"
               className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
             >
               <Phone className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>(506) 8845-2190</span>
+              <span>(506) 0000-0000</span>
             </a>
           </div>
         </section>

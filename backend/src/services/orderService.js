@@ -45,8 +45,8 @@ const ORDER_TRANSITIONS = {
 const POLYMER_TIER_SURCHARGE_CRC = {
   'PLA+': 0,
   PLA: 0,
-  PETG: 1500,
-  ASA: 2400,
+  PETG: 800,
+  ASA: 1400,
 };
 
 function getPolymerSurchargeCrc(basePolymer, targetPolymer) {

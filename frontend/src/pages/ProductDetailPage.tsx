@@ -49,8 +49,8 @@ type DetailTab = 'details' | 'reviews' | 'questions';
 
 const POLYMER_UPGRADE_OPTIONS = [
   { id: 'PLA+', label: 'PLA+ Mate', note: 'Interior y escritorio · hasta 55 °C', tierCostCrc: 0 },
-  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', tierCostCrc: 1500 },
-  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', tierCostCrc: 2400 },
+  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', tierCostCrc: 800 },
+  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', tierCostCrc: 1400 },
 ] as const;
 
 function getPolymerDeltaCrc(basePolymer: string, targetPolymer: string): number {
