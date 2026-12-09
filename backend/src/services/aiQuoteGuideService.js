@@ -226,6 +226,7 @@ async function runQuoteGuide({
   photosCount = 0,
   hasModel3d = false,
   modelFileName = null,
+  modelFileNames = [],
   photos = [],
   user = null,
   sessionId = null,
@@ -235,7 +236,9 @@ async function runQuoteGuide({
   const userId = user?.id || null;
   const userRole = (user?.roles && user.roles[0]) || 'anon';
 
-  const adultContent = hasAdultQuoteContent(cleanDesc) || hasAdultQuoteContent(modelFileName);
+  const namesForModeration = [modelFileName, ...modelFileNames].filter(Boolean).join(' ');
+  const adultContent =
+    hasAdultQuoteContent(cleanDesc) || hasAdultQuoteContent(namesForModeration);
   const blockedReason = adultContent ? 'ADULT_ARTICLE' : classifyOffTopic(cleanDesc);
   if (blockedReason) {
     await AiAgentLog.create({
@@ -265,7 +268,7 @@ async function runQuoteGuide({
 
   const userPrompt = `Descripción del cliente: "${cleanDesc}"
 Fotos adjuntas: ${Number(photosCount) || 0}
-Archivo 3D adjunto: ${hasModel3d ? modelFileName || 'sí (STL/3MF)' : 'no'}`;
+Archivos 3D adjuntos: ${hasModel3d ? namesForModeration || 'sí (STL/3MF)' : 'no'}`;
 
   const {
     assertCommercialAiActive,

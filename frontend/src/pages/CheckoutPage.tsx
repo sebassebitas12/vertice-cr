@@ -711,13 +711,33 @@ export default function CheckoutPage() {
     <div className="space-y-4">
       <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
         {quoteData ? (
-          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-xs space-y-1">
-            <p className="font-semibold text-[var(--text-primary)]">
-              Cotización {quoteData.quoteRequest.code} (x{quoteData.quote.quantity})
-            </p>
-            <p className="text-[var(--text-secondary)] line-clamp-2">
-              {quoteData.quoteRequest.description}
-            </p>
+          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-xs">
+            <div className="flex items-start gap-3">
+              {quoteData.quoteRequest.attachments?.find((attachment) => attachment.fileKind === 'PHOTO') ? (
+                <img
+                  src={`/api/v1/me/quotes/${quoteData.quoteRequest.id}/attachments/${quoteData.quoteRequest.attachments.find((attachment) => attachment.fileKind === 'PHOTO')?.id}`}
+                  alt={`Referencia de la cotización ${quoteData.quoteRequest.code}`}
+                  className="h-16 w-16 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-center text-[10px] text-[var(--text-muted)]">
+                  {quoteData.quoteRequest.attachments?.some((attachment) => attachment.fileKind === 'MODEL_3D')
+                    ? 'Modelo 3D'
+                    : 'Sin imagen'}
+                </div>
+              )}
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  Cotización {quoteData.quoteRequest.code} (x{quoteData.quote.quantity})
+                </p>
+                <p className="line-clamp-3 text-[var(--text-secondary)]">
+                  {quoteData.quoteRequest.description}
+                </p>
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Presupuesto de {formatCrc(quoteData.quote.totalCrc)} vinculado a esta solicitud
+                </p>
+              </div>
+            </div>
           </div>
         ) : (
           items.map((item) => (

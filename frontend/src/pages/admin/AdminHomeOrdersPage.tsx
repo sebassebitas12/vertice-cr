@@ -20,6 +20,7 @@ import {
 import {
   advanceAdminOrderStatus,
   fetchAdminOrders,
+  fetchAdminQuotes,
   fetchDashboardSummary,
   getAdminOrderInvoicePdfUrl,
   getAdminPaymentProofUrl,
@@ -29,6 +30,7 @@ import {
   SINPE_REJECTION_REASONS,
   verifySinpePayment,
   type AdminOrder,
+  type AdminQuoteRequest,
   type DashboardSummary,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
@@ -99,6 +101,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [recentQuotes, setRecentQuotes] = useState<AdminQuoteRequest[]>([]);
+  const [recentQuotesError, setRecentQuotesError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -124,15 +128,20 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [sumRes, ordRes] = await Promise.all([
+      const quotePromise =
+        mode === 'overview' ? fetchAdminQuotes({ tab: 'pending' }).catch(() => null) : Promise.resolve(null);
+      const [sumRes, ordRes, quoteRes] = await Promise.all([
         fetchDashboardSummary(range),
         fetchAdminOrders({
           stage: stage === 'all' ? undefined : stage,
           q: debouncedSearch.trim() || undefined,
         }),
+        quotePromise,
       ]);
       setSummary(sumRes);
       setOrders(ordRes.items);
+      setRecentQuotes(quoteRes?.items.slice(0, 4) || []);
+      setRecentQuotesError(mode === 'overview' && !quoteRes);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -141,7 +150,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     } finally {
       setLoading(false);
     }
-  }, [range, stage, debouncedSearch]);
+  }, [range, stage, debouncedSearch, mode]);
 
   useEffect(() => {
     loadData();
@@ -448,6 +457,58 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
           </div>
         </Link>
       </section>
+
+      {mode === 'overview' && (
+        <section className="matte-card mt-5 rounded-2xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-3.5">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
+                Cotizaciones nuevas
+              </h2>
+              <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
+                {summary?.kpis.quotesPendingCount ?? 0}
+              </span>
+            </div>
+            <Link
+              to="/panel/cotizaciones"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
+            >
+              Abrir cola <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          {recentQuotes.length > 0 ? (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {recentQuotes.map((quote) => (
+                <Link
+                  key={quote.id}
+                  to="/panel/cotizaciones"
+                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 transition hover:border-[var(--accent)]/50"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[var(--accent)]">{quote.code}</span>
+                    <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
+                      {formatShortDate(quote.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs font-semibold text-[var(--text-primary)]">
+                    {quote.description}
+                  </p>
+                  <p className="mt-1 truncate text-[11px] text-[var(--text-muted)]">
+                    {quote.customer?.fullName || 'Cliente'} · {quote.attachments.length} adjunto(s)
+                  </p>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="py-4 text-sm text-[var(--text-muted)]">
+              {recentQuotesError
+                ? 'No pudimos cargar las solicitudes recientes. Abrí la cola para revisarlas.'
+                : 'No hay solicitudes nuevas esperando revisión.'}
+            </p>
+          )}
+        </section>
+      )}
 
       {/* Cuerpo principal */}
       <div

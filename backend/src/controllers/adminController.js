@@ -2,6 +2,7 @@ const { AppError } = require('../utils/errors');
 const { AiAgentLog, WorkshopSetting } = require('../models');
 const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const orderService = require('../services/orderService');
+const { notifyOrderPaid, notifyOrderReady } = require('../services/orderNotificationService');
 const quoteService = require('../services/quoteService');
 const { notifyQuoteReady } = require('../services/quoteNotificationService');
 const catalogService = require('../services/catalogService');
@@ -100,26 +101,7 @@ async function advanceOrderStatus(req, res, next) {
       trackingCode: req.body.trackingCode || null,
       ...actorCtx(req),
     });
-    n8nWebhookService.dispatchN8nEventAsync({
-      workflowCode: 'WF-01',
-      eventName: 'ORDER_STATUS_CHANGED',
-      payload: {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        status: order.status,
-        deliveryMethod: order.deliveryMethod,
-        trackingCode: order.trackingCode || null,
-        totalCrc: order.totalCrc,
-        taxIvaCrc: order.taxIvaCrc || 0,
-        customerEmail: order.customer?.email || null,
-        customerName: order.customer?.fullName || null,
-        items: (order.items || []).map((i) => ({
-          label: i.itemLabel,
-          qty: i.qty,
-          unitPriceCrc: i.unitPriceCrc,
-        })),
-      },
-    });
+    if (order.status === 'LISTO') notifyOrderReady(order);
     res.status(200).json({ order });
   } catch (err) {
     next(err);
@@ -132,29 +114,7 @@ async function verifyPayment(req, res, next) {
       paymentId: req.params.id,
       ...actorCtx(req),
     });
-    n8nWebhookService.dispatchN8nEventAsync({
-      workflowCode: 'WF-01',
-      eventName: 'ORDER_PAID_PRODUCTION',
-      payload: {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        status: order.status,
-        subtotalCrc: order.subtotalCrc || 0,
-        discountCrc: order.discountCrc || 0,
-        couponCode: order.couponCode || null,
-        shippingCrc: order.shippingCrc || 0,
-        totalCrc: order.totalCrc,
-        taxIvaCrc: order.taxIvaCrc || 0,
-        deliveryMethod: order.deliveryMethod,
-        customerEmail: order.customer?.email || null,
-        customerName: order.customer?.fullName || null,
-        items: (order.items || []).map((i) => ({
-          label: i.itemLabel,
-          qty: i.qty,
-          unitPriceCrc: i.unitPriceCrc,
-        })),
-      },
-    });
+    notifyOrderPaid(order);
     res.status(200).json({ order });
   } catch (err) {
     next(err);
@@ -167,17 +127,6 @@ async function rejectPayment(req, res, next) {
       paymentId: req.params.id,
       reason: req.body.reason,
       ...actorCtx(req),
-    });
-    n8nWebhookService.dispatchN8nEventAsync({
-      workflowCode: 'WF-01',
-      eventName: 'PAYMENT_SINPE_REJECTED',
-      payload: {
-        paymentId: req.params.id,
-        orderCode: result.orderCode || null,
-        customerEmail: result.customerEmail || null,
-        customerName: result.customerName || null,
-        rejectionReason: req.body.reason,
-      },
     });
     res.status(200).json(result);
   } catch (err) {

@@ -41,9 +41,15 @@ interface PhotoPreview {
   url: string;
 }
 
+interface ModelPreview {
+  file: File;
+  url: string;
+}
+
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_MODEL_BYTES = 25 * 1024 * 1024;
+const MAX_MODEL_FILES = 3;
 const DRAFT_KEY = 'vertice_quote_draft_v1';
 const EXAMPLE_PHOTO_URL =
   'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-v2.jpg';
@@ -137,6 +143,7 @@ export default function QuotePage() {
   const modelInputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const photosRef = useRef<PhotoPreview[]>([]);
+  const modelFilesRef = useRef<ModelPreview[]>([]);
   const lastAnalyzedDescRef = useRef<string>('');
 
   const initialDraft = useMemo(() => loadAndClearLoginDraft(), []);
@@ -146,8 +153,10 @@ export default function QuotePage() {
 
   const [step, setStep] = useState<StepNum>(1);
   const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
+  const [isDraggingModels, setIsDraggingModels] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreview[]>([]);
-  const [modelFile, setModelFile] = useState<File | null>(null);
+  const [modelFiles, setModelFiles] = useState<ModelPreview[]>([]);
+  const [selectedModelUrl, setSelectedModelUrl] = useState<string | null>(null);
   const [description, setDescription] = useState(() => {
     if (baseSlug) {
       return `Quisiera una versión a medida basada en ${baseSlug.replace(/-/g, ' ')}. `;
@@ -179,8 +188,13 @@ export default function QuotePage() {
   }, [photos]);
 
   useEffect(() => {
+    modelFilesRef.current = modelFiles;
+  }, [modelFiles]);
+
+  useEffect(() => {
     return () => {
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
+      modelFilesRef.current.forEach((model) => URL.revokeObjectURL(model.url));
     };
   }, []);
 
@@ -269,23 +283,60 @@ export default function QuotePage() {
     });
   };
 
-  const handleModelSelect = (e: ChangeEvent<HTMLInputElement>) => {
+  const addModelFiles = (files: File[]) => {
     setFormError(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!/\.(stl|3mf)$/i.test(file.name)) {
-      setFormError('El archivo 3D debe tener extensión .stl o .3mf.');
-      e.target.value = '';
-      return;
+    if (!files.length) return;
+
+    const accepted: ModelPreview[] = [];
+    for (const file of files) {
+      if (modelFiles.length + accepted.length >= MAX_MODEL_FILES) {
+        setFormError(`Podés adjuntar hasta ${MAX_MODEL_FILES} modelos 3D por solicitud.`);
+        break;
+      }
+      if (!/\.(stl|3mf)$/i.test(file.name)) {
+        setFormError('Solo se permiten modelos con extensión .stl o .3mf.');
+        continue;
+      }
+      if (file.size === 0 || file.size > MAX_MODEL_BYTES) {
+        setFormError(`El archivo ${file.name} debe pesar entre 1 byte y 25 MB.`);
+        continue;
+      }
+      accepted.push({ file, url: URL.createObjectURL(file) });
     }
-    if (file.size > MAX_MODEL_BYTES) {
-      setFormError('El archivo 3D supera el límite permitido de 25 MB.');
-      e.target.value = '';
-      return;
+
+    if (accepted.length > 0) {
+      setModelFiles((prev) => [...prev, ...accepted]);
+      if (!selectedModelUrl) setSelectedModelUrl(accepted[0].url);
     }
-    setModelFile(file);
+  };
+
+  const handleModelSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    addModelFiles(Array.from(e.target.files ?? []));
     e.target.value = '';
   };
+
+  const handleModelDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingModels(false);
+    addModelFiles(Array.from(e.dataTransfer.files ?? []));
+  };
+
+  const handleModelDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    const nextTarget = e.relatedTarget;
+    if (nextTarget instanceof Node && e.currentTarget.contains(nextTarget)) return;
+    setIsDraggingModels(false);
+  };
+
+  const handleRemoveModel = (url: string) => {
+    const remaining = modelFiles.filter((model) => model.url !== url);
+    URL.revokeObjectURL(url);
+    setModelFiles(remaining);
+    if (selectedModelUrl === url) setSelectedModelUrl(remaining[0]?.url ?? null);
+    setFormError(null);
+  };
+
+  const selectedModel =
+    modelFiles.find((model) => model.url === selectedModelUrl) ?? modelFiles[0] ?? null;
 
   const handleContinueToDetails = async () => {
     setFormError(null);
@@ -293,7 +344,7 @@ export default function QuotePage() {
       setFormError('Contanos un poco más qué necesitás (mínimo 10 caracteres).');
       return;
     }
-    if (photos.length === 0 && !modelFile) {
+    if (photos.length === 0 && modelFiles.length === 0) {
       setFormError('Subí al menos una foto de referencia o un archivo STL/3MF.');
       return;
     }
@@ -307,8 +358,8 @@ export default function QuotePage() {
       const guideRes = await askQuoteGuide({
         description: description.trim(),
         photosCount: photos.length,
-        hasModel3d: Boolean(modelFile),
-        modelFileName: modelFile?.name ?? null,
+        hasModel3d: modelFiles.length > 0,
+        modelFileNames: modelFiles.map((model) => model.file.name),
         photos: encodedPhotos,
       });
 
@@ -395,8 +446,8 @@ export default function QuotePage() {
       for (const p of photos) {
         fd.append('photos', p.file);
       }
-      if (modelFile) {
-        fd.append('model3d', modelFile);
+      for (const model of modelFiles) {
+        fd.append('model3d', model.file);
       }
 
       const res = await createQuoteRequest(fd);
@@ -422,7 +473,9 @@ export default function QuotePage() {
   const resetAll = () => {
     photos.forEach((p) => URL.revokeObjectURL(p.url));
     setPhotos([]);
-    setModelFile(null);
+    modelFiles.forEach((model) => URL.revokeObjectURL(model.url));
+    setModelFiles([]);
+    setSelectedModelUrl(null);
     setDescription('');
     setGuideAnswer('');
     setDesiredPolymer('');
@@ -610,23 +663,31 @@ export default function QuotePage() {
               )}
             </div>
 
-            {/* Modelo 3D opcional + vista previa local */}
-            <div className="space-y-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+            {/* Modelos 3D: arrastrar varios archivos y mostrar solo el seleccionado */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingModels(true);
+              }}
+              onDragLeave={handleModelDragLeave}
+              onDrop={handleModelDrop}
+              className={`space-y-3 rounded-2xl border-2 border-dashed p-4 transition ${
+                isDraggingModels
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)]'
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Box className="h-5 w-5 text-[var(--accent)] shrink-0" />
+                <div className="flex min-w-0 items-center gap-3">
+                  <Box className="h-5 w-5 shrink-0 text-[var(--accent)]" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[var(--text-primary)]">
-                      ¿Ya tenés un modelo 3D?
+                      ¿Ya tenés modelos 3D?
                     </p>
-                    <p className="truncate text-[11px] text-[var(--text-muted)]">
-                      {modelFile
-                        ? `${modelFile.name} (${
-                            modelFile.size >= 1024 * 1024
-                              ? `${(modelFile.size / (1024 * 1024)).toFixed(2)} MB`
-                              : `${Math.max(1, Math.round(modelFile.size / 1024))} KB`
-                          })`
-                        : 'Opcional · Archivo 3D (.stl o .3mf) · Hasta 25 MB'}
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {isDraggingModels
+                        ? 'Soltá aquí tus modelos 3D'
+                        : `Arrastralos aquí o elegí hasta ${MAX_MODEL_FILES} archivos .stl/.3mf de 25 MB cada uno.`}
                     </p>
                   </div>
                 </div>
@@ -634,30 +695,68 @@ export default function QuotePage() {
                   ref={modelInputRef}
                   type="file"
                   accept=".stl,.3mf"
+                  multiple
                   onChange={handleModelSelect}
                   className="hidden"
                 />
-                <div className="flex items-center gap-2">
-                  {modelFile && (
-                    <button
-                      type="button"
-                      onClick={() => setModelFile(null)}
-                      className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
-                    >
-                      Quitar
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => modelInputRef.current?.click()}
-                    className="matte-btn rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer"
-                  >
-                    {modelFile ? 'Cambiar modelo' : 'Adjuntar modelo'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={modelFiles.length >= MAX_MODEL_FILES}
+                  onClick={() => modelInputRef.current?.click()}
+                  className="matte-btn inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  {modelFiles.length > 0
+                    ? `Agregar modelos (${modelFiles.length}/${MAX_MODEL_FILES})`
+                    : 'Adjuntar modelos'}
+                </button>
               </div>
 
-              {modelFile && (
+              {modelFiles.length > 0 && (
+                <div className="space-y-2" role="group" aria-label="Modelos 3D adjuntos">
+                  {modelFiles.map((model, index) => {
+                    const isSelected = selectedModel?.url === model.url;
+                    const sizeLabel =
+                      model.file.size >= 1024 * 1024
+                        ? `${(model.file.size / (1024 * 1024)).toFixed(2)} MB`
+                        : `${Math.max(1, Math.round(model.file.size / 1024))} KB`;
+                    return (
+                      <div
+                        key={model.url}
+                        className={`flex min-w-0 items-center gap-2 rounded-xl border p-2 ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--hairline)] bg-[var(--bg-surface)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedModelUrl(model.url)}
+                          className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-lg px-2 py-1 text-left cursor-pointer"
+                        >
+                          <span className="w-full break-all text-xs font-semibold text-[var(--text-primary)]">
+                            {model.file.name}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {isSelected ? 'Seleccionado para vista previa' : `Modelo ${index + 1}`} · {sizeLabel}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Quitar ${model.file.name}`}
+                          onClick={() => handleRemoveModel(model.url)}
+                          className="shrink-0 rounded-full p-2 text-[var(--text-muted)] transition hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedModel && (
                 <Suspense
                   fallback={
                     <div className="flex aspect-[16/10] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
@@ -665,7 +764,7 @@ export default function QuotePage() {
                     </div>
                   }
                 >
-                  <QuoteModelPreview file={modelFile} />
+                  <QuoteModelPreview key={selectedModel.url} file={selectedModel.file} />
                 </Suspense>
               )}
             </div>
@@ -908,11 +1007,18 @@ export default function QuotePage() {
                   ))}
                 </div>
               )}
-              {modelFile && (
-                <div className="flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]">
-                  <Box className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                  <span className="truncate">{modelFile.name}</span>
-                </div>
+              {modelFiles.length > 0 && (
+                <ul className="space-y-2">
+                  {modelFiles.map((model) => (
+                    <li
+                      key={model.url}
+                      className="flex min-w-0 items-start gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      <Box className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
+                      <span className="break-all">{model.file.name}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
               <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
                 <p className="text-[11px] font-semibold text-[var(--text-muted)]">Tu descripción</p>
@@ -970,9 +1076,13 @@ export default function QuotePage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[var(--text-muted)]">Archivo 3D</dt>
-                  <dd className="mt-1 truncate font-semibold text-[var(--text-primary)]">
-                    {modelFile ? modelFile.name : 'Sin modelo'}
+                  <dt className="text-xs text-[var(--text-muted)]">Modelos 3D</dt>
+                  <dd className="mt-1 space-y-1 font-semibold text-[var(--text-primary)]">
+                    {modelFiles.length > 0
+                      ? modelFiles.map((model) => (
+                          <div key={model.url} className="break-all">{model.file.name}</div>
+                        ))
+                      : 'Sin modelos'}
                   </dd>
                 </div>
                 <div>

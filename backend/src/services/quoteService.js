@@ -129,12 +129,19 @@ async function createQuoteRequest({
   baseProductId = null,
   dimensionsCm = {},
   photoFiles = [],
+  model3dFiles = [],
   model3dFile = null,
   ip = null,
 }) {
+  const submittedModels = model3dFiles.length > 0
+    ? model3dFiles
+    : model3dFile
+      ? [model3dFile]
+      : [];
+
   assertQuoteTextAllowed(description, [
     ...photoFiles.map((file) => file.originalname),
-    model3dFile?.originalname,
+    ...submittedModels.map((file) => file.originalname),
   ]);
   const activeCount = await QuoteRequest.count({
     where: {
@@ -159,7 +166,15 @@ async function createQuoteRequest({
     );
   }
 
-  if (photoFiles.length === 0 && !model3dFile) {
+  if (submittedModels.length > 3) {
+    throw new AppError(
+      'Podés subir máximo 3 archivos 3D por solicitud',
+      400,
+      'TOO_MANY_3D_MODELS'
+    );
+  }
+
+  if (photoFiles.length === 0 && submittedModels.length === 0) {
     throw new AppError(
       'Adjuntá al menos 1 fotografía o un archivo .STL/.3MF',
       400,
@@ -186,21 +201,17 @@ async function createQuoteRequest({
     };
   });
 
-  let validated3d = null;
-  if (model3dFile) {
-    const parsedMeta = parseAndValidate3dModel(
-      model3dFile.buffer,
-      model3dFile.originalname
-    );
-    validated3d = {
-      buffer: model3dFile.buffer,
-      originalFilename: model3dFile.originalname,
+  const validated3dFiles = submittedModels.map((file) => {
+    const parsedMeta = parseAndValidate3dModel(file.buffer, file.originalname);
+    return {
+      buffer: file.buffer,
+      originalFilename: file.originalname,
       mimeType: parsedMeta.mime,
       ext: parsedMeta.ext,
-      sizeBytes: model3dFile.buffer.length,
+      sizeBytes: file.buffer.length,
       parsedMeta,
     };
-  }
+  });
 
   await assertQuotePhotosAllowed(validatedPhotos, userId);
 
@@ -227,31 +238,32 @@ async function createQuoteRequest({
       });
     }
 
-    if (validated3d) {
+    for (const model of validated3dFiles) {
       const storagePath = await storageService.uploadPrivateFile({
         folder: 'quote-models',
-        buffer: validated3d.buffer,
-        contentType: validated3d.mimeType,
-        ext: validated3d.ext,
+        buffer: model.buffer,
+        contentType: model.mimeType,
+        ext: model.ext,
       });
       uploadedPaths.push(storagePath);
       attachmentsToCreate.push({
         file_kind: 'MODEL_3D',
-        mime_type: validated3d.mimeType,
-        size_bytes: validated3d.sizeBytes,
+        mime_type: model.mimeType,
+        size_bytes: model.sizeBytes,
         storage_path: storagePath,
-        original_filename: validated3d.originalFilename,
-        parsed_meta: validated3d.parsedMeta,
+        original_filename: model.originalFilename,
+        parsed_meta: model.parsedMeta,
       });
     }
 
-    const mergedDimensions = validated3d
+    const primaryModel = validated3dFiles[0];
+    const mergedDimensions = primaryModel
       ? {
           ...dimensionsCm,
-          ...validated3d.parsedMeta.dimensionsCm,
-          volumeCm3: validated3d.parsedMeta.volumeCm3,
-          exceedsBed250mm: validated3d.parsedMeta.exceedsBed250mm,
-          warnings: validated3d.parsedMeta.warnings,
+          ...primaryModel.parsedMeta.dimensionsCm,
+          volumeCm3: primaryModel.parsedMeta.volumeCm3,
+          exceedsBed250mm: primaryModel.parsedMeta.exceedsBed250mm,
+          warnings: primaryModel.parsedMeta.warnings,
         }
       : dimensionsCm;
 

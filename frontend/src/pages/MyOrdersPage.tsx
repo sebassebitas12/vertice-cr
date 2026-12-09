@@ -703,12 +703,25 @@ export default function MyOrdersPage() {
                 const badge = getQuoteStatusMeta(qr);
                 const publishedQuote = getPublishedQuote(qr);
                 const expired = isQuoteExpired(publishedQuote);
+                const existingOrder = publishedQuote
+                  ? orders.find(
+                      (order) =>
+                        order.quoteId === publishedQuote.id && order.status !== 'CANCELADO'
+                    ) || null
+                  : null;
+                const canResumePaypal = Boolean(
+                  existingOrder?.status === 'PENDIENTE_PAGO' &&
+                    existingOrder.latestPayment?.method === 'PAYPAL_SANDBOX' &&
+                    existingOrder.latestPayment.status === 'PENDIENTE'
+                );
                 const canDecide =
                   qr.status === 'COTIZADA' &&
                   publishedQuote !== null &&
                   publishedQuote.status === 'ENVIADA' &&
-                  !expired;
-                const canCancelQuote = ACTIVE_QUOTE_STATUSES.includes(qr.status) && !canDecide;
+                  !expired &&
+                  !existingOrder;
+                const canCancelQuote =
+                  ACTIVE_QUOTE_STATUSES.includes(qr.status) && !canDecide && !existingOrder;
                 const photos = (qr.attachments || []).filter((a) => a.fileKind === 'PHOTO');
                 const models = (qr.attachments || []).filter((a) => a.fileKind === 'MODEL_3D');
                 const dims = qr.dimensionsCm || {};
@@ -723,6 +736,7 @@ export default function MyOrdersPage() {
                 return (
                   <article
                     key={entry.id}
+                    id={`record-${entry.id}`}
                     className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                   >
                     {/* Cabecera compacta de tarjeta */}
@@ -793,6 +807,42 @@ export default function MyOrdersPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {existingOrder && (
+                          canResumePaypal ? (
+                            <Link
+                              to={`/checkout?quote=${encodeURIComponent(qr.code)}`}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)]/20 px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]"
+                            >
+                              <span>Continuar pago {existingOrder.orderCode}</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const recordId = `order:${existingOrder.id}`;
+                                setTypeFilter('all');
+                                setStatusFilter('all');
+                                setExpandedKeys((prev) => ({ ...prev, [recordId]: true }));
+                                window.requestAnimationFrame(() => {
+                                  document.getElementById(`record-${recordId}`)?.scrollIntoView({
+                                    behavior: 'smooth',
+                                    block: 'center',
+                                  });
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)]/20 px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] cursor-pointer"
+                            >
+                              <span>
+                                {existingOrder.status === 'PENDIENTE_PAGO'
+                                  ? 'Ver comprobante'
+                                  : 'Ver pedido'}{' '}
+                                {existingOrder.orderCode}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          )
+                        )}
                         {canDecide && (
                           <>
                             <Link
@@ -1095,6 +1145,7 @@ export default function MyOrdersPage() {
               return (
                 <article
                   key={entry.id}
+                  id={`record-${entry.id}`}
                   className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                 >
                   {/* Cabecera compacta de pedido */}

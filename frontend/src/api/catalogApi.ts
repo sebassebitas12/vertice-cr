@@ -215,7 +215,7 @@ export async function askQuoteGuide(payload: {
   description: string;
   photosCount: number;
   hasModel3d: boolean;
-  modelFileName?: string | null;
+  modelFileNames?: string[];
   photos?: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }[];
 }): Promise<QuoteGuideResponse> {
   return apiRequest<QuoteGuideResponse>('/ai/quote-guide', {
