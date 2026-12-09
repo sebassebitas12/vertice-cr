@@ -3,49 +3,50 @@ const path = require('path');
 const { sequelize, Product3D, Supply, WorkshopSetting } = require('../models');
 
 // Tabla de precios ajustada al mercado real de impresión 3D y filamentos en Costa Rica (2026)
+// Fuentes referenciales CR: impreso3dcr.com, pritonics/pritonic.com, capris.cr, electrocr.tech, steren.cr, cubeshopcr.com, centroniks.com, mercadolibre.co.cr
 const PRODUCT_PRICE_MAP = {
-  'P3D-001': { basePriceCrc: 9900, unitCostCrc: 4200 },  // Estuche Beyblade X 3-Slot
-  'P3D-002': { basePriceCrc: 6500, unitCostCrc: 2800 },  // Maceta Geométrica Low-Poly
-  'P3D-003': { basePriceCrc: 4900, unitCostCrc: 2100 },  // Organizador Modular de Cables x3
-  'P3D-004': { basePriceCrc: 6900, unitCostCrc: 2900 },  // Organizador Vertical Herramientas
-  'P3D-005': { basePriceCrc: 7200, unitCostCrc: 3000 },  // Soporte de Audífonos Pro
-  'P3D-009': { basePriceCrc: 9500, unitCostCrc: 4100 },  // Basurero Portavasos Auto ASA
-  'P3D-012': { basePriceCrc: 8500, unitCostCrc: 3600 },  // Base Mano Rock PS5 / Xbox
-  'P3D-018': { basePriceCrc: 7900, unitCostCrc: 3400 },  // Carcasa Abatible Raspberry Pi / IoT
-  'P3D-020': { basePriceCrc: 5500, unitCostCrc: 2300 },  // Carcasa Protectora Arduino Uno R3
-  'P3D-021': { basePriceCrc: 7500, unitCostCrc: 3200 },  // Carcasa Raspberry Pi 5 Ventilador
-  'P3D-026': { basePriceCrc: 9500, unitCostCrc: 4100 },  // Elevador Ergonómico Laptop
-  'P3D-032': { basePriceCrc: 9200, unitCostCrc: 3900 },  // Florero Escultural Espiral 20 cm
-  'P3D-035': { basePriceCrc: 10900, unitCostCrc: 4700 }, // Gavetero Hexagonal The HIVE
-  'P3D-036': { basePriceCrc: 4900, unitCostCrc: 2100 },  // Engranaje Mecánico Reforzado ASA
-  'P3D-037': { basePriceCrc: 6900, unitCostCrc: 2900 },  // Dispensador Mecánico de Estaño
-  'P3D-039': { basePriceCrc: 5500, unitCostCrc: 2400 },  // Soporte Manubrio Luz Bicicleta ASA
-  'P3D-040': { basePriceCrc: 8900, unitCostCrc: 3800 },  // Maceta Autorriego Bicolor
-  'P3D-041': { basePriceCrc: 6500, unitCostCrc: 2800 },  // Base Ajustable Nintendo Switch
-  'P3D-048': { basePriceCrc: 5400, unitCostCrc: 2300 },  // Soporte Modular Llaves Allen
-  'P3D-052': { basePriceCrc: 4200, unitCostCrc: 1800 },  // Soporte Plegable Celular
-  'P3D-055': { basePriceCrc: 11900, unitCostCrc: 5100 }, // Estación Doble Controles + Audífonos
-  'P3D-058': { basePriceCrc: 6500, unitCostCrc: 2800 },  // Mount Manubrio Cámara Acción ASA
-  'P3D-067': { basePriceCrc: 6900, unitCostCrc: 2900 },  // Placa Escritorio PyME Bicolor
-  'P3D-070': { basePriceCrc: 4500, unitCostCrc: 1900 },  // Pulpo Articulado Flexi
-  'P3D-071': { basePriceCrc: 9900, unitCostCrc: 4200 },  // Florero Bicromático Texturizado
-  'P3D-072': { basePriceCrc: 14500, unitCostCrc: 6200 }, // Lámpara Escritorio Escultural
-  'P3D-073': { basePriceCrc: 5800, unitCostCrc: 2500 },  // Figura Gato Low-Poly Bicolor
-  'P3D-074': { basePriceCrc: 7900, unitCostCrc: 3400 },  // Soporte Pared Casco Moto / Bici
-  'P3D-075': { basePriceCrc: 7200, unitCostCrc: 3100 },  // Portavasos Rejilla Auto ASA
-  'P3D-076': { basePriceCrc: 4500, unitCostCrc: 1900 },  // Soporte Pared Calibrador Vernier
-  'P3D-077': { basePriceCrc: 4200, unitCostCrc: 1800 },  // Soporte Pared Control Pro Gaming
-  'P3D-078': { basePriceCrc: 3800, unitCostCrc: 1600 },  // Cubo Fidget Infinito
-  'P3D-079': { basePriceCrc: 8900, unitCostCrc: 3800 },  // Atril Articulado Planetario
-  'P3D-080': { basePriceCrc: 10500, unitCostCrc: 4500 }, // Brazo Articulado Modular Celular/Cámara
-  'P3D-081': { basePriceCrc: 4800, unitCostCrc: 2000 },  // Mini Stand Llavero Pack x3
-  'P3D-082': { basePriceCrc: 3900, unitCostCrc: 1650 },  // Carcasa Arduino Nano PETG
-  'P3D-083': { basePriceCrc: 4500, unitCostCrc: 1900 },  // Soporte Anti-Sag GPU
-  'P3D-084': { basePriceCrc: 4500, unitCostCrc: 1900 },  // Soporte Pared Headset Gamer
-  'P3D-085': { basePriceCrc: 4200, unitCostCrc: 1800 },  // Gancho Bajo Escritorio Headset
-  'P3D-086': { basePriceCrc: 4900, unitCostCrc: 2100 },  // Mouse Bungee Flexible PC Gamer
-  'P3D-087': { basePriceCrc: 3900, unitCostCrc: 1650 },  // Peines Organizadores Cables x6
-  'P3D-088': { basePriceCrc: 6500, unitCostCrc: 2800 },  // Bloque Retro Cartuchos Switch
+  'P3D-001': { basePriceCrc: 5900, unitCostCrc: 2400 }, // Estuche Beyblade X 3-Slot
+  'P3D-002': { basePriceCrc: 3500, unitCostCrc: 1450 }, // Maceta Geométrica Low-Poly
+  'P3D-003': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Organizador Modular de Cables x3
+  'P3D-004': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Organizador Vertical Herramientas
+  'P3D-005': { basePriceCrc: 4900, unitCostCrc: 2050 }, // Soporte de Audífonos Pro
+  'P3D-009': { basePriceCrc: 5900, unitCostCrc: 2500 }, // Basurero Portavasos Auto ASA
+  'P3D-012': { basePriceCrc: 5900, unitCostCrc: 2450 }, // Base Mano Rock PS5 / Xbox
+  'P3D-018': { basePriceCrc: 3900, unitCostCrc: 1600 }, // Carcasa Abatible Raspberry Pi / IoT
+  'P3D-020': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Carcasa Protectora Arduino Uno R3
+  'P3D-021': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Carcasa Raspberry Pi 5 Ventilador
+  'P3D-026': { basePriceCrc: 6500, unitCostCrc: 2700 }, // Elevador Ergonómico Laptop
+  'P3D-032': { basePriceCrc: 6500, unitCostCrc: 2700 }, // Florero Escultural Espiral 20 cm
+  'P3D-035': { basePriceCrc: 7500, unitCostCrc: 3150 }, // Gavetero Hexagonal The HIVE
+  'P3D-036': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Engranaje Mecánico Reforzado ASA
+  'P3D-037': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Dispensador Mecánico de Estaño
+  'P3D-039': { basePriceCrc: 3500, unitCostCrc: 1450 }, // Soporte Manubrio Luz Bicicleta ASA
+  'P3D-040': { basePriceCrc: 5900, unitCostCrc: 2450 }, // Maceta Autorriego Bicolor
+  'P3D-041': { basePriceCrc: 4200, unitCostCrc: 1750 }, // Base Ajustable Nintendo Switch
+  'P3D-048': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Soporte Modular Llaves Allen
+  'P3D-052': { basePriceCrc: 2500, unitCostCrc: 1050 }, // Soporte Plegable Celular
+  'P3D-055': { basePriceCrc: 7900, unitCostCrc: 3300 }, // Estación Doble Controles + Audífonos
+  'P3D-058': { basePriceCrc: 3900, unitCostCrc: 1650 }, // Mount Manubrio Cámara Acción ASA
+  'P3D-067': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Placa Escritorio PyME Bicolor
+  'P3D-070': { basePriceCrc: 3500, unitCostCrc: 1450 }, // Pulpo Articulado Flexi
+  'P3D-071': { basePriceCrc: 7500, unitCostCrc: 3150 }, // Florero Bicromático Texturizado
+  'P3D-072': { basePriceCrc: 9900, unitCostCrc: 4200 }, // Lámpara Escritorio Escultural
+  'P3D-073': { basePriceCrc: 3900, unitCostCrc: 1600 }, // Figura Gato Low-Poly Bicolor
+  'P3D-074': { basePriceCrc: 4900, unitCostCrc: 2050 }, // Soporte Pared Casco Moto / Bici
+  'P3D-075': { basePriceCrc: 4500, unitCostCrc: 1900 }, // Portavasos Rejilla Auto ASA
+  'P3D-076': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Soporte Pared Calibrador Vernier
+  'P3D-077': { basePriceCrc: 2900, unitCostCrc: 1200 }, // Soporte Pared Control Pro Gaming
+  'P3D-078': { basePriceCrc: 1800, unitCostCrc: 750 },  // Cubo Fidget Infinito
+  'P3D-079': { basePriceCrc: 5500, unitCostCrc: 2300 }, // Atril Articulado Planetario
+  'P3D-080': { basePriceCrc: 6900, unitCostCrc: 2900 }, // Brazo Articulado Modular Celular/Cámara
+  'P3D-081': { basePriceCrc: 2500, unitCostCrc: 1050 }, // Mini Stand Llavero Pack x3
+  'P3D-082': { basePriceCrc: 2200, unitCostCrc: 900 },  // Carcasa Arduino Nano PETG
+  'P3D-083': { basePriceCrc: 2900, unitCostCrc: 1200 }, // Soporte Anti-Sag GPU
+  'P3D-084': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Soporte Pared Headset Gamer
+  'P3D-085': { basePriceCrc: 2900, unitCostCrc: 1200 }, // Gancho Bajo Escritorio Headset
+  'P3D-086': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Mouse Bungee Flexible PC Gamer
+  'P3D-087': { basePriceCrc: 2200, unitCostCrc: 900 },  // Peines Organizadores Cables x6
+  'P3D-088': { basePriceCrc: 3900, unitCostCrc: 1600 }, // Bloque Retro Cartuchos Switch
 };
 
 const SUPPLY_PRICE_MAP = {
@@ -63,14 +64,14 @@ const SUPPLY_PRICE_MAP = {
   'FIL-PETGCF-GRY-1KG': { priceCrc: 19900, costCrc: 12500 },
   'FIL-ABS-BLK-1KG': { priceCrc: 12900, costCrc: 8000 },
   'FIL-ABS-WHT-1KG': { priceCrc: 12900, costCrc: 8000 },
-  'FIL-ASA-BLK-1KG': { priceCrc: 15900, costCrc: 9900 },
-  'FIL-ASA-WHT-1KG': { priceCrc: 15900, costCrc: 9900 },
-  'FIL-ASA-GRY-1KG': { priceCrc: 16200, costCrc: 10100 },
-  'FIL-TPU-BLK-500G': { priceCrc: 10500, costCrc: 6500 },
-  'FIL-TPU-BLU-500G': { priceCrc: 10500, costCrc: 6500 },
-  'FIL-TPU-CLR-500G': { priceCrc: 10500, costCrc: 6500 },
+  'FIL-ASA-BLK-1KG': { priceCrc: 16900, costCrc: 10500 },
+  'FIL-ASA-WHT-1KG': { priceCrc: 16900, costCrc: 10500 },
+  'FIL-ASA-GRY-1KG': { priceCrc: 17200, costCrc: 10700 },
+  'FIL-TPU-BLK-500G': { priceCrc: 9900, costCrc: 6200 },
+  'FIL-TPU-BLU-500G': { priceCrc: 9900, costCrc: 6200 },
+  'FIL-TPU-CLR-500G': { priceCrc: 9900, costCrc: 6200 },
   'REP-HOTEND-MK8': { priceCrc: 6900, costCrc: 3800 },
-  'REP-CORREA-GT2': { priceCrc: 4500, costCrc: 2500 },
+  'REP-CORREA-GT2': { priceCrc: 2200, costCrc: 1150 },
   'REP-NEMA17-42MM': { priceCrc: 9500, costCrc: 5500 },
 };
 
