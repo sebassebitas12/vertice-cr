@@ -1234,6 +1234,20 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                 ))}
               </div>
               <div className="border-t border-[var(--hairline)] pt-2.5 text-xs space-y-1">
+                {selectedOrder.subtotalCrc > 0 && (
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>Subtotal artículos</span>
+                    <span>{formatCrc(selectedOrder.subtotalCrc)}</span>
+                  </div>
+                )}
+                {selectedOrder.discountCrc > 0 && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                    <span>
+                      Descuento{selectedOrder.couponCode ? ` (${selectedOrder.couponCode})` : ''}
+                    </span>
+                    <span>-{formatCrc(selectedOrder.discountCrc)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[var(--text-muted)]">
                   <span>IVA 13 % incluido</span>
                   <span>{formatCrc(selectedOrder.taxIvaCrc)}</span>

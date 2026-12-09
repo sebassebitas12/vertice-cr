@@ -138,12 +138,16 @@ async function capturePayPalOrder(paypalOrderId) {
     );
   }
 
-  const captureId =
-    data.purchase_units?.[0]?.payments?.captures?.[0]?.id || data.id;
+  const capture = data.purchase_units?.[0]?.payments?.captures?.[0];
+  const captureId = capture?.id || data.id;
+  const capturedAmountUsd = Number(capture?.amount?.value || 0);
+  const capturedCurrency = String(capture?.amount?.currency_code || '').toUpperCase();
 
   return {
     paypalOrderId: data.id,
     captureId,
+    capturedAmountUsd,
+    capturedCurrency,
     status: data.status,
   };
 }

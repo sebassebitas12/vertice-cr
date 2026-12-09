@@ -193,10 +193,19 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
   let costUsd = 0;
   let usedLlm = false;
 
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
   const canUseLlm =
+    aiActive &&
+    budgetOk &&
     cleanQuestion.length >= 4 &&
-    (Boolean(env.deepseekApiKey) || Boolean(env.geminiApiKey)) &&
-    (await isMonthlyBudgetAvailable());
+    (Boolean(env.deepseekApiKey) || Boolean(env.geminiApiKey));
 
   if (canUseLlm) {
     const snapshot = {

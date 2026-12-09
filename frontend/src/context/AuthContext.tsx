@@ -10,15 +10,37 @@ import {
 } from 'react';
 import { fetchMe, logoutSession } from '../api/catalogApi';
 import {
+  clearAuthClientState,
   refreshSessionOnce,
   resetAuthClientState,
   SESSION_EXPIRED_EVENT,
 } from '../api/client';
 import type { AuthUser } from '../types/catalog';
 
+const SESSION_KEYS_TO_CLEAR = [
+  'vertice_last_completed_order',
+  'vertice_checkout_delivery_v1',
+  'vertice_checkout_addr_v1',
+  'vertice_quote_draft_v1',
+];
+
+function clearUserSessionArtifacts() {
+  clearAuthClientState();
+  if (typeof window === 'undefined') return;
+  try {
+    for (const key of SESSION_KEYS_TO_CLEAR) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  sessionExpiredNotice: string | null;
+  dismissSessionExpiredNotice: () => void;
   refreshUser: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -31,8 +53,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
   const channelRef = useRef<BroadcastChannel | null>(null);
+
+  const dismissSessionExpiredNotice = useCallback(() => setSessionExpiredNotice(null), []);
 
   const broadcastAuthEvent = useCallback((type: 'LOGIN' | 'LOGOUT') => {
     try {
@@ -49,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await fetchMe();
       setUser(res?.user ?? null);
       if (res?.user) {
+        setSessionExpiredNotice(null);
         lastActivityRef.current = Date.now();
         broadcastAuthEvent('LOGIN');
       }
@@ -84,9 +110,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ch.onmessage = (ev) => {
       const type = ev.data?.type;
       if (type === 'LOGOUT') {
+        clearUserSessionArtifacts();
         setUser(null);
       } else if (type === 'LOGIN') {
         resetAuthClientState();
+        setSessionExpiredNotice(null);
         void fetchMe().then((res) => setUser(res?.user ?? null));
       }
     };
@@ -99,7 +127,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Escuchar expiración definitiva de sesión (cuando vence o se revoca el refresh de 7 días)
   useEffect(() => {
     const onExpired = () => {
-      setUser((prev) => (prev ? null : prev));
+      setUser((prev) => {
+        if (prev) {
+          clearUserSessionArtifacts();
+          setSessionExpiredNotice('Tu sesión expiró por seguridad. Iniciá sesión de nuevo.');
+          return null;
+        }
+        return prev;
+      });
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -146,14 +181,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore network/session already cleared errors
     } finally {
+      clearUserSessionArtifacts();
+      setSessionExpiredNotice(null);
       setUser(null);
       broadcastAuthEvent('LOGOUT');
     }
   }, [broadcastAuthEvent]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, refreshUser, signOut }),
-    [user, loading, refreshUser, signOut]
+    () => ({
+      user,
+      loading,
+      sessionExpiredNotice,
+      dismissSessionExpiredNotice,
+      refreshUser,
+      signOut,
+    }),
+    [user, loading, sessionExpiredNotice, dismissSessionExpiredNotice, refreshUser, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

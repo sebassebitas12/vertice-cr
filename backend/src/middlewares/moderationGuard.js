@@ -141,25 +141,15 @@ function moderationGuard(fieldNames = ['questionText', 'comment', 'description',
           metadata: { reason: check.reason, route: req.originalUrl },
         });
 
-        try {
-          const n8nWebhookService = require('../services/n8nWebhookService');
-          const { WorkshopSetting } = require('../models');
-          const settings = await WorkshopSetting.findOne().catch(() => null);
-          if (!settings || settings.notify_security_alerts !== false) {
-            n8nWebhookService.dispatchN8nEventAsync({
-              workflowCode: 'WF-03',
-              eventName: 'PROMPT_INJECTION_BLOCKED',
-              payload: {
-                reason: check.reason,
-                route: req.originalUrl,
-                ip: req.ip || 'unknown',
-                userRole,
-              },
-            });
-          }
-        } catch {
-          // Nunca bloquear respuesta de moderación
-        }
+        const { dispatchDanteSecurityAlertAsync } = require('../services/aiGuardService');
+        dispatchDanteSecurityAlertAsync({
+          eventName: 'PROMPT_INJECTION_BLOCKED',
+          actorEmail: req.user?.email || `Rol ${userRole}`,
+          ip: req.ip || 'unknown',
+          route: req.originalUrl,
+          detail: `Contenido bloqueado por Dante (${check.reason}) en ${req.originalUrl}`,
+          extra: { reason: check.reason, userRole },
+        });
 
         return next(
           new AppError(

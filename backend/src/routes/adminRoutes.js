@@ -12,6 +12,7 @@ const {
   requierePermiso,
 } = require('../middlewares/authMiddleware');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
+const { aiAdvisorRateLimiter } = require('../middlewares/rateLimiters');
 const {
   validateBody,
   validateUuidParam,
@@ -186,7 +187,49 @@ const securityAlertsSchema = z.object({
 });
 
 const danteChatSchema = z.object({
-  question: z.string().trim().max(400).optional().default(''),
+  question: z.string().trim().min(2).max(400),
+});
+
+const updateSettingsSchema = z.object({
+  shippingGamCrc: z.coerce.number().min(0).max(100000).optional(),
+  shippingOutsideGamCrc: z.coerce.number().min(0).max(100000).optional(),
+  machineRateCrcHour: z.coerce.number().positive().max(100000).optional(),
+  defaultMarginPct: z.coerce.number().min(0).max(500).optional(),
+  defaultWastePct: z.coerce.number().min(0).max(100).optional(),
+  quoteValidityDays: z.coerce.number().int().min(1).max(60).optional(),
+  minOrderCrc: z.coerce.number().min(0).max(1000000).optional(),
+  workshopHours: z.string().trim().min(2).max(160).optional(),
+  sinpePhone: z.string().trim().regex(/^[0-9]{8}$/, 'El teléfono SINPE debe tener 8 dígitos').optional(),
+  sinpeHolder: z.string().trim().min(2).max(120).optional(),
+  aiMonthlyBudgetUsd: z.coerce.number().min(0).max(1000).optional(),
+  polymerRatesCrc: z
+    .record(
+      z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
+      z.coerce.number().positive().max(1000)
+    )
+    .optional(),
+});
+
+const updateNotificationsSchema = z.object({
+  notifyWeeklyReport: z.boolean().optional(),
+  notifySecurityAlerts: z.boolean().optional(),
+  notifyLowStock: z.boolean().optional(),
+});
+
+const confirmSupplierInvoiceSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).optional(),
+        sku: z.string().trim().max(40).optional(),
+        description: z.string().trim().min(1).max(160).optional(),
+        qty: z.coerce.number().int().min(1).max(100000).optional(),
+        unitCostCrc: z.coerce.number().min(0).max(100000000).optional(),
+        action: z.enum(['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY']).optional(),
+        supplyId: z.string().uuid().optional().nullable(),
+      })
+    )
+    .optional(),
 });
 
 const inviteTeamSchema = z.object({
@@ -204,8 +247,10 @@ router.get(
 );
 router.post(
   '/ai/dante-chat',
+  aiAdvisorRateLimiter,
   csrfProtection,
   requierePermiso(['admin', 'auditor']),
+  moderationGuard(['question']),
   validateBody(danteChatSchema),
   adminController.askDanteChat
 );
@@ -246,12 +291,14 @@ router.patch(
   '/settings',
   csrfProtection,
   requierePermiso(['admin']),
+  validateBody(updateSettingsSchema),
   adminController.updateAdminSettings
 );
 router.patch(
   '/settings/notifications',
   csrfProtection,
   requierePermiso(['admin']),
+  validateBody(updateNotificationsSchema),
   adminController.updateAdminNotifications
 );
 router.post(
@@ -417,11 +464,12 @@ router.patch(
   adminController.moderateQuestion
 );
 
-// Webhooks n8n (WF-01, WF-02, WF-03)
-router.get('/webhooks', adminController.listWebhookLogs);
+// Webhooks n8n (WF-01, WF-02, WF-03) — solo admin
+router.get('/webhooks', requierePermiso(['admin']), adminController.listWebhookLogs);
 router.post(
   '/webhooks/:id/retry',
   csrfProtection,
+  requierePermiso(['admin']),
   validateUuidParam('id'),
   adminController.retryWebhook
 );
@@ -445,6 +493,7 @@ router.post(
   '/supplier-invoices/:id/confirm',
   csrfProtection,
   validateUuidParam('id'),
+  validateBody(confirmSupplierInvoiceSchema),
   adminController.confirmSupplierInvoice
 );
 router.post(

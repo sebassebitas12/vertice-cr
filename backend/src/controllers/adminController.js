@@ -137,6 +137,10 @@ async function verifyPayment(req, res, next) {
         orderId: order.id,
         orderCode: order.orderCode,
         status: order.status,
+        subtotalCrc: order.subtotalCrc || 0,
+        discountCrc: order.discountCrc || 0,
+        couponCode: order.couponCode || null,
+        shippingCrc: order.shippingCrc || 0,
         totalCrc: order.totalCrc,
         taxIvaCrc: order.taxIvaCrc || 0,
         deliveryMethod: order.deliveryMethod,
@@ -363,6 +367,16 @@ async function uploadCatalogImage(req, res, next) {
     });
     res.status(201).json({ imageUrl });
   } catch (err) {
+    if (err && err.code === 'INVALID_IMAGE_TYPE') {
+      const { dispatchDanteSecurityAlertAsync } = require('../services/aiGuardService');
+      dispatchDanteSecurityAlertAsync({
+        eventName: 'MALICIOUS_3D_OR_IMAGE',
+        actorEmail: req.user?.email || 'Staff',
+        ip: req.ip || 'unknown',
+        route: '/api/v1/admin/catalog/upload-image',
+        detail: err.message || 'Imagen inválida bloqueada al subir al catálogo',
+      });
+    }
     next(err);
   }
 }
@@ -423,7 +437,16 @@ async function generateProductAiDraft(req, res, next) {
       basePriceCrc: 9500,
     };
 
-    if (env.geminiApiKey) {
+    const {
+      assertCommercialAiActive,
+      isMonthlyAiBudgetAvailable,
+    } = require('../services/aiGuardService');
+    const [aiActive, budgetOk] = await Promise.all([
+      assertCommercialAiActive(),
+      isMonthlyAiBudgetAvailable(),
+    ]);
+
+    if (env.geminiApiKey && aiActive && budgetOk) {
       try {
         const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -545,20 +568,24 @@ async function recordMovement(req, res, next) {
       ...actorCtx(req),
     });
     if (result.lowStockTriggered && result.supply) {
-      n8nWebhookService.dispatchN8nEventAsync({
-        workflowCode: 'WF-02',
-        eventName: 'STOCK_LOW_ALERT',
-        payload: {
-          supplyId: result.supply.id,
-          sku: result.supply.sku,
-          name: result.supply.name,
-          polymer: result.supply.polymer || result.supply.supplyType,
-          stockQty: result.supply.stockQty,
-          minStock: result.supply.minStock,
-          costCrc: result.supply.costCrc,
-          urgency: result.supply.stockQty <= 1 ? 'CRITICO' : 'BAJO',
-        },
-      });
+      const { getWorkshopAiFlags } = require('../services/aiGuardService');
+      const flags = await getWorkshopAiFlags();
+      if (flags.notifyLowStock) {
+        n8nWebhookService.dispatchN8nEventAsync({
+          workflowCode: 'WF-02',
+          eventName: 'STOCK_LOW_ALERT',
+          payload: {
+            supplyId: result.supply.id,
+            sku: result.supply.sku,
+            name: result.supply.name,
+            polymer: result.supply.polymer || result.supply.supplyType,
+            stockQty: result.supply.stockQty,
+            minStock: result.supply.minStock,
+            costCrc: result.supply.costCrc,
+            urgency: result.supply.stockQty <= 1 ? 'CRITICO' : 'BAJO',
+          },
+        });
+      }
     }
     res.status(201).json(result);
   } catch (err) {
@@ -736,11 +763,14 @@ async function discardSupplierInvoice(req, res, next) {
 async function downloadSupplierInvoiceFile(req, res, next) {
   try {
     const file = await supplierInvoiceService.getSupplierInvoiceFile(req.params.id);
+    const isXml =
+      /xml/i.test(file.mimeType || '') || /\.xml$/i.test(file.filename || '');
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', isXml ? 'application/xml; charset=utf-8' : file.mimeType);
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="${file.filename.replace(/"/g, '')}"`
+      `${isXml ? 'attachment' : 'inline'}; filename="${file.filename.replace(/"/g, '')}"`
     );
     res.status(200).send(file.buffer);
   } catch (err) {

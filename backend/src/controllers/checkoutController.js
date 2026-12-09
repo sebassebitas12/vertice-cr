@@ -27,7 +27,9 @@ const checkoutSchema = z.object({
         itemKind: z.enum(['SUPPLY', 'PRODUCT_3D']),
         id: z.string().uuid(),
         qty: z.coerce.number().int().min(1).max(999),
-        variantLabel: z.string().optional(),
+        polymer: z.string().trim().max(24).optional().nullable(),
+        colorName: z.string().trim().max(60).optional().nullable(),
+        variantLabel: z.string().max(60).optional(),
       })
     )
     .optional(),
@@ -168,6 +170,10 @@ async function capturePayPal(req, res, next) {
           orderId: order.id,
           orderCode: order.orderCode,
           status: order.status,
+          subtotalCrc: order.subtotalCrc || 0,
+          discountCrc: order.discountCrc || 0,
+          couponCode: order.couponCode || null,
+          shippingCrc: order.shippingCrc || 0,
           totalCrc: order.totalCrc,
           taxIvaCrc: order.taxIvaCrc || 0,
           deliveryMethod: order.deliveryMethod,

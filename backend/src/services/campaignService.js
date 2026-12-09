@@ -202,7 +202,16 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
   let tokensOut = 0;
   let costUsd = 0;
 
-  if (env.deepseekApiKey) {
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
+
+  if (env.deepseekApiKey && aiActive && budgetOk) {
     try {
       const res = await safeExternalFetch(
         'https://api.deepseek.com/chat/completions',

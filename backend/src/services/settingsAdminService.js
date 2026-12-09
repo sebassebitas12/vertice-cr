@@ -9,6 +9,7 @@ const {
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
+const mailService = require('./mailService');
 
 async function getWorkshopSettingsAdmin() {
   const [settings, roles, staffUsers, pendingInvites] = await Promise.all([
@@ -230,6 +231,14 @@ async function inviteTeamMember({ email, roleCode, actorId, actorRole, ip }) {
     },
   });
 
+  if (!existingUser && process.env.NODE_ENV !== 'test') {
+    mailService
+      .sendTeamInvitationEmail({ to: normalizedEmail, roleCode: role.code })
+      .catch(() => {
+        // La invitación queda guardada en base de datos aunque falle el correo
+      });
+  }
+
   return {
     id: invitation.id,
     email: normalizedEmail,
@@ -239,9 +248,30 @@ async function inviteTeamMember({ email, roleCode, actorId, actorRole, ip }) {
   };
 }
 
+async function acceptPendingTeamInvitationsForUser(user, transaction) {
+  if (!user || !user.email) return;
+  const pending = await TeamInvitation.findAll({
+    where: {
+      email: String(user.email).trim().toLowerCase(),
+      accepted_at: null,
+      expires_at: { [Op.gt]: new Date() },
+    },
+    transaction,
+  });
+  for (const inv of pending) {
+    await UserRole.findOrCreate({
+      where: { user_id: user.id, role_id: inv.role_id },
+      defaults: { user_id: user.id, role_id: inv.role_id },
+      transaction,
+    });
+    await inv.update({ accepted_at: new Date() }, { transaction });
+  }
+}
+
 module.exports = {
   getWorkshopSettingsAdmin,
   updateWorkshopSettings,
   updateNotificationSettings,
   inviteTeamMember,
+  acceptPendingTeamInvitationsForUser,
 };

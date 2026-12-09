@@ -14,7 +14,7 @@ import {
 import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { ExchangeRate, Product3D, Supply } from '../types/catalog';
-import { formatCrc, formatUsdFromCrc } from '../utils/format';
+import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
 
 const Ps3HeroWave = lazy(() => import('../components/three/Ps3HeroWave'));
 
@@ -703,7 +703,7 @@ export default function HomePage() {
                       />
                     )}
                     <span className="absolute left-3 top-3 rounded-full bg-black/80 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                      {supply.polymer ?? supply.supplyType}
+                      {supply.polymer ?? formatSupplyTypeLabel(supply.supplyType)}
                     </span>
                     <span
                       className={`absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
@@ -731,7 +731,7 @@ export default function HomePage() {
                       </Link>
                       <p className="mt-1 text-xs text-[var(--text-muted)]">
                         {supply.diameterMm ? `${supply.diameterMm.toFixed(2)} mm · ` : ''}
-                        {supply.colorName ?? supply.supplyType}
+                        {supply.colorName ?? formatSupplyTypeLabel(supply.supplyType)}
                       </p>
                     </div>
 

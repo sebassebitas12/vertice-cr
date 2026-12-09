@@ -589,6 +589,9 @@ export default function AdminSettingsPage() {
       {/* Modal Confirmación Antes vs Después */}
       {confirmSaveOpen && data && draft && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Resumen antes de guardar cambios"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
           onClick={() => setConfirmSaveOpen(false)}
         >
@@ -671,6 +674,9 @@ export default function AdminSettingsPage() {
       {/* Modal Invitar usuario */}
       {inviteOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Invitar miembro al equipo"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
           onClick={() => setInviteOpen(false)}
         >

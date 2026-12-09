@@ -48,4 +48,22 @@ const aiAdvisorRateLimiter = rateLimit({
   },
 });
 
-module.exports = { authRateLimiter, apiRateLimiter, aiAdvisorRateLimiter };
+const couponRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isTest ? 300 : 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'COUPON_RATE_LIMIT_EXCEEDED',
+      message: 'Demasiados intentos con cupones. Esperá unos minutos e intentá de nuevo.',
+    },
+  },
+});
+
+module.exports = {
+  authRateLimiter,
+  apiRateLimiter,
+  aiAdvisorRateLimiter,
+  couponRateLimiter,
+};

@@ -312,7 +312,7 @@ export default function AdminAgentsPage() {
             {data?.kpis.blockedCount ?? 0} bloqueos
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Alertas al correo {data?.controls.securityAlertsEnabled ? 'ON' : 'OFF'}
+            Alertas al correo {data?.controls.securityAlertsEnabled ? 'activas' : 'desactivadas'}
           </p>
         </div>
 
@@ -378,7 +378,7 @@ export default function AdminAgentsPage() {
                         ${ag.costUsdMonth.toFixed(2)}
                       </span>
                       <span className={ag.active ? 'badge-success' : 'badge-warn'}>
-                        {ag.alwaysOn ? 'Siempre ON' : ag.active ? 'Activo' : 'Pausado'}
+                        {ag.alwaysOn ? 'Siempre activo' : ag.active ? 'Activo' : 'Pausado'}
                       </span>
                     </div>
                   </div>
@@ -483,6 +483,7 @@ export default function AdminAgentsPage() {
             <form onSubmit={handleAskDante} className="flex gap-2">
               <input
                 type="text"
+                required
                 value={danteQ}
                 onChange={(e) => setDanteQ(e.target.value)}
                 placeholder="Ej: ¿Hubo intentos sospechosos esta semana?"
@@ -490,8 +491,8 @@ export default function AdminAgentsPage() {
               />
               <button
                 type="submit"
-                disabled={danteBusy}
-                className="btn-accent inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold"
+                disabled={danteBusy || !danteQ.trim()}
+                className="btn-accent inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
                 {danteBusy ? '...' : 'Consultar'}

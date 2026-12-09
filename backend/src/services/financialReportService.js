@@ -6,6 +6,9 @@ const {
   Order,
   OrderItem,
   Payment,
+  Product3D,
+  Quote,
+  Supply,
   SupplierInvoice,
   WorkshopSetting,
 } = require('../models');
@@ -22,9 +25,26 @@ function rangeToDays(range) {
   return 30;
 }
 
+function getIsoWeekKey(dateInput) {
+  const d = new Date(dateInput);
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   const days = rangeToDays(range);
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const sinceDateStr = since.toISOString().slice(0, 10);
 
   const [orders, invoices, rates, settings] = await Promise.all([
     Order.findAll({
@@ -35,15 +55,24 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
       include: [
         { model: OrderItem, as: 'items' },
         { model: Payment, as: 'payments' },
+        {
+          model: Quote,
+          as: 'quote',
+          attributes: ['id', 'material_cost_crc', 'labor_cost_crc'],
+          required: false,
+        },
       ],
       order: [['created_at', 'ASC']],
     }),
     SupplierInvoice.findAll({
       where: {
-        created_at: { [Op.gte]: since },
-        status: 'CONTABILIZADA',
+        status: { [Op.in]: ['CONTABILIZADA', 'VALIDADA'] },
+        [Op.or]: [
+          { invoice_date: { [Op.gte]: sinceDateStr } },
+          { invoice_date: null, created_at: { [Op.gte]: since } },
+        ],
       },
-      order: [['created_at', 'DESC']],
+      order: [['invoice_date', 'DESC'], ['created_at', 'DESC']],
     }),
     ExchangeRate.findAll({
       order: [['fetched_at', 'DESC']],
@@ -51,6 +80,25 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
     }),
     WorkshopSetting.findByPk(1),
   ]);
+
+  const productIds = new Set();
+  const supplyIds = new Set();
+  for (const ord of orders) {
+    for (const it of ord.items || []) {
+      if (it.product_3d_id) productIds.add(it.product_3d_id);
+      if (it.supply_id) supplyIds.add(it.supply_id);
+    }
+  }
+  const [products, supplies] = await Promise.all([
+    productIds.size > 0
+      ? Product3D.findAll({ where: { id: { [Op.in]: [...productIds] } }, attributes: ['id', 'unit_cost_crc'] })
+      : [],
+    supplyIds.size > 0
+      ? Supply.findAll({ where: { id: { [Op.in]: [...supplyIds] } }, attributes: ['id', 'cost_crc'] })
+      : [],
+  ]);
+  const productCostMap = new Map(products.map((p) => [p.id, Number(p.unit_cost_crc || 0)]));
+  const supplyCostMap = new Map(supplies.map((s) => [s.id, Number(s.cost_crc || 0)]));
 
   const categories = {
     PRODUCT_3D: { key: 'PRODUCT_3D', label: 'Piezas 3D catálogo', grossCrc: 0, baseCrc: 0, costCrc: 0, profitCrc: 0, ordersCount: 0 },
@@ -64,6 +112,7 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   };
 
   let grossCrc = 0;
+  let shippingTotalCrc = 0;
   let paidOrdersCount = 0;
   const buckets = new Map();
 
@@ -81,16 +130,35 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
 
     if (category !== 'all' && matchedItems.length === 0) continue;
 
+    const orderItemsSubtotal =
+      items.reduce((a, b) => a + Number(b.qty) * Number(b.unit_price_crc), 0) ||
+      Number(ord.subtotal_crc || 0);
+    const orderDiscount = Number(ord.discount_crc || 0);
+    const matchedRawGross = matchedItems.reduce(
+      (a, b) => a + Number(b.qty) * Number(b.unit_price_crc),
+      0
+    );
+    const matchedDiscount =
+      orderItemsSubtotal > 0 && orderDiscount > 0
+        ? Math.round((matchedRawGross / orderItemsSubtotal) * orderDiscount)
+        : 0;
+    const matchedNetGross = Math.max(0, matchedRawGross - matchedDiscount);
+
     const orderGross =
-      category === 'all'
-        ? Number(ord.total_crc || 0)
-        : matchedItems.reduce((a, b) => a + Number(b.qty) * Number(b.unit_price_crc), 0);
+      category === 'all' ? Number(ord.total_crc || 0) : matchedNetGross;
+    if (category === 'all') {
+      shippingTotalCrc += Number(ord.shipping_crc || 0);
+    }
 
     grossCrc += orderGross;
     paidOrdersCount += 1;
 
-    const pay = (ord.payments || [])[0];
-    if (pay?.method === 'PAYPAL_SANDBOX' || pay?.method === 'PAYPAL') {
+    const sortedPays = (ord.payments || [])
+      .slice()
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const settledPay =
+      sortedPays.find((p) => ['CAPTURADO', 'VERIFICADO'].includes(p.status)) || sortedPays[0];
+    if (settledPay?.method === 'PAYPAL_SANDBOX' || settledPay?.method === 'PAYPAL') {
       gateways.PAYPAL.ordersCount += 1;
       gateways.PAYPAL.totalCrc += orderGross;
     } else {
@@ -98,39 +166,62 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
       gateways.SINPE.totalCrc += orderGross;
     }
 
-    for (const item of items) {
+    let orderCostCrc = 0;
+    const countedKinds = new Set();
+    for (const item of matchedItems) {
       const kind =
         item.item_kind === 'CUSTOM' || item.item_kind === 'QUOTE' || item.item_kind === 'QUOTE_CUSTOM'
           ? 'QUOTE_CUSTOM'
           : item.item_kind === 'SUPPLY'
           ? 'SUPPLY'
           : 'PRODUCT_3D';
-      const lineGross = Number(item.qty) * Number(item.unit_price_crc);
+      const itemRawGross = Number(item.qty) * Number(item.unit_price_crc);
+      const itemDiscount =
+        orderItemsSubtotal > 0 && orderDiscount > 0
+          ? Math.round((itemRawGross / orderItemsSubtotal) * orderDiscount)
+          : 0;
+      const lineGross = Math.max(0, itemRawGross - itemDiscount);
       const lineBase = Math.round(lineGross / 1.13);
-      const costRatio = kind === 'SUPPLY' ? 0.58 : kind === 'QUOTE_CUSTOM' ? 0.39 : 0.42;
-      const lineCost = Math.round(lineBase * costRatio);
+
+      let lineCost = 0;
+      if (kind === 'SUPPLY' && item.supply_id && supplyCostMap.has(item.supply_id)) {
+        lineCost = Math.round(supplyCostMap.get(item.supply_id) * Number(item.qty));
+      } else if (kind === 'PRODUCT_3D' && item.product_3d_id && productCostMap.has(item.product_3d_id)) {
+        lineCost = Math.round(productCostMap.get(item.product_3d_id) * Number(item.qty));
+      } else if (kind === 'QUOTE_CUSTOM' && ord.quote) {
+        const qCost = Number(ord.quote.material_cost_crc || 0) + Number(ord.quote.labor_cost_crc || 0);
+        if (qCost > 0) lineCost = Math.round(qCost);
+      }
+      if (lineCost <= 0 && lineBase > 0) {
+        const costRatio = kind === 'SUPPLY' ? 0.58 : kind === 'QUOTE_CUSTOM' ? 0.39 : 0.42;
+        lineCost = Math.round(lineBase * costRatio);
+      }
+
+      orderCostCrc += lineCost;
       categories[kind].grossCrc += lineGross;
       categories[kind].baseCrc += lineBase;
       categories[kind].costCrc += lineCost;
       categories[kind].profitCrc += lineBase - lineCost;
-      categories[kind].ordersCount += 1;
+      if (!countedKinds.has(kind)) {
+        categories[kind].ordersCount += 1;
+        countedKinds.add(kind);
+      }
     }
 
-    const d = new Date(ord.created_at);
-    const weekKey = `${d.getUTCFullYear()}-W${String(Math.ceil((d.getUTCDate() + 6) / 7)).padStart(2, '0')}`;
+    const weekKey = getIsoWeekKey(ord.created_at);
     const prev = buckets.get(weekKey) || { label: weekKey, baseCrc: 0, costCrc: 0 };
     const ordBase = Math.round(orderGross / 1.13);
     prev.baseCrc += ordBase;
-    prev.costCrc += Math.round(ordBase * 0.44);
+    prev.costCrc += orderCostCrc || Math.round(ordBase * 0.44);
     buckets.set(weekKey, prev);
   }
 
   const supplierSpendCrc = invoices.reduce((a, i) => a + Number(i.total_crc || 0), 0);
   const taxableBaseCrc = Math.round(grossCrc / 1.13);
   const taxIvaCrc = grossCrc - taxableBaseCrc;
+  const merchandiseBaseCrc = Object.values(categories).reduce((a, c) => a + c.baseCrc, 0);
   const estimatedProductionCostCrc =
-    Object.values(categories).reduce((a, c) => a + c.costCrc, 0) ||
-    Math.round(taxableBaseCrc * 0.44);
+    Object.values(categories).reduce((a, c) => a + c.costCrc, 0);
   const netProfitCrc = taxableBaseCrc - estimatedProductionCostCrc;
   const netMarginPct = taxableBaseCrc > 0 ? Math.round((netProfitCrc / taxableBaseCrc) * 1000) / 10 : 0;
 
@@ -144,7 +235,8 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   const categoryBreakdown = Object.values(categories).map((c) => ({
     ...c,
     marginPct: c.baseCrc > 0 ? Math.round((c.profitCrc / c.baseCrc) * 1000) / 10 : 0,
-    sharePct: taxableBaseCrc > 0 ? Math.round((c.baseCrc / taxableBaseCrc) * 100) : 0,
+    sharePct:
+      merchandiseBaseCrc > 0 ? Math.round((c.baseCrc / merchandiseBaseCrc) * 100) : 0,
   }));
 
   return {
@@ -154,6 +246,7 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
       grossCrc,
       taxableBaseCrc,
       taxIvaCrc,
+      shippingTotalCrc,
       productionCostCrc: estimatedProductionCostCrc,
       supplierSpendCrc,
       netProfitCrc,
@@ -196,7 +289,16 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
   let tokensOut = 0;
   let costUsd = 0;
 
-  if (env.deepseekApiKey) {
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
+
+  if (env.deepseekApiKey && aiActive && budgetOk) {
     try {
       const res = await safeExternalFetch(
         'https://api.deepseek.com/chat/completions',
@@ -327,7 +429,9 @@ async function exportFinancialCsv({ range = '30d', mode = 'summary' } = {}) {
   } else {
     lines.push('Categoria,Base_CRC,Costo_Estimado_CRC,Ganancia_Neta_CRC,Margen_Pct');
     for (const c of report.categoryBreakdown) {
-      lines.push(`"${c.label}",${c.baseCrc},${c.costCrc},${c.profitCrc},${c.marginPct}`);
+      lines.push(
+        [escapeCsvCell(c.label), c.baseCrc, c.costCrc, c.profitCrc, c.marginPct].join(',')
+      );
     }
   }
   return lines.join('\n');

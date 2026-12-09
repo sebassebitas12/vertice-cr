@@ -267,9 +267,17 @@ async function runQuoteGuide({
 Fotos adjuntas: ${Number(photosCount) || 0}
 Archivo 3D adjunto: ${hasModel3d ? modelFileName || 'sí (STL/3MF)' : 'no'}`;
 
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
   let llmResult = null;
   let parsedOutput = null;
-  const canUseLlm = !env.isTest && (await isMonthlyBudgetAvailable());
+  const canUseLlm = !env.isTest && aiActive && budgetOk;
   const validPhotos = Array.isArray(photos)
     ? photos.filter((p) => p && typeof p.base64 === 'string' && typeof p.mimeType === 'string').slice(0, 4)
     : [];

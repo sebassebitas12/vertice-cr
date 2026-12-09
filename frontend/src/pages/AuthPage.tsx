@@ -17,7 +17,8 @@ type AuthMode = 'login' | 'register' | 'mfa' | 'reset';
 export default function AuthPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const nextPath = searchParams.get('next') || '/tienda';
+  const rawNext = searchParams.get('next') || '/tienda';
+  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/tienda';
   const oauthError = searchParams.get('error');
 
   const { user, refreshUser } = useAuth();
@@ -62,8 +63,7 @@ export default function AuthPage() {
 
   useEffect(() => {
     if (user && mode !== 'mfa' && mode !== 'reset') {
-      const safeNext = nextPath.startsWith('/') ? nextPath : '/tienda';
-      navigate(safeNext, { replace: true });
+      navigate(nextPath, { replace: true });
     }
   }, [user, mode, nextPath, navigate]);
 
@@ -79,7 +79,7 @@ export default function AuthPage() {
         setInfo('Ingresá el código de 6 dígitos de tu app autenticadora o un código de respaldo.');
       } else {
         await refreshUser();
-        navigate(nextPath.startsWith('/') ? nextPath : '/tienda', { replace: true });
+        navigate(nextPath, { replace: true });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Correo o contraseña incorrectos.');
@@ -111,7 +111,7 @@ export default function AuthPage() {
         acceptTerms: true,
       });
       await refreshUser();
-      navigate(nextPath.startsWith('/') ? nextPath : '/tienda', { replace: true });
+      navigate(nextPath, { replace: true });
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'No pudimos crear tu cuenta. Revisá los datos.'
@@ -129,7 +129,7 @@ export default function AuthPage() {
       const codeToSend = useBackupCode ? mfaCode.trim() : mfaDigits.join('');
       await verifyMfaCode(codeToSend);
       await refreshUser();
-      navigate(nextPath.startsWith('/') ? nextPath : '/tienda', { replace: true });
+      navigate(nextPath, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Código incorrecto o expirado.');
     } finally {

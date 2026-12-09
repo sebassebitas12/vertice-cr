@@ -104,4 +104,36 @@ async function sendAccountDeletionEmail({ to, fullName, legalNote }) {
   });
 }
 
-module.exports = { sendMail, sendPasswordResetEmail, sendAccountDeletionEmail, smtpConfigured };
+async function sendTeamInvitationEmail({ to, roleCode }) {
+  const roleLabel =
+    roleCode === 'admin'
+      ? 'Administrador'
+      : roleCode === 'auditor'
+      ? 'Auditor de Privacidad y Cumplimiento'
+      : 'Operador de Taller';
+  const loginLink = `${frontendBase()}/acceso?next=${encodeURIComponent('/panel')}`;
+  const text = `Hola,\n\nTe invitaron a formar parte del equipo de Vértice CR con el rol "${roleLabel}".\nEntrá usando Google con este mismo correo (${to}) en:\n${loginLink}\n\nEsta invitación vence en 48 horas.\n\nVértice CR · Desamparados, San José`;
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid #ff6a1f;border-radius:12px;padding:24px;color:#18181b">
+<p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#ff6a1f">Vértice CR · Invitación de equipo</p>
+<h2 style="margin:0 0 12px;font-size:20px">Te dieron acceso al panel de taller</h2>
+<p style="font-size:14px;line-height:1.6;color:#3f3f46">Fuiste invitado con el rol <strong>${roleLabel}</strong>.</p>
+<p style="font-size:13px;line-height:1.6;color:#52525b">Ingresá con tu cuenta de <strong>Google</strong> (${to}) en el siguiente botón para activar el acceso de inmediato (vigencia: 48 horas):</p>
+<p style="margin:18px 0"><a href="${loginLink}" style="display:inline-block;background:#ff6a1f;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;font-size:13px">Entrar a Vértice CR</a></p>
+<p style="font-size:11px;color:#71717a;margin-top:18px">Vértice CR · Desamparados, San José, Costa Rica</p></div>`;
+  return sendMail({
+    to,
+    subject: `Vértice CR · Invitación al equipo (${roleLabel})`,
+    text,
+    html,
+    devLabel: `Invitación de equipo (${roleLabel})`,
+    noBcc: true,
+  });
+}
+
+module.exports = {
+  sendMail,
+  sendPasswordResetEmail,
+  sendAccountDeletionEmail,
+  sendTeamInvitationEmail,
+  smtpConfigured,
+};

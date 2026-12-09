@@ -33,6 +33,11 @@ export function resetAuthClientState() {
   csrfCached = readCookie('vc_csrf');
 }
 
+export function clearAuthClientState() {
+  csrfCached = null;
+  guestRefreshFailed = false;
+}
+
 export async function ensureCsrfToken(forceRefresh = false): Promise<string | null> {
   if (!forceRefresh) {
     const fromCookie = readCookie('vc_csrf');
@@ -40,7 +45,6 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string | nu
       csrfCached = fromCookie;
       return fromCookie;
     }
-    if (csrfCached) return csrfCached;
   }
 
   const res = await fetch('/api/v1/auth/csrf', {
@@ -246,6 +250,10 @@ export async function apiRequest<T>(
     path.startsWith('/auth/mfa/verify')
   ) {
     resetAuthClientState();
+  }
+
+  if (path.startsWith('/auth/logout')) {
+    clearAuthClientState();
   }
 
   if (response.status === 204) {

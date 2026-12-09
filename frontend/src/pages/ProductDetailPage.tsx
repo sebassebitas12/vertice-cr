@@ -37,8 +37,9 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
+import { fetchPublicSettings } from '../api/clientAreaApi';
 import type { ExchangeRate, Product3D, Product3DDetail, Supply } from '../types/catalog';
-import { formatCrc, formatUsdFromCrc } from '../utils/format';
+import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
 
 interface ProductDetailPageProps {
   mode: 'product' | 'supply';
@@ -129,6 +130,21 @@ function ProductDetailContent({
   const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(() =>
     getCachedExchangeRate()
   );
+  const [shippingGamCrc, setShippingGamCrc] = useState(2500);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicSettings()
+      .then((s) => {
+        if (active && Number.isFinite(s.shippingGamCrc)) {
+          setShippingGamCrc(s.shippingGamCrc);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(() => {
     if (mode === 'product') return !buildWarmProductDetail(slug);
@@ -508,7 +524,7 @@ function ProductDetailContent({
                 ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
                   ? `${selectedPolymer} · ${activeProduct.stockQty} ${isEs ? 'en stock' : 'in stock'}`
                   : `${selectedPolymer} · ${isEs ? 'Bajo pedido' : 'Made to order'}`
-                : activeSupply?.polymer ?? activeSupply?.supplyType}
+                : activeSupply?.polymer ?? formatSupplyTypeLabel(activeSupply?.supplyType)}
             </span>
 
             {activeSupply && stockQty !== null && (
@@ -578,7 +594,7 @@ function ProductDetailContent({
               <Truck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                  Envío desde ₡2 800
+                  Envío desde {formatCrc(shippingGamCrc)}
                 </p>
                 <p className="truncate text-[11px] text-[var(--text-muted)]">Correos de CR</p>
               </div>
@@ -752,7 +768,7 @@ function ProductDetailContent({
                     <p className="text-[11px] text-[var(--text-muted)]">Color / Acabado</p>
                     <p className="mt-0.5 flex items-center gap-2 font-display text-sm font-bold text-[var(--text-primary)]">
                       <span
-                        className="h-3 w-3 shrink-0 rounded-full ring-1 ring-white/20"
+                        className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/20 dark:ring-white/25"
                         style={{ backgroundColor: getSwatchHex(activeSupply.colorName) }}
                       />
                       <span className="truncate">{activeSupply.colorName}</span>
@@ -938,7 +954,7 @@ function ProductDetailContent({
                     <dd className="font-medium text-[var(--text-primary)]">
                       {activeProduct
                         ? selectedPolymer
-                        : activeSupply?.polymer ?? activeSupply?.supplyType}
+                        : activeSupply?.polymer ?? formatSupplyTypeLabel(activeSupply?.supplyType)}
                     </dd>
                   </div>
                   {activeProduct && (
@@ -1032,6 +1048,7 @@ function ProductDetailContent({
                       rows={3}
                       required
                       minLength={5}
+                      maxLength={1000}
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
                       placeholder="Contá qué te pareció el acabado y resistencia..."
@@ -1113,6 +1130,7 @@ function ProductDetailContent({
                       rows={3}
                       required
                       minLength={5}
+                      maxLength={1000}
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
                       placeholder="¿Duda sobre medidas, colores o resistencia?"

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactElement } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
@@ -6,7 +6,7 @@ import CartDrawer from './components/shop/CartDrawer';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import ScreenBackdrop, { type BackdropVariant } from './components/ui/ScreenBackdrop';
 import VoiceReaderOverlay from './components/ui/VoiceReaderOverlay';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
 import { PreferencesProvider } from './context/PreferencesContext';
 
@@ -43,6 +43,56 @@ function PageFallback() {
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="matte-card h-80 rounded-2xl animate-pulse" />
     </main>
+  );
+}
+
+function AdminRouteGuard({
+  allowedRoles,
+  element,
+}: {
+  allowedRoles: Array<'admin' | 'taller' | 'auditor'>;
+  element: ReactElement;
+}) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageFallback />;
+  if (!user) return element; // AdminLayout muestra acceso restringido con botón de login
+  const roles = user.roles || [];
+  const isStaff = roles.some((r) => r === 'admin' || r === 'taller' || r === 'auditor');
+  if (!isStaff) return element; // AdminLayout muestra pantalla de acceso restringido
+  const hasPermission = allowedRoles.some((r) => roles.includes(r));
+  if (hasPermission) return element;
+  const fallback =
+    roles.includes('auditor') && !roles.includes('taller') && !roles.includes('admin')
+      ? '/panel/auditoria'
+      : '/panel';
+  return <Navigate to={fallback} replace />;
+}
+
+function SessionExpiredBanner() {
+  const { sessionExpiredNotice, dismissSessionExpiredNotice } = useAuth();
+  if (!sessionExpiredNotice) return null;
+  return (
+    <div
+      role="status"
+      className="fixed bottom-20 left-4 z-50 flex items-center gap-3 rounded-xl border border-amber-500/40 bg-[var(--bg-elevated)] px-4 py-2.5 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-soft)] md:bottom-6"
+    >
+      <span>{sessionExpiredNotice}</span>
+      <Link
+        to="/acceso"
+        onClick={dismissSessionExpiredNotice}
+        className="font-semibold text-[var(--accent)] hover:underline"
+      >
+        Entrar
+      </Link>
+      <button
+        type="button"
+        onClick={dismissSessionExpiredNotice}
+        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+        aria-label="Cerrar aviso"
+      >
+        ×
+      </button>
+    </div>
   );
 }
 
@@ -95,16 +145,96 @@ function AppShell() {
         <ErrorBoundary key={pathname}>
           <Suspense fallback={<PageFallback />}>
             <Routes>
-              <Route path="/panel" element={<AdminHomeOrdersPage mode="overview" />} />
-              <Route path="/panel/pedidos" element={<AdminHomeOrdersPage mode="orders" />} />
-              <Route path="/panel/cotizaciones" element={<AdminQuotesPage />} />
-              <Route path="/panel/catalogo" element={<AdminCatalogPage />} />
-              <Route path="/panel/proveedores" element={<AdminSuppliersPage />} />
-              <Route path="/panel/reportes" element={<AdminReportsPage />} />
-              <Route path="/panel/campanas" element={<AdminCampaignsPage />} />
-              <Route path="/panel/agentes" element={<AdminAgentsPage />} />
-              <Route path="/panel/configuracion" element={<AdminSettingsPage />} />
-              <Route path="/panel/auditoria" element={<AdminAuditPage />} />
+              <Route
+                path="/panel"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['taller', 'admin']}
+                    element={<AdminHomeOrdersPage mode="overview" />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/pedidos"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['taller', 'admin']}
+                    element={<AdminHomeOrdersPage mode="orders" />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/cotizaciones"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['taller', 'admin']}
+                    element={<AdminQuotesPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/catalogo"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['taller', 'admin']}
+                    element={<AdminCatalogPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/proveedores"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['taller', 'admin']}
+                    element={<AdminSuppliersPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/reportes"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['admin']}
+                    element={<AdminReportsPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/campanas"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['admin']}
+                    element={<AdminCampaignsPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/agentes"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['admin', 'auditor']}
+                    element={<AdminAgentsPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/configuracion"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['admin']}
+                    element={<AdminSettingsPage />}
+                  />
+                }
+              />
+              <Route
+                path="/panel/auditoria"
+                element={
+                  <AdminRouteGuard
+                    allowedRoles={['admin', 'auditor']}
+                    element={<AdminAuditPage />}
+                  />
+                }
+              />
               <Route path="/panel/*" element={<Navigate to="/panel" replace />} />
             </Routes>
           </Suspense>
@@ -194,6 +324,7 @@ function AppShell() {
       <CartDrawer />
       <VoiceReaderOverlay />
       <CartToast />
+      <SessionExpiredBanner />
     </div>
   );
 }

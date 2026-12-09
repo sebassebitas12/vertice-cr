@@ -246,7 +246,9 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
   let tokensOut = 0;
   let costUsd = 0;
 
-  if (env.deepseekApiKey) {
+  const { isMonthlyAiBudgetAvailable } = require('./aiGuardService');
+  const budgetOk = await isMonthlyAiBudgetAvailable();
+  if (env.deepseekApiKey && budgetOk) {
     try {
       const snapshot = {
         blockedCount7d: blockedLogs.length,
