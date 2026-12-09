@@ -46,8 +46,7 @@ async function createQuote(req, res, next) {
     }
 
     const photoFiles = (req.files && req.files.photos) || [];
-    const model3dFile =
-      (req.files && req.files.model3d && req.files.model3d[0]) || null;
+    const model3dFiles = (req.files && req.files.model3d) || [];
 
     const quoteRequest = await quoteService.createQuoteRequest({
       userId: req.user.id,
@@ -57,7 +56,7 @@ async function createQuote(req, res, next) {
       baseProductId: parsed.data.baseProductId || null,
       dimensionsCm,
       photoFiles,
-      model3dFile,
+      model3dFiles,
       ip: req.ip,
     });
 

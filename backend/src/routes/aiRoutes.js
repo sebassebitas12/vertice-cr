@@ -26,6 +26,7 @@ const quoteGuideSchema = z.object({
   photosCount: z.number().int().min(0).max(4).optional().default(0),
   hasModel3d: z.boolean().optional().default(false),
   modelFileName: z.string().trim().max(140).nullable().optional(),
+  modelFileNames: z.array(z.string().trim().max(140)).max(3).optional().default([]),
   photos: z
     .array(
       z.object({

@@ -26,7 +26,7 @@
 ## 2. Contrato exacto del botón `Estimar con IA`
 
 ### Qué lee como entrada
-1. Fotos adjuntas (`1–4`, URL firmada privada) y/o archivo 3D opcional (`.STL` o `.3MF` ≤ `25 MB`, del cual el backend extrae dimensiones `mm` y volumen `cm³` sin requerir slicer en la nube).
+1. Fotos adjuntas (`1–4`, URL firmada privada) y/o hasta `3` archivos 3D (`.STL` o `.3MF`, hasta `25 MB` cada uno, URL firmada privada). El backend valida cada archivo y extrae sus dimensiones `mm` y volumen `cm³` sin requerir slicer en la nube. En `/cotizar`, el cliente puede seleccionar cuál de los modelos adjuntos quiere ver en el visor; se renderiza un modelo a la vez.
 2. Descripción, medidas y pregunta/respuesta de la guía en `/cotizar`.
 3. Tarifas activas por polímero (`₡/g`) y stock actual en `supplies`.
 

@@ -5,6 +5,7 @@ const { AiAgentLog, N8nWebhookLog, QuoteRequest } = require('../src/models');
 const { safeExternalFetch } = require('../src/utils/ssrfGuard');
 const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('../src/services/quoteModerationService');
 const { createQuoteRequest } = require('../src/services/quoteService');
+const { runQuoteGuide } = require('../src/services/aiQuoteGuideService');
 const { dispatchN8nEvent } = require('../src/services/n8nWebhookService');
 const { notifyQuoteReady } = require('../src/services/quoteNotificationService');
 const storage = require('../src/services/storageService');
@@ -26,9 +27,22 @@ test('filtra el texto y los nombres de archivo sin confundir una pieza de motor'
   expect(() => assertQuoteTextAllowed('Un juguete sexual con estas medidas')).toThrow(
     expect.objectContaining({ code: 'QUOTE_CONTENT_BLOCKED' })
   );
-  expect(() => assertQuoteTextAllowed('Pieza de 25 centímetros', ['dildo-grande.stl'])).toThrow(
+  expect(() => assertQuoteTextAllowed('Pieza de 25 centímetros', ['tapa-motor.stl', 'dildo-grande.stl'])).toThrow(
     expect.objectContaining({ code: 'QUOTE_CONTENT_BLOCKED' })
   );
+});
+
+test('la guía de cotización modera todos los nombres de modelos adjuntos', async () => {
+  const log = jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+
+  const result = await runQuoteGuide({
+    description: 'Necesito fabricar una tapa de motor para mi carro',
+    hasModel3d: true,
+    modelFileNames: ['tapa-motor.stl', 'dildo-grande.3mf'],
+  });
+
+  expect(result).toMatchObject({ blocked: true });
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ status: 'BLOCKED' }));
 });
 
 test.each([
@@ -89,7 +103,7 @@ test('solo confirma el correo cuando WF-01 confirma Gmail y el identificador coi
 test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de confirmar Gmail', () => {
   const lookup = (id) => workflow.nodes.find((node) => node.id === id);
   const guard = new Function('$input', '$env', '$getWorkflowStaticData', lookup('wf01-verify-hmac').parameters.jsCode);
-  const template = new Function('$json', lookup('wf01-tpl-quote-new').parameters.jsCode);
+  const template = new Function('$json', '$env', lookup('wf01-tpl-quote-new').parameters.jsCode);
   const confirm = new Function('$input', '$', '$getWorkflowStaticData', lookup('wf01-confirm-email').parameters.jsCode);
   const body = { source: 'vertice-cr-backend', eventName: 'QUOTE_REQUESTED', workflowCode: 'WF-01', eventId: 'fixture', data: { polymer: 'PETG' } };
   const headers = { 'x-vertice-signature': require('node:crypto').createHmac('sha256', 'fixture').update(JSON.stringify(body)).digest('hex').replace(/^/, 'sha256=') };
@@ -97,7 +111,7 @@ test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de 
   const runGuard = () => guard({ first: () => ({ json: { headers, body } }) }, { N8N_WEBHOOK_SECRET: 'fixture' }, () => state)[0].json;
   const event = runGuard();
   expect(event).toMatchObject({ ok: true, isQuoteEmail: true, eventName: 'QUOTE_REQUEST_CREATED' });
-  expect(template(event)[0].json.html).toContain('PETG');
+  expect(template(event, { VERTICE_ADMIN_EMAIL: 'taller@example.com' })[0].json.html).toContain('PETG');
   const runConfirm = (gmail) => confirm({ first: () => ({ json: gmail }) }, () => ({ first: () => ({ json: event }) }), () => state)[0].json;
   expect(runConfirm({ error: 'fixture' }).delivered).toBe(false);
   expect(runGuard().ok).toBe(true);
@@ -108,4 +122,41 @@ test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de 
   const mail = ready({ data: { quoteCode: 'COT-2026-A12F', customerEmail: 'test@example.invalid' } })[0].json;
   expect(mail.to).toBe('test@example.invalid');
   expect(mail.html).toContain('/checkout?quote=COT-2026-A12F');
+});
+
+test('WF-01 usa solo el correo real del cliente y el correo configurado del taller', () => {
+  const customerTemplateNames = [
+    'Plantilla: Pago Confirmado',
+    'Plantilla: SINPE Rechazado',
+    'Plantilla: Avance de Pedido',
+    'Plantilla: SINPE en Espera',
+  ];
+  for (const name of customerTemplateNames) {
+    const code = workflow.nodes.find((node) => node.name === name).parameters.jsCode;
+    const render = new Function('$json', code);
+    expect(render({ data: { customerEmail: 'cliente@example.com' } })[0].json.to)
+      .toBe('cliente@example.com');
+    expect(() => render({ data: {} })).toThrow('Missing valid customer email');
+  }
+
+  const workshopCode = workflow.nodes.find((node) =>
+    node.name.startsWith('Plantilla: Nueva')
+  ).parameters.jsCode;
+  const renderWorkshop = new Function('$json', '$env', workshopCode);
+  expect(renderWorkshop({ data: {} }, { VERTICE_ADMIN_EMAIL: 'taller@example.com' })[0].json.to)
+    .toBe('taller@example.com');
+  expect(() => renderWorkshop({ data: {} }, {})).toThrow('VERTICE_ADMIN_EMAIL');
+
+  for (const [name, data] of [
+    ['Armar Resumen Diario HTML', { sales: {}, pending: {}, workshop: {}, inventory: {} }],
+    ['Armar Resumen Semanal HTML', { sales: {}, inventory: {}, aiAndSecurity: {} }],
+  ]) {
+    const render = new Function('$json', '$env', workflow.nodes.find((node) => node.name === name).parameters.jsCode);
+    expect(render(data, { VERTICE_ADMIN_EMAIL: 'taller@example.com' })[0].json.to)
+      .toBe('taller@example.com');
+    expect(() => render(data, {})).toThrow('VERTICE_ADMIN_EMAIL');
+  }
+
+  expect(JSON.stringify(workflow)).not.toContain('sebasseb2109@gmail.com');
+  expect(workflow.nodes.every((node) => !node.parameters?.options?.bccList)).toBe(true);
 });
