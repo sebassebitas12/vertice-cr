@@ -48,7 +48,7 @@ function formatCheckoutValidationMessage(issues = []) {
     return 'La cantidad por producto debe estar entre 1 y 999 unidades.';
   }
   if (path.includes('phoneCr')) {
-    return 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 8845-2190).';
+    return 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 0000-0000).';
   }
   if (path.includes('addressDetails')) {
     return 'Escribí señas exactas más detalladas (mínimo 5 caracteres).';

@@ -52,8 +52,8 @@ const LAST_ORDER_KEY = 'vertice_last_completed_order';
 const POLYMER_TIER_SURCHARGE_CRC: Record<string, number> = {
   'PLA+': 0,
   PLA: 0,
-  PETG: 1500,
-  ASA: 2400,
+  PETG: 800,
+  ASA: 1400,
 };
 
 function getPolymerDeltaCrc(basePolymer?: string | null, targetPolymer?: string | null): number {

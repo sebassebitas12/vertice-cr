@@ -304,7 +304,7 @@ export default function CheckoutPage() {
         nextErrors.recipientName = 'Escribí el nombre de quien recibe el paquete.';
       }
       if (!/^[0-9]{8}$/.test(normalizeCrPhone(phoneCr))) {
-        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 8845-2190).';
+        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 0000-0000).';
       }
       if (addressDetails.trim().length < 5) {
         nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 5 caracteres).';
@@ -1067,7 +1067,7 @@ export default function CheckoutPage() {
                               setFieldErrors((prev) => ({ ...prev, phoneCr: undefined }));
                             }
                           }}
-                          placeholder="88452190"
+                          placeholder="00000000"
                           className={`w-full rounded-xl border bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none ${
                             fieldErrors.phoneCr
                               ? 'border-red-500 ring-1 ring-red-500/40'
@@ -1301,7 +1301,7 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-xs text-[var(--text-muted)]">Número oficial SINPE Móvil</p>
                     <p className="font-display text-lg font-bold text-[var(--accent)]">
-                      {settings?.sinpePhone || '8845-2190'}
+                      {settings?.sinpePhone || '0000-0000'}
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
                       Titular: {settings?.sinpeHolder || 'Vértice CR'}

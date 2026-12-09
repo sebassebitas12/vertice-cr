@@ -391,7 +391,7 @@ export default function AuthPage() {
                       .slice(0, 8);
                     setPhoneCr(cleaned);
                   }}
-                  placeholder="88452190"
+                  placeholder="00000000"
                   className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>

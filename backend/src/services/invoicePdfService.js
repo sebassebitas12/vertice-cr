@@ -40,7 +40,7 @@ async function generateOrderInvoicePdf(order) {
     .trim()
     .replace(/\/+$/, '');
 
-  let sinpePhoneLabel = '8845-2190';
+  let sinpePhoneLabel = '0000-0000';
   try {
     const ws = await WorkshopSetting.findByPk(1, { attributes: ['sinpe_phone'] });
     const digits = String(ws?.sinpe_phone || '').replace(/\D/g, '');

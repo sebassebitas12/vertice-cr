@@ -789,7 +789,7 @@ export default function MyProfilePage() {
                         maxLength={16}
                         value={phoneCr}
                         onChange={(e) => setPhoneCr(normalizePhoneCrInput(e.target.value))}
-                        placeholder="88452190"
+                        placeholder="00000000"
                         className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                       />
                     </div>
@@ -1023,7 +1023,7 @@ export default function MyProfilePage() {
                             setAddrPhone(normalizePhoneCrInput(e.target.value));
                             if (addrFieldErrors.phone) setAddrFieldErrors((p) => ({ ...p, phone: undefined }));
                           }}
-                          placeholder="88452190"
+                          placeholder="00000000"
                           className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
                             addrFieldErrors.phone
                               ? 'border-red-500 ring-1 ring-red-500/40'
