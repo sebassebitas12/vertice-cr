@@ -1,6 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const request = require('supertest');
+
+jest.mock('../src/services/quoteModerationService', () => ({
+  ...jest.requireActual('../src/services/quoteModerationService'),
+  assertQuotePhotosAllowed: jest.fn().mockResolvedValue(undefined),
+}));
+
 const app = require('../src/app');
 const {
   sequelize,

@@ -28,14 +28,15 @@ import { useAuth } from '../../context/AuthContext';
 type AgentsTab = 'roster' | 'activity' | 'alerts';
 
 const AGENT_NAMES: Record<string, string> = {
-  'AG-01': 'Sofía · Asesora de tienda',
-  'AG-02': 'Mateo · Guía de cotizaciones',
+  'AG-01': 'Sofía · Guía de cotizaciones',
+  'AG-02': 'Mateo · Asesor de tienda',
   'AG-03': 'Tomás · Calculador de cotizaciones',
   'AG-04': 'Elena · Lectora de facturas',
   'AG-05': 'Bruno · Analista de bodega',
   'AG-06': 'Valeria · Analista de finanzas',
   'AG-07': 'Lucas · Redactor de campañas',
   'AG-08': 'Dante · Escudo de seguridad',
+  'CATALOG-DRAFT': 'Borrador de catálogo',
 };
 
 const ACTIVITY_STATUS_LABELS: Record<string, string> = {
@@ -367,11 +368,11 @@ export default function AdminAgentsPage() {
                     const outPct = Math.round(((ag.tokensOut30d || 0) / maxTokens) * 100);
                     return (
                       <div key={ag.code} className="space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="truncate font-semibold text-[var(--text-primary)]">
+                        <div className="flex items-start justify-between gap-2 text-[11px]">
+                          <span className="min-w-0 font-semibold text-[var(--text-primary)]">
                             {ag.code} · {ag.name.split('·')[0].trim()}
-                            <span className="ml-1.5 font-mono text-[10px] font-normal text-[var(--text-muted)]">
-                              ({ag.lastModel})
+                            <span className="ml-1.5 wrap-anywhere font-mono text-[10px] font-normal text-[var(--text-muted)]">
+                              ({ag.lastModel ?? 'Sin modelo registrado'})
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-[var(--text-secondary)]">
@@ -496,7 +497,7 @@ export default function AdminAgentsPage() {
                         <p className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--text-secondary)]">
                           <span className="inline-flex items-center gap-1 font-semibold text-[var(--accent)]">
                             <Cpu className="h-3 w-3" />
-                            {ag.lastModel}
+                            {ag.lastModel ?? 'Sin modelo registrado'}
                           </span>
                           <span>·</span>
                           <span>
@@ -560,7 +561,10 @@ export default function AdminAgentsPage() {
                         </div>
                         <p className="mt-1 text-[var(--text-primary)]">{act.outputSummary}</p>
                         <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
-                          {act.providerModel} · {(act.totalTokens || 0).toLocaleString('es-CR')} tokens ({(act.tokensIn || 0).toLocaleString('es-CR')} in / {(act.tokensOut || 0).toLocaleString('es-CR')} out) · ${act.costUsd.toFixed(4)} · {act.latencyMs} ms ·{' '}
+                          {act.providerModel ?? 'Sin IA'} · {act.usageAvailable === false
+                            ? 'Consumo no informado'
+                            : `${act.totalTokens.toLocaleString('es-CR')} tokens (${act.tokensIn.toLocaleString('es-CR')} entrada / ${act.tokensOut.toLocaleString('es-CR')} salida) · $${act.costUsd.toFixed(4)}`}
+                          {' · '}{act.latencyMs} ms ·{' '}
                           {new Date(act.createdAt).toLocaleString('es-CR')}
                         </p>
                       </div>

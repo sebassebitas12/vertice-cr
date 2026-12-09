@@ -12,6 +12,7 @@ export const QUOTE_REJECTION_REASONS = [
   'Supera volumen 25×25×25 cm',
   'Fotos insuficientes o sin medidas',
   'Pieza no viable en FDM',
+  'Artículo fuera del alcance del taller',
   'Requiere CAD complejo fuera de alcance',
   'Uso de riesgo estructural/médico/alimentario',
 ] as const;
@@ -67,6 +68,7 @@ export interface DashboardSummary {
   };
   buyerSummary?: {
     narrative: string;
+    aiUsage: AiUsageInfo;
     uniqueBuyersCount: number;
     quotesRequestedCount: number;
     customQuotesOrdersCount: number;
@@ -339,9 +341,15 @@ export function saveAdminQuoteDraft(requestId: string, payload: QuoteCalcPayload
 }
 
 export function sendAdminQuote(requestId: string, payload: QuoteCalcPayload) {
-  return apiRequest<{ quote: AdminQuoteVersion }>(`/admin/quotes/${requestId}/send`, {
+  return apiRequest<{ quote: AdminQuoteVersion; notification: { sent: boolean } }>(`/admin/quotes/${requestId}/send`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function resendAdminQuoteEmail(requestId: string) {
+  return apiRequest<{ notification: { sent: boolean } }>(`/admin/quotes/${requestId}/resend-email`, {
+    method: 'POST',
   });
 }
 
@@ -409,11 +417,12 @@ export function getKardexExportCsvUrl() {
 }
 
 export interface AiUsageInfo {
-  model: string;
+  model: string | null;
   tokensIn: number;
   tokensOut: number;
   totalTokens: number;
   costUsd: number;
+  usageAvailable?: boolean;
 }
 
 export interface QuoteAiEstimateResponse {
@@ -597,6 +606,7 @@ export function uploadAdminCatalogImage(file: File) {
 
 export function generateAdminProductAiDraft(payload: { name: string; notes?: string }) {
   return apiRequest<{
+    aiUsage: AiUsageInfo;
     draft: {
       sku: string;
       category: string;
@@ -652,7 +662,7 @@ export interface SupplierInvoice {
   extractedItems: SupplierInvoiceItem[];
   status: 'BORRADOR' | 'VALIDADA' | 'CONTABILIZADA' | 'RECHAZADA';
   fileUrl: string | null;
-  aiUsage?: AiUsageInfo;
+  aiUsage?: AiUsageInfo | null;
   createdAt: string;
 }
 
@@ -816,6 +826,7 @@ export interface AdminCampaign {
   };
   tokensUsed?: number;
   costUsd?: number;
+  aiUsage?: AiUsageInfo | null;
   createdAt: string;
 }
 
@@ -850,7 +861,7 @@ export function createAdminCampaign(payload: {
 }
 
 export function regenerateCampaignWithLucas(campaignId: string) {
-  return apiRequest<{ agentCode: string; agentName: string; campaign: AdminCampaign }>(
+  return apiRequest<{ agentCode: string; agentName: string; aiUsage: AiUsageInfo; campaign: AdminCampaign }>(
     `/admin/campaigns/${campaignId}/ai-kit`,
     {
       method: 'POST',
@@ -882,7 +893,7 @@ export interface AiAgentRosterItem {
   tokensIn30d: number;
   tokensOut30d: number;
   totalTokens30d: number;
-  lastModel: string;
+  lastModel: string | null;
   costUsdMonth: number;
   blocked30d: number;
 }
@@ -919,13 +930,14 @@ export interface AiSecurityOverviewResponse {
   liveActivity: Array<{
     id: string;
     agentCode: string;
-    providerModel: string;
+    providerModel: string | null;
     status: string;
     inputSummary: string;
     outputSummary: string;
     tokensIn: number;
     tokensOut: number;
     totalTokens: number;
+    usageAvailable?: boolean;
     latencyMs: number;
     costUsd: number;
     createdAt: string;

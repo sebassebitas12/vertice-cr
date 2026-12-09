@@ -11,6 +11,7 @@ const WORKFLOW_PATHS = {
 };
 
 const WEBHOOK_TIMEOUT_MS = 8000;
+const QUOTE_EMAIL_EVENTS = new Set(['QUOTE_REQUESTED', 'QUOTE_REQUEST_CREATED', 'QUOTE_SENT']);
 
 function signWebhookPayload(rawBody, secret = env.n8nWebhookSecret) {
   const digest = crypto
@@ -71,11 +72,19 @@ async function sendSignedRequest(url, bodyObj, { workflowCode, eventId }) {
       signal: controller.signal,
     });
     const text = await res.text().catch(() => '');
+    let ok = res.ok;
+    let error = ok ? null : `HTTP ${res.status}`;
+    if (ok && workflowCode === 'WF-01' && QUOTE_EMAIL_EVENTS.has(bodyObj.eventName)) {
+      let response;
+      try { response = JSON.parse(text); } catch { response = null; }
+      ok = response?.accepted === true && response?.delivered === true && response?.eventId === eventId;
+      if (!ok) error = 'WF-01 no confirmó el envío del correo de cotización';
+    }
     return {
-      ok: res.ok,
+      ok,
       httpStatus: res.status,
       responseSnippet: text.slice(0, 300),
-      error: res.ok ? null : `HTTP ${res.status}`,
+      error,
     };
   } catch (err) {
     return {

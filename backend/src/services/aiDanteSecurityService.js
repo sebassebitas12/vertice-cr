@@ -8,6 +8,7 @@ const {
 } = require('../models');
 const { recordAudit } = require('./auditService');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getDeepseekTokens, getLoggedAiUsage, getProviderModel } = require('../utils/aiUsage');
 
 const AGENT_CODE = 'AG-08';
 
@@ -87,8 +88,7 @@ async function getAiAndSecurityOverview() {
   const [logs30d, settings] = await Promise.all([
     AiAgentLog.findAll({
       where: { created_at: { [Op.gte]: thirtyDaysAgo } },
-      order: [['created_at', 'DESC']],
-      limit: 500,
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
     }),
     WorkshopSetting.findByPk(1),
   ]);
@@ -110,8 +110,6 @@ async function getAiAndSecurityOverview() {
     const label = d.toLocaleDateString('es-CR', { day: '2-digit', month: 'short' });
     byDay.set(key, { date: key, label, tokensIn: 0, tokensOut: 0, totalTokens: 0, tasks: 0, costUsd: 0 });
   }
-
-  const defaultModel = env.deepseekModel || 'deepseek-chat';
 
   for (const log of logs30d) {
     totalTasks30d += 1;
@@ -135,15 +133,13 @@ async function getAiAndSecurityOverview() {
       blocked: 0,
       tokensIn: 0,
       tokensOut: 0,
-      lastModel: defaultModel,
+      lastModel: null,
     };
     prev.count += 1;
     prev.costUsd += cost;
     prev.tokensIn += tIn;
     prev.tokensOut += tOut;
-    if (log.provider_model && prev.lastModel === defaultModel) {
-      prev.lastModel = log.provider_model;
-    }
+    prev.lastModel ??= getProviderModel(log.provider_model);
     if (log.status === 'BLOCKED') prev.blocked += 1;
     byAgent.set(log.agent_code, prev);
 
@@ -169,7 +165,7 @@ async function getAiAndSecurityOverview() {
       blocked: 0,
       tokensIn: 0,
       tokensOut: 0,
-      lastModel: defaultModel,
+      lastModel: null,
     };
     return {
       ...def,
@@ -192,13 +188,14 @@ async function getAiAndSecurityOverview() {
   const liveActivity = logs30d.slice(0, 20).map((l) => ({
     id: l.id,
     agentCode: l.agent_code,
-    providerModel: l.provider_model,
+    providerModel: getProviderModel(l.provider_model),
     status: l.status,
     inputSummary: l.input_summary,
     outputSummary: l.output_summary,
     tokensIn: Number(l.tokens_in || 0),
     tokensOut: Number(l.tokens_out || 0),
     totalTokens: Number(l.tokens_in || 0) + Number(l.tokens_out || 0),
+    usageAvailable: l.metadata?.usageAvailable !== false,
     latencyMs: l.latency_ms,
     costUsd: Number(l.cost_usd || 0),
     createdAt: l.created_at,
@@ -308,6 +305,7 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let usageAvailable = true;
 
   const { isMonthlyAiBudgetAvailable } = require('./aiGuardService');
   const budgetOk = await isMonthlyAiBudgetAvailable();
@@ -352,13 +350,12 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
       );
       if (res.ok) {
         const data = await res.json();
+        providerModel = data.model || env.deepseekModel;
+        ({ tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data));
+        costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
         const text = data?.choices?.[0]?.message?.content?.trim();
         if (text && text.length > 15) {
           answer = text;
-          providerModel = env.deepseekModel;
-          tokensIn = Number(data?.usage?.prompt_tokens || 0);
-          tokensOut = Number(data?.usage?.completion_tokens || 0);
-          costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
         }
       }
     } catch {
@@ -366,7 +363,7 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
     }
   }
 
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
     provider_model: providerModel,
     user_id: actorId || null,
@@ -380,20 +377,15 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
     steps_count: 1,
     latency_ms: Math.max(1, Date.now() - startedAt),
     status: 'OK',
-    metadata: { readOnly: true, blockedCount7d: blockedLogs.length },
-  });
+    metadata: { readOnly: true, blockedCount7d: blockedLogs.length, usageAvailable },
+  };
+  await AiAgentLog.create(usageLog);
 
   return {
     agentCode: AGENT_CODE,
     agentName: 'Dante · Agente de Seguridad y Alertas',
     readOnly: true,
-    aiUsage: {
-      model: providerModel,
-      tokensIn,
-      tokensOut,
-      totalTokens: tokensIn + tokensOut,
-      costUsd: Number(costUsd.toFixed(6)),
-    },
+    aiUsage: getLoggedAiUsage(usageLog),
     answer,
   };
 }

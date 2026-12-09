@@ -19,6 +19,7 @@ const { recordAudit } = require('./auditService');
 const storageService = require('./storageService');
 const haciendaService = require('./haciendaService');
 const { calculateQuoteTotals } = require('./quoteFormula');
+const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('./quoteModerationService');
 
 const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
 const MAX_ACTIVE_REQUESTS_PER_USER = 3;
@@ -27,6 +28,7 @@ const QUOTE_REJECTION_REASONS = [
   'Supera volumen 25×25×25 cm',
   'Fotos insuficientes o sin medidas',
   'Pieza no viable en FDM',
+  'Artículo fuera del alcance del taller',
   'Requiere CAD complejo fuera de alcance',
   'Uso de riesgo estructural/médico/alimentario',
 ];
@@ -130,6 +132,10 @@ async function createQuoteRequest({
   model3dFile = null,
   ip = null,
 }) {
+  assertQuoteTextAllowed(description, [
+    ...photoFiles.map((file) => file.originalname),
+    model3dFile?.originalname,
+  ]);
   const activeCount = await QuoteRequest.count({
     where: {
       user_id: userId,
@@ -195,6 +201,8 @@ async function createQuoteRequest({
       parsedMeta,
     };
   }
+
+  await assertQuotePhotosAllowed(validatedPhotos, userId);
 
   // 2. Subir archivos a Storage privado
   const uploadedPaths = [];

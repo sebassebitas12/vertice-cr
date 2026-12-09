@@ -1,0 +1,111 @@
+jest.mock('../src/utils/ssrfGuard', () => ({ safeExternalFetch: jest.fn() }));
+
+const env = require('../src/config/env');
+const { AiAgentLog, N8nWebhookLog, QuoteRequest } = require('../src/models');
+const { safeExternalFetch } = require('../src/utils/ssrfGuard');
+const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('../src/services/quoteModerationService');
+const { createQuoteRequest } = require('../src/services/quoteService');
+const { dispatchN8nEvent } = require('../src/services/n8nWebhookService');
+const { notifyQuoteReady } = require('../src/services/quoteNotificationService');
+const storage = require('../src/services/storageService');
+const workflow = require('../../n8n/WF-01-notificaciones-pedidos-y-resumen.json');
+
+const photo = {
+  originalname: 'referencia.png',
+  buffer: Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex'),
+};
+const request = { userId: 'fixture', description: 'Pieza de 25 centímetros de alto', photoFiles: [photo] };
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  safeExternalFetch.mockReset();
+});
+
+test('filtra el texto y los nombres de archivo sin confundir una pieza de motor', () => {
+  expect(() => assertQuoteTextAllowed('Tapas y soportes para motor')).not.toThrow();
+  expect(() => assertQuoteTextAllowed('Un juguete sexual con estas medidas')).toThrow(
+    expect.objectContaining({ code: 'QUOTE_CONTENT_BLOCKED' })
+  );
+  expect(() => assertQuoteTextAllowed('Pieza de 25 centímetros', ['dildo-grande.stl'])).toThrow(
+    expect.objectContaining({ code: 'QUOTE_CONTENT_BLOCKED' })
+  );
+});
+
+test.each([
+  ['contenido rechazado', { candidates: [{ content: { parts: [{ text: '{"allowed":false}' }] } }] }, 'QUOTE_CONTENT_BLOCKED'],
+  ['bloqueo de seguridad', { promptFeedback: { blockReason: 'SAFETY' } }, 'QUOTE_CONTENT_BLOCKED'],
+  ['respuesta incompleta', { candidates: [] }, 'QUOTE_PHOTO_REVIEW_UNAVAILABLE'],
+])('impide guardar una foto con %s', async (_label, response, code) => {
+  jest.replaceProperty(env, 'geminiApiKey', 'fixture');
+  jest.spyOn(QuoteRequest, 'count').mockResolvedValue(0);
+  const log = jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+  const upload = jest.spyOn(storage, 'uploadPrivateFile');
+  safeExternalFetch.mockResolvedValue({ ok: true, json: async () => response });
+
+  await expect(createQuoteRequest(request)).rejects.toMatchObject({ code });
+  expect(safeExternalFetch).toHaveBeenCalledTimes(1);
+  expect(upload).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ stage: 'quote-submission' }) }));
+});
+
+test('acepta una foto con veredicto positivo y registra los tokens consumidos', async () => {
+  jest.replaceProperty(env, 'geminiApiKey', 'fixture');
+  const log = jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+  safeExternalFetch.mockResolvedValue({ ok: true, json: async () => ({
+    modelVersion: 'modelo-fixture',
+    candidates: [{ content: { parts: [{ text: '{"allowed":true}' }] } }],
+    usageMetadata: { promptTokenCount: 21, totalTokenCount: 30 },
+  }) });
+
+  await expect(assertQuotePhotosAllowed([{ ...photo, mimeType: 'image/png' }], 'fixture')).resolves.toBeUndefined();
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({
+    provider_model: 'modelo-fixture', tokens_in: 21, tokens_out: 9, status: 'OK',
+  }));
+});
+
+test('solo confirma el correo cuando WF-01 confirma Gmail y el identificador coincide', async () => {
+  jest.replaceProperty(env, 'isTest', false);
+  jest.replaceProperty(env, 'n8nWf01Url', 'https://n8n.example.test/webhook/vertice-wf01');
+  jest.spyOn(N8nWebhookLog, 'create').mockResolvedValue({ id: 'log-fixture' });
+  const fetch = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"message":"Workflow was started"}' })
+    .mockImplementationOnce(async (_url, init) => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ accepted: true, delivered: true, eventId: JSON.parse(init.body).eventId }),
+    }));
+  const dropped = await dispatchN8nEvent({ workflowCode: 'WF-01', eventName: 'QUOTE_REQUEST_CREATED' });
+  expect(dropped.deliveryState).toBe('FAILED');
+
+  const notice = await notifyQuoteReady('request-fixture', {
+    id: 'quote-fixture', quoteCode: 'COT-2026-A12F', customerEmail: 'test@example.invalid', totalCrc: 35000,
+  });
+  expect(notice).toEqual({ sent: true });
+  const { data } = JSON.parse(fetch.mock.calls[1][1].body);
+  expect(new URL(data.checkoutUrl).pathname).toBe('/checkout');
+  expect(new URL(data.checkoutUrl).searchParams.get('quote')).toBe('COT-2026-A12F');
+});
+
+test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de confirmar Gmail', () => {
+  const lookup = (id) => workflow.nodes.find((node) => node.id === id);
+  const guard = new Function('$input', '$env', '$getWorkflowStaticData', lookup('wf01-verify-hmac').parameters.jsCode);
+  const template = new Function('$json', lookup('wf01-tpl-quote-new').parameters.jsCode);
+  const confirm = new Function('$input', '$', '$getWorkflowStaticData', lookup('wf01-confirm-email').parameters.jsCode);
+  const body = { source: 'vertice-cr-backend', eventName: 'QUOTE_REQUESTED', workflowCode: 'WF-01', eventId: 'fixture', data: { polymer: 'PETG' } };
+  const headers = { 'x-vertice-signature': require('node:crypto').createHmac('sha256', 'fixture').update(JSON.stringify(body)).digest('hex').replace(/^/, 'sha256=') };
+  const state = {};
+  const runGuard = () => guard({ first: () => ({ json: { headers, body } }) }, { N8N_WEBHOOK_SECRET: 'fixture' }, () => state)[0].json;
+  const event = runGuard();
+  expect(event).toMatchObject({ ok: true, isQuoteEmail: true, eventName: 'QUOTE_REQUEST_CREATED' });
+  expect(template(event)[0].json.html).toContain('PETG');
+  const runConfirm = (gmail) => confirm({ first: () => ({ json: gmail }) }, () => ({ first: () => ({ json: event }) }), () => state)[0].json;
+  expect(runConfirm({ error: 'fixture' }).delivered).toBe(false);
+  expect(runGuard().ok).toBe(true);
+  expect(runConfirm({ id: 'gmail-fixture' })).toMatchObject({ delivered: true, eventId: 'fixture' });
+  expect(runGuard().rejectReason).toBe('DUPLICATE_EVENT');
+
+  const ready = new Function('$json', lookup('wf01-tpl-quote').parameters.jsCode);
+  const mail = ready({ data: { quoteCode: 'COT-2026-A12F', customerEmail: 'test@example.invalid' } })[0].json;
+  expect(mail.to).toBe('test@example.invalid');
+  expect(mail.html).toContain('/checkout?quote=COT-2026-A12F');
+});
