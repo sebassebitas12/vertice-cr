@@ -1446,10 +1446,17 @@ export default function MyOrdersPage() {
                               : ''}
                           </p>
                           <p className="text-[var(--text-secondary)]">
+                            Envío:{' '}
+                            {order.shippingCrc > 0 ? formatCrc(order.shippingCrc) : 'Gratis'}
+                          </p>
+                          <p className="text-[var(--text-secondary)]">
                             IVA (13 % incluido): {formatCrc(order.taxIvaCrc)}
                           </p>
                           <p className="font-display text-base font-bold text-[var(--text-primary)]">
-                            Total pagado: {formatCrc(order.totalCrc)}
+                            {order.status === 'PENDIENTE_PAGO' || order.status === 'CANCELADO'
+                              ? 'Total del pedido: '
+                              : 'Total pagado: '}
+                            {formatCrc(order.totalCrc)}
                           </p>
                         </div>
                       </div>

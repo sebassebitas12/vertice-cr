@@ -19,18 +19,30 @@ function maskIp(ip) {
 }
 
 function sanitizeAuditPayload(obj) {
+  if (typeof obj === 'string') {
+    if (/\?reset=[a-zA-Z0-9_-]{16,}/i.test(obj)) {
+      return obj.replace(/(\?reset=)[a-zA-Z0-9_-]+/gi, '$1[OCULTO]');
+    }
+    return obj;
+  }
   if (!obj || typeof obj !== 'object') return obj;
   if (Array.isArray(obj)) return obj.map(sanitizeAuditPayload);
-  const forbidden = /password|secret|token|authorization|apikey|api_key|cookie|hash/i;
+  const forbidden = /password|secret|token|authorization|apikey|api_key|cookie|hash|^html$/i;
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
     if (forbidden.test(k)) {
       out[k] = '[OCULTO]';
     } else {
-      out[k] = typeof v === 'object' ? sanitizeAuditPayload(v) : v;
+      out[k] = sanitizeAuditPayload(v);
     }
   }
   return out;
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 async function queryAuditLogs({
@@ -42,7 +54,7 @@ async function queryAuditLogs({
 } = {}) {
   const days = range === '1d' ? 1 : range === '7d' ? 7 : range === '90d' ? 90 : 30;
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const safeLimit = Math.min(200, Math.max(10, Number(limit) || 100));
+  const safeLimit = Math.min(500, Math.max(10, Number(limit) || 100));
   const cleanQ = String(q || '').trim().toLowerCase();
 
   if (tab === 'webhooks') {
@@ -159,11 +171,18 @@ async function exportAuditCsv(filters, { actorId, actorRole, ip }) {
   });
 
   const header = 'ID,Fecha,Evento,Entidad,Usuario,Rol,IP_Protegida';
-  const lines = result.items.map(
-    (r) =>
-      `"${r.id}","${new Date(r.createdAt).toISOString()}","${r.eventCode}","${r.entityType}","${String(
-        r.actorName
-      ).replace(/"/g, '""')}","${r.actorRole}","${r.ipMasked}"`
+  const lines = result.items.map((r) =>
+    [
+      r.id,
+      new Date(r.createdAt).toISOString(),
+      r.eventCode,
+      r.entityType,
+      r.actorName,
+      r.actorRole,
+      r.ipMasked,
+    ]
+      .map(escapeCsvCell)
+      .join(',')
   );
   return [header, ...lines].join('\n');
 }

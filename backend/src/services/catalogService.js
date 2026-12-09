@@ -89,13 +89,15 @@ async function listProducts3d({
   if (category) {
     where.category = category;
   }
-  if (minPrice !== undefined || maxPrice !== undefined) {
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : NaN;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : NaN;
+  if (Number.isFinite(parsedMinPrice) || Number.isFinite(parsedMaxPrice)) {
     where.base_price_crc = {};
-    if (minPrice !== undefined && minPrice !== '') {
-      where.base_price_crc[Op.gte] = Number(minPrice);
+    if (Number.isFinite(parsedMinPrice)) {
+      where.base_price_crc[Op.gte] = parsedMinPrice;
     }
-    if (maxPrice !== undefined && maxPrice !== '') {
-      where.base_price_crc[Op.lte] = Number(maxPrice);
+    if (Number.isFinite(parsedMaxPrice)) {
+      where.base_price_crc[Op.lte] = parsedMaxPrice;
     }
   }
   if (q && String(q).trim()) {
@@ -153,19 +155,22 @@ async function listSupplies({
   if (color && String(color).trim()) {
     where.color_name = { [Op.iLike]: `%${String(color).trim()}%` };
   }
-  if (diameterMm !== undefined && diameterMm !== '') {
-    where.diameter_mm = Number(diameterMm);
+  const parsedDiameter = diameterMm !== undefined && diameterMm !== '' ? Number(diameterMm) : NaN;
+  if (Number.isFinite(parsedDiameter) && parsedDiameter > 0) {
+    where.diameter_mm = parsedDiameter;
   }
   if (inStock === true || inStock === 'true') {
     where.stock_qty = { [Op.gt]: 0 };
   }
-  if (minPrice !== undefined || maxPrice !== undefined) {
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : NaN;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : NaN;
+  if (Number.isFinite(parsedMinPrice) || Number.isFinite(parsedMaxPrice)) {
     where.price_crc = {};
-    if (minPrice !== undefined && minPrice !== '') {
-      where.price_crc[Op.gte] = Number(minPrice);
+    if (Number.isFinite(parsedMinPrice)) {
+      where.price_crc[Op.gte] = parsedMinPrice;
     }
-    if (maxPrice !== undefined && maxPrice !== '') {
-      where.price_crc[Op.lte] = Number(maxPrice);
+    if (Number.isFinite(parsedMaxPrice)) {
+      where.price_crc[Op.lte] = parsedMaxPrice;
     }
   }
   if (q && String(q).trim()) {
@@ -577,7 +582,7 @@ async function applyStockMovementInTransaction({
     movement,
     previousQty,
     newQty,
-    lowStockTriggered: newQty <= Number(supply.min_stock),
+    lowStockTriggered: delta < 0 && newQty <= Number(supply.min_stock),
   };
 }
 

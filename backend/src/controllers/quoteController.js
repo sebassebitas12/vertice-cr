@@ -80,6 +80,16 @@ async function createQuote(req, res, next) {
 
     return res.status(201).json({ quoteRequest });
   } catch (err) {
+    if (err && ['INVALID_IMAGE_TYPE', 'INVALID_3D_MODEL'].includes(err.code)) {
+      const { dispatchDanteSecurityAlertAsync } = require('../services/aiGuardService');
+      dispatchDanteSecurityAlertAsync({
+        eventName: 'MALICIOUS_3D_OR_IMAGE',
+        actorEmail: req.user?.email || 'Anónimo',
+        ip: req.ip || 'unknown',
+        route: '/api/v1/quotes',
+        detail: err.message || 'Archivo adjunto sospechoso o inválido bloqueado al cotizar',
+      });
+    }
     return next(err);
   }
 }

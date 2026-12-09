@@ -9,6 +9,7 @@ const {
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { validateImageBuffer } = require('../utils/fileValidator');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
 const storageService = require('./storageService');
@@ -33,7 +34,15 @@ function tryParseJsonBlock(rawText) {
 }
 
 async function extractInvoiceWithGemini(file) {
-  if (!env.geminiApiKey || !file?.buffer) return null;
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
+  if (!env.geminiApiKey || !file?.buffer || !aiActive || !budgetOk) return null;
   const ext = (file.originalname || '').split('.').pop()?.toLowerCase() || '';
   const mime =
     file.mimetype && /^(application\/pdf|image\/(jpeg|jpg|png|webp))$/i.test(file.mimetype)
@@ -167,8 +176,8 @@ Reglas:
                 sku: 'DOC-1',
                 description: `Compra según ${file.originalname}`.slice(0, 160),
                 qty: 1,
-                unitPriceOrig: totalOrig,
-                lineTotalOrig: totalOrig,
+                unitPriceOrig: subtotalOrig,
+                lineTotalOrig: subtotalOrig,
               },
             ],
     },
@@ -218,7 +227,9 @@ function parseHaciendaXml(xmlRaw) {
     const qty = Math.max(1, Math.round(Number(extractXmlTag(block, 'Cantidad') || 1)));
     const unitPrice = Number(extractXmlTag(block, 'PrecioUnitario') || 0);
     const lineTotal = Number(
-      extractXmlTag(block, 'MontoTotalLinea') || extractXmlTag(block, 'SubTotal') || qty * unitPrice
+      extractXmlTag(block, 'SubTotal') ||
+        qty * unitPrice ||
+        extractXmlTag(block, 'MontoTotalLinea')
     );
     const sku =
       extractXmlTag(block, 'Codigo') ||
@@ -322,13 +333,34 @@ async function extractAndCreateInvoice({
 
   if (file && file.buffer) {
     const ext = (file.originalname || '').split('.').pop()?.toLowerCase() || 'bin';
+    let safeContentType = file.mimetype || 'application/octet-stream';
     if (ext === 'xml' || (file.mimetype || '').includes('xml')) {
-      parsed = parseHaciendaXml(file.buffer.toString('utf8'));
+      const xmlText = file.buffer.toString('utf8');
+      if (
+        !/<\s*(?:[a-zA-Z0-9_-]+:)?(?:FacturaElectronica|TiqueteElectronico|NotaCreditoElectronica|NotaDebitoElectronica|MensajeReceptor)\b/i.test(
+          xmlText
+        ) ||
+        /<!ENTITY/i.test(xmlText) ||
+        /<script\b/i.test(xmlText)
+      ) {
+        throw new AppError(
+          'El archivo XML no corresponde a un comprobante electrónico válido de Hacienda CR',
+          400,
+          'INVALID_INVOICE_XML'
+        );
+      }
+      safeContentType = 'application/xml';
+      parsed = parseHaciendaXml(xmlText);
       extractionSource = 'hacienda-xml-v4.4';
     } else {
+      const validated = validateImageBuffer(file.buffer, { allowPdf: true });
+      safeContentType = validated.mime;
       let geminiResult = null;
       try {
-        geminiResult = await extractInvoiceWithGemini(file);
+        geminiResult = await extractInvoiceWithGemini({
+          ...file,
+          mimetype: validated.mime,
+        });
       } catch {
         geminiResult = null;
       }
@@ -342,6 +374,8 @@ async function extractAndCreateInvoice({
       } else {
         extractionSource = 'document-draft-elena';
         const fallbackTotal = Number(manual?.totalOrig || 0);
+        const fallbackSubtotal =
+          fallbackTotal > 0 ? Math.round(fallbackTotal / 1.13) : 0;
         parsed = {
           supplierName: manual?.supplierName || file.originalname.replace(/\.[^.]+$/, ''),
           supplierTaxId: manual?.supplierTaxId || '',
@@ -349,9 +383,9 @@ async function extractAndCreateInvoice({
           invoiceDate: manual?.invoiceDate || new Date().toISOString().slice(0, 10),
           currency: manual?.currency === 'USD' ? 'USD' : 'CRC',
           xmlRate: null,
-          subtotalOrig: fallbackTotal > 0 ? Math.round(fallbackTotal / 1.13) : 0,
+          subtotalOrig: fallbackSubtotal,
           discountOrig: 0,
-          taxOrig: fallbackTotal > 0 ? fallbackTotal - Math.round(fallbackTotal / 1.13) : 0,
+          taxOrig: fallbackTotal > 0 ? fallbackTotal - fallbackSubtotal : 0,
           totalOrig: fallbackTotal,
           lines: Array.isArray(manual?.lines) && manual.lines.length > 0
             ? manual.lines
@@ -360,8 +394,8 @@ async function extractAndCreateInvoice({
                   sku: 'FIL-NUEVO',
                   description: `Compra según ${file.originalname}`,
                   qty: 1,
-                  unitPriceOrig: fallbackTotal,
-                  lineTotalOrig: fallbackTotal,
+                  unitPriceOrig: fallbackSubtotal,
+                  lineTotalOrig: fallbackSubtotal,
                 },
               ],
         };
@@ -372,8 +406,8 @@ async function extractAndCreateInvoice({
       filePath = await storageService.uploadPrivateFile({
         folder: 'supplier-invoices',
         buffer: file.buffer,
-        contentType: file.mimetype || 'application/octet-stream',
-        ext,
+        contentType: safeContentType,
+        ext: ext === 'xml' ? 'xml' : safeContentType === 'application/pdf' ? 'pdf' : ext,
       });
     } catch {
       filePath = null;
@@ -637,6 +671,13 @@ async function discardSupplierInvoice({ invoiceId, actorId, actorRole, ip }) {
   const inv = await SupplierInvoice.findByPk(invoiceId);
   if (!inv) {
     throw new AppError('Factura de proveedor no encontrada', 404, 'INVOICE_NOT_FOUND');
+  }
+  if (inv.status !== 'BORRADOR') {
+    throw new AppError(
+      'Solo podés descartar facturas que todavía están en borrador',
+      400,
+      'INVOICE_NOT_DRAFT'
+    );
   }
   await inv.update({ status: 'RECHAZADA' });
   await recordAudit({

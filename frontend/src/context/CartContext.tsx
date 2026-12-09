@@ -49,6 +49,28 @@ const LEGACY_KEY = 'vertice_cart_v1';
 const GUEST_KEY = 'vertice_cart_v2:guest';
 const LAST_ORDER_KEY = 'vertice_last_completed_order';
 
+const POLYMER_TIER_SURCHARGE_CRC: Record<string, number> = {
+  'PLA+': 0,
+  PLA: 0,
+  PETG: 1500,
+  ASA: 2400,
+};
+
+function getPolymerDeltaCrc(basePolymer?: string | null, targetPolymer?: string | null): number {
+  const normBase =
+    String(basePolymer || 'PLA+').toUpperCase() === 'PLA'
+      ? 'PLA+'
+      : String(basePolymer || 'PLA+').toUpperCase();
+  const normTarget =
+    String(targetPolymer || normBase).toUpperCase() === 'PLA'
+      ? 'PLA+'
+      : String(targetPolymer || normBase).toUpperCase();
+  if (!(normBase in POLYMER_TIER_SURCHARGE_CRC) || !(normTarget in POLYMER_TIER_SURCHARGE_CRC)) {
+    return 0;
+  }
+  return Math.max(0, POLYMER_TIER_SURCHARGE_CRC[normTarget] - POLYMER_TIER_SURCHARGE_CRC[normBase]);
+}
+
 function keyForUser(userId: string | null | undefined): string {
   return userId ? `vertice_cart_v2:${userId}` : GUEST_KEY;
 }
@@ -134,7 +156,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [syncingCatalog, setSyncingCatalog] = useState(false);
 
-  // Sincronizar almacenamiento por cuenta al iniciar/cambiar/cerrar sesión (cero carritos cruzados)
+  const skipNextPersistRef = useRef(false);
   useEffect(() => {
     if (authLoading) return;
     const nextUserId = user?.id ?? null;
@@ -142,6 +164,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     const nextKey = keyForUser(nextUserId);
     activeKeyRef.current = nextKey;
+    skipNextPersistRef.current = true;
+
+    setLastRemoved(null);
+    setSyncNotice(null);
+    setLastCompletedOrderCode(null);
+    setDeliveryEstimate('RETIRO_TALLER');
+    setDrawerOpen(false);
+    try {
+      window.sessionStorage.removeItem(LAST_ORDER_KEY);
+    } catch {
+      // ignore
+    }
 
     if (nextUserId) {
       const userSaved = readCartFromStorage(nextKey);
@@ -165,6 +199,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Persistir cambios en el key de la cuenta activa
   useEffect(() => {
     if (authLoading) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
     writeCartToStorage(activeKeyRef.current, items);
   }, [items, authLoading]);
 
@@ -224,11 +262,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
               foundUnavailable = true;
               return { ...it, unavailable: true };
             }
+            const updatedUnitPrice =
+              live.basePriceCrc + getPolymerDeltaCrc(live.defaultPolymer, it.polymer);
             return {
               ...it,
               id: live.id,
               slugOrSku: live.slug,
+              name: live.name,
               imageUrl: live.imageUrl || it.imageUrl,
+              unitPriceCrc: updatedUnitPrice,
               unavailable: false,
             };
           } else {

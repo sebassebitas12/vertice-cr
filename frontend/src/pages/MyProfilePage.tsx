@@ -543,7 +543,7 @@ export default function MyProfilePage() {
             acceso y privacidad.
           </p>
           <Link
-            to="/acceso?next=/mi-perfil"
+            to={`/acceso?next=${encodeURIComponent(location.pathname + location.hash)}`}
             className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
           >
             Iniciar sesión

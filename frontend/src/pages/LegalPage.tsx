@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail, Phone, Printer } from 'lucide-react';
+import { fetchPublicSettings } from '../api/clientAreaApi';
+import { formatCrc } from '../utils/format';
 
 type LegalDocId = 'privacidad' | 'terminos' | 'garantias' | 'cookies';
 
@@ -175,6 +177,28 @@ function scrollToSection(id: string) {
 export default function LegalPage() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
+  const [legalRates, setLegalRates] = useState({
+    shippingGamCrc: 2500,
+    shippingOutsideGamCrc: 3500,
+    quoteValidityDays: 7,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicSettings()
+      .then((s) => {
+        if (!active) return;
+        setLegalRates({
+          shippingGamCrc: s.shippingGamCrc ?? 2500,
+          shippingOutsideGamCrc: s.shippingOutsideGamCrc ?? 3500,
+          quoteValidityDays: s.quoteValidityDays ?? 7,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const tabParam = searchParams.get('tab') as LegalDocId | null;
   const activeDoc: LegalDocId | null =
@@ -536,9 +560,10 @@ export default function LegalPage() {
               </h2>
               <p>
                 Todos los precios publicados en colones costarricenses (₡) incluyen el 13 % de IVA.
-                Las tarifas de envío (₡0 retiro en taller, ₡2 800 GAM, ₡3 800 fuera del GAM) se
-                informan antes de confirmar la compra. Para pagos mediante PayPal se aplica el tipo
-                de cambio de venta oficial del Ministerio de Hacienda de Costa Rica.
+                Las tarifas de envío (₡0 retiro en taller, {formatCrc(legalRates.shippingGamCrc)}{' '}
+                GAM, {formatCrc(legalRates.shippingOutsideGamCrc)} fuera del GAM) se informan antes
+                de confirmar la compra. Para pagos mediante PayPal se aplica el tipo de cambio de
+                venta oficial del Ministerio de Hacienda de Costa Rica.
               </p>
             </section>
 
@@ -550,9 +575,9 @@ export default function LegalPage() {
                 2. Cotizaciones a medida
               </h2>
               <p>
-                Cada cotización emitida por el taller mantiene su precio bloqueado durante 7 días
-                naturales. Ninguna pieza entra a producción hasta que aprobés el presupuesto y se
-                verifique el pago por SINPE Móvil o PayPal.
+                Cada cotización emitida por el taller mantiene su precio bloqueado durante{' '}
+                {legalRates.quoteValidityDays} días naturales. Ninguna pieza entra a producción hasta
+                que aprobés el presupuesto y se verifique el pago por SINPE Móvil o PayPal.
               </p>
             </section>
 

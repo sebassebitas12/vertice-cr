@@ -342,7 +342,9 @@ export default function CheckoutPage() {
           itemKind: it.kind,
           id: it.id,
           qty: it.quantity,
-          variantLabel: it.polymer || undefined,
+          polymer: it.polymer || undefined,
+          colorName: it.colorName || undefined,
+          variantLabel: [it.polymer, it.colorName].filter(Boolean).join(' · ') || undefined,
         }));
 
     const shippingPayload =
@@ -645,6 +647,34 @@ export default function CheckoutPage() {
               className="inline-flex items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50"
             >
               Ver mis pedidos
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (initError && !quoteData) {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-16 sm:px-6 text-center">
+        <div className="rounded-2xl border border-red-500/35 bg-[var(--bg-surface)] p-8 space-y-4">
+          <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+          <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">
+            No pudimos cargar tu cotización
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">{initError}</p>
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
+            <Link
+              to="/mis-pedidos"
+              className="inline-flex rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+            >
+              Volver a Mis pedidos
+            </Link>
+            <Link
+              to="/tienda"
+              className="inline-flex rounded-full border border-[var(--hairline)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50"
+            >
+              Ir a la tienda
             </Link>
           </div>
         </div>

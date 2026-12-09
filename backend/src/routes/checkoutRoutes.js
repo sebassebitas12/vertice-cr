@@ -4,6 +4,7 @@ const { z } = require('zod');
 const checkoutController = require('../controllers/checkoutController');
 const { authenticate } = require('../middlewares/authMiddleware');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
+const { couponRateLimiter } = require('../middlewares/rateLimiters');
 const {
   validateBody,
   validateUuidParam,
@@ -28,6 +29,7 @@ router.get('/quote/:code', authenticate, checkoutController.getPayableQuote);
 
 router.post(
   '/validate-coupon',
+  couponRateLimiter,
   authenticate,
   csrfProtection,
   validateBody(validateCouponSchema),

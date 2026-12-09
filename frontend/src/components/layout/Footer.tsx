@@ -171,6 +171,11 @@ export default function Footer() {
                   {isEs ? 'Garantías y devoluciones' : 'Warranty & returns'}
                 </Link>
               </li>
+              <li>
+                <Link to="/cookies" className="hover:text-[var(--accent)] transition">
+                  {isEs ? 'Política de cookies' : 'Cookie policy'}
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

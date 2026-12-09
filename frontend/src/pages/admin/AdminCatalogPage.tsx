@@ -48,7 +48,7 @@ const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'Repuestos'
 
 const SUPPLY_TYPE_OPTIONS = [
   { value: 'FILAMENTO', label: 'Filamento 3D' },
-  { value: 'BOQUILLA', label: 'Boquilla / Nozzle' },
+  { value: 'BOQUILLA', label: 'Boquilla' },
   { value: 'CAMA_PEI', label: 'Cama PEI / Superficie' },
   { value: 'ADHESIVO', label: 'Adhesivo / Fijador' },
   { value: 'REPUESTO', label: 'Repuesto de impresora' },
@@ -1578,6 +1578,9 @@ export default function AdminCatalogPage() {
       {/* Modal Editar Pieza 3D */}
       {editProduct && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Editar pieza 3D"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           onClick={() => setEditProduct(null)}
         >
@@ -1678,10 +1681,11 @@ export default function AdminCatalogPage() {
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Descripción y detalles</label>
               <textarea
                 rows={3}
+                maxLength={1000}
                 value={editProdDesc}
                 onChange={(e) => setEditProdDesc(e.target.value)}
                 placeholder="Dimensiones, uso recomendado y acabado de la pieza..."
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                className="input-matte w-full resize-none rounded-xl px-3 py-2 text-xs"
               />
             </div>
 
@@ -1753,6 +1757,9 @@ export default function AdminCatalogPage() {
       {/* Modal Crear Nuevo Insumo / Pieza 3D */}
       {createOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Crear nuevo artículo de catálogo"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           onClick={closeCreateModal}
         >
@@ -1851,10 +1858,11 @@ export default function AdminCatalogPage() {
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={1000}
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
                   placeholder="Escribí los detalles o tocá 'Completar con IA' arriba..."
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className="input-matte w-full resize-none rounded-xl px-3 py-2 text-xs"
                 />
               </div>
             ) : (
@@ -1894,20 +1902,22 @@ export default function AdminCatalogPage() {
                   className="input-matte w-full rounded-xl px-3 py-2 text-xs"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
-                <CustomSelect
-                  value={newPolymer}
-                  onChange={(v) => setNewPolymer(v as typeof newPolymer)}
-                  options={[
-                    { value: 'PLA+', label: 'PLA+' },
-                    { value: 'PETG', label: 'PETG' },
-                    { value: 'ASA', label: 'ASA' },
-                    { value: 'ABS', label: 'ABS' },
-                    { value: 'TPU', label: 'TPU' },
-                  ]}
-                />
-              </div>
+              {(tab === 'products' || newSupplyType === 'FILAMENTO') && (
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
+                  <CustomSelect
+                    value={newPolymer}
+                    onChange={(v) => setNewPolymer(v as typeof newPolymer)}
+                    options={[
+                      { value: 'PLA+', label: 'PLA+' },
+                      { value: 'PETG', label: 'PETG' },
+                      { value: 'ASA', label: 'ASA' },
+                      { value: 'ABS', label: 'ABS' },
+                      { value: 'TPU', label: 'TPU' },
+                    ]}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">

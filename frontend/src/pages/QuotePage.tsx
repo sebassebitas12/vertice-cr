@@ -686,6 +686,7 @@ export default function QuotePage() {
               <textarea
                 id="quote-desc"
                 rows={3}
+                maxLength={1500}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Ejemplo: se quebró la tapa de este estuche y necesito una igual que encaje a presión sin pegarse."

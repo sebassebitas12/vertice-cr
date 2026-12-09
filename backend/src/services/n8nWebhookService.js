@@ -130,6 +130,17 @@ async function dispatchN8nEvent({
     errorDetail = 'N8N_BASE_URL no configurado todavía';
   }
 
+  const isSensitiveAuthEmail = eventName === 'AUTH_EMAIL';
+  const storedPayloadData = isSensitiveAuthEmail
+    ? {
+        redacted: true,
+        recipientDomain: String(cleanPayload.customerEmail || '').includes('@')
+          ? String(cleanPayload.customerEmail).split('@')[1]
+          : null,
+        subject: cleanPayload.subject || null,
+      }
+    : cleanPayload;
+
   const log = await N8nWebhookLog.create({
     event_id: resolvedEventId,
     workflow_code: workflowCode,
@@ -141,7 +152,7 @@ async function dispatchN8nEvent({
       targetConfigured: Boolean(targetUrl),
       error: errorDetail,
       responseSnippet,
-      data: cleanPayload,
+      data: storedPayloadData,
     },
   });
 
@@ -166,6 +177,13 @@ async function retryWebhookDelivery({ logId, actorId, actorRole, ip }) {
   const log = await N8nWebhookLog.findByPk(logId);
   if (!log) {
     throw new AppError('Registro de webhook no encontrado', 404, 'WEBHOOK_LOG_NOT_FOUND');
+  }
+  if (log.event_name === 'AUTH_EMAIL') {
+    throw new AppError(
+      'Por seguridad, no se permite reintentar correos transaccionales de autenticación desde el panel.',
+      400,
+      'WEBHOOK_RETRY_FORBIDDEN'
+    );
   }
 
   const targetUrl = resolveWebhookUrl(log.workflow_code);

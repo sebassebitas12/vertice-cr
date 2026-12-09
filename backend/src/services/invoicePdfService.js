@@ -3,6 +3,8 @@ const path = require('path');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 
+const { WorkshopSetting } = require('../models');
+
 const LOGO_CANDIDATES = [
   path.resolve(__dirname, '../../../frontend/public/brand/vertice-logo-light.png'),
   path.resolve(__dirname, '../../../frontend/dist/brand/vertice-logo-light.png'),
@@ -38,6 +40,17 @@ async function generateOrderInvoicePdf(order) {
     .trim()
     .replace(/\/+$/, '');
 
+  let sinpePhoneLabel = '8845-2190';
+  try {
+    const ws = await WorkshopSetting.findByPk(1, { attributes: ['sinpe_phone'] });
+    const digits = String(ws?.sinpe_phone || '').replace(/\D/g, '');
+    if (digits.length === 8) {
+      sinpePhoneLabel = `${digits.slice(0, 4)}-${digits.slice(4)}`;
+    }
+  } catch {
+    // Mantiene teléfono por defecto
+  }
+
   const qrBuffer = await QRCode.toBuffer(`${publicBase}/mis-pedidos`, {
     width: 96,
     margin: 1,
@@ -67,7 +80,7 @@ async function generateOrderInvoicePdf(order) {
       .fontSize(9)
       .fillColor('#444444')
       .text(safePdfText('Vértice CR | Taller de Impresión 3D e Insumos'), 46, 84)
-      .text(safePdfText('Desamparados, San José, Costa Rica | SINPE 8845-2190'), 46, 97)
+      .text(safePdfText(`Desamparados, San José, Costa Rica | SINPE ${sinpePhoneLabel}`), 46, 97)
       .text(safePdfText('Comprobante Electrónico Interno de Pedido'), 46, 110);
 
     doc.image(qrBuffer, 480, 38, { width: 84 });
@@ -92,7 +105,11 @@ async function generateOrderInvoicePdf(order) {
 
     doc.moveTo(46, 134).lineTo(566, 134).strokeColor('#dddddd').stroke();
 
-    const latestPay = (order.payments || [])[0];
+    const sortedPays = (order.payments || [])
+      .slice()
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const latestPay =
+      sortedPays.find((p) => ['CAPTURADO', 'VERIFICADO'].includes(p.status)) || sortedPays[0];
     const customerName = safePdfText(order.user?.full_name || 'Cliente Vértice CR');
     const customerEmail = safePdfText(order.user?.email || '');
     const deliveryLabel = safePdfText(

@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { Op } = require('sequelize');
 const env = require('../config/env');
-const { AiAgentLog, Supply } = require('../models');
+const { AiAgentLog, Supply, WorkshopSetting } = require('../models');
 const orderService = require('../services/orderService');
 
 const router = express.Router();
@@ -34,7 +34,7 @@ router.get('/n8n/digest', verifyDigestSecret, async (req, res, next) => {
     startOfMonth.setUTCDate(1);
     startOfMonth.setUTCHours(0, 0, 0, 0);
 
-    const [summary, supplies, aiSpentUsd, danteBlocks] = await Promise.all([
+    const [summary, supplies, aiSpentUsd, danteBlocks, settings] = await Promise.all([
       orderService.getDashboardSummary({ range }),
       Supply.findAll({
         where: { is_active: true },
@@ -46,6 +46,9 @@ router.get('/n8n/digest', verifyDigestSecret, async (req, res, next) => {
       AiAgentLog.count({
         where: { created_at: { [Op.gte]: startOfMonth }, status: 'BLOCKED' },
       }),
+      WorkshopSetting.findByPk(1, {
+        attributes: ['notify_weekly_report', 'ai_monthly_budget_usd'],
+      }).catch(() => null),
     ]);
 
     const salesCrc = Number(summary.kpis.salesCrc || 0);
@@ -78,6 +81,7 @@ router.get('/n8n/digest', verifyDigestSecret, async (req, res, next) => {
     res.status(200).json({
       range,
       generatedAt: new Date().toISOString(),
+      notifyWeeklyReport: settings ? settings.notify_weekly_report !== false : true,
       sales: {
         salesCrc,
         taxableBaseCrc,
@@ -103,7 +107,9 @@ router.get('/n8n/digest', verifyDigestSecret, async (req, res, next) => {
       },
       aiAndSecurity: {
         monthlySpentUsd: Number(Number(aiSpentUsd || 0).toFixed(4)),
-        monthlyBudgetUsd: Number(env.aiAdvisorMonthlyBudgetUsd || 15),
+        monthlyBudgetUsd: Number(
+          settings?.ai_monthly_budget_usd || env.aiAdvisorMonthlyBudgetUsd || 15
+        ),
         blockedThreatsMonth: Number(danteBlocks || 0),
       },
     });

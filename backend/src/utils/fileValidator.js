@@ -226,9 +226,30 @@ function parse3mf(buffer) {
     throw new AppError('Archivo .3MF corrupto', 400, 'INVALID_3D_MODEL');
   }
 
-  const modelEntries = zip
-    .getEntries()
-    .filter((entry) => !entry.isDirectory && entry.entryName.toLowerCase().endsWith('.model'));
+  const allEntries = zip.getEntries();
+  if (allEntries.length > 150) {
+    throw new AppError(
+      'El archivo .3MF supera el máximo permitido de entradas internas',
+      400,
+      'INVALID_3D_MODEL'
+    );
+  }
+
+  let totalDeclaredBytes = 0;
+  for (const entry of allEntries) {
+    totalDeclaredBytes += Number(entry?.header?.size || 0);
+    if (totalDeclaredBytes > 50 * 1024 * 1024) {
+      throw new AppError(
+        'El archivo .3MF excede el tamaño máximo descomprimido permitido (50 MB)',
+        400,
+        'INVALID_3D_MODEL'
+      );
+    }
+  }
+
+  const modelEntries = allEntries.filter(
+    (entry) => !entry.isDirectory && entry.entryName.toLowerCase().endsWith('.model')
+  );
 
   if (modelEntries.length === 0) {
     throw new AppError(
@@ -253,8 +274,18 @@ function parse3mf(buffer) {
     return m ? m[1] : null;
   }
 
+  let cumulativeXmlBytes = 0;
   for (const entry of modelEntries) {
-    const xml = entry.getData().toString('utf8');
+    const entryBuf = entry.getData();
+    cumulativeXmlBytes += entryBuf.length;
+    if (cumulativeXmlBytes > 50 * 1024 * 1024) {
+      throw new AppError(
+        'El archivo .3MF excede el límite de tamaño descomprimido (50 MB)',
+        400,
+        'INVALID_3D_MODEL'
+      );
+    }
+    const xml = entryBuf.toString('utf8');
     const unitMatch = xml.match(/<model[^>]*\bunit=["']([a-zA-Z]+)["']/i);
     const unitKey = unitMatch ? unitMatch[1].toLowerCase() : 'millimeter';
     const scale = UNIT_TO_MM[unitKey] || 1;

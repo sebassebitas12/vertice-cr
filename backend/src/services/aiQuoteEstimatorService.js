@@ -283,9 +283,18 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
   let costUsd = 0;
   let usedLlm = false;
 
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
   const canUseLlm =
-    (Boolean(env.deepseekApiKey) || Boolean(env.geminiApiKey)) &&
-    (await isMonthlyBudgetAvailable());
+    aiActive &&
+    budgetOk &&
+    (Boolean(env.deepseekApiKey) || Boolean(env.geminiApiKey));
 
   if (canUseLlm) {
     const attachmentsSummary = (quoteRequest.attachments || []).map((a) => ({
@@ -338,7 +347,7 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
   const polymerRateCrcG = Number(
     polymerRates[estimate.suggestedPolymer] || DEFAULT_POLYMER_RATES[estimate.suggestedPolymer] || 18
   );
-  const machineRateCrcHour = Number(settings?.machine_rate_crc_hour || 1150);
+  const machineRateCrcHour = Number(settings?.machine_rate_crc_hour || 1800);
 
   const previewTotals = calculateQuoteTotals({
     polymer: estimate.suggestedPolymer,

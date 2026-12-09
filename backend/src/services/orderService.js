@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { Op } = require('sequelize');
+const { Op, literal } = require('sequelize');
 const {
   sequelize,
   Order,
@@ -41,6 +41,32 @@ const ORDER_TRANSITIONS = {
   ENTREGADO: [],
   CANCELADO: [],
 };
+
+const POLYMER_TIER_SURCHARGE_CRC = {
+  'PLA+': 0,
+  PLA: 0,
+  PETG: 1500,
+  ASA: 2400,
+};
+
+function getPolymerSurchargeCrc(basePolymer, targetPolymer) {
+  const normBase = String(basePolymer || 'PLA+').toUpperCase() === 'PLA'
+    ? 'PLA+'
+    : String(basePolymer || 'PLA+').toUpperCase();
+  const normTarget = String(targetPolymer || normBase).toUpperCase() === 'PLA'
+    ? 'PLA+'
+    : String(targetPolymer || normBase).toUpperCase();
+  if (
+    !(normBase in POLYMER_TIER_SURCHARGE_CRC) ||
+    !(normTarget in POLYMER_TIER_SURCHARGE_CRC)
+  ) {
+    return 0;
+  }
+  return Math.max(
+    0,
+    POLYMER_TIER_SURCHARGE_CRC[normTarget] - POLYMER_TIER_SURCHARGE_CRC[normBase]
+  );
+}
 
 function generateOrderCode() {
   const year = new Date().getFullYear();
@@ -208,27 +234,35 @@ async function deductOrderSuppliesInTransaction(order, actorId, transaction) {
       }
     }
   }
+  return lowStockEvents;
+}
 
-  if (lowStockEvents.length > 0) {
+async function dispatchLowStockAlertsAfterCommit(lowStockEvents, orderCode) {
+  if (!Array.isArray(lowStockEvents) || lowStockEvents.length === 0) return;
+  try {
     const n8nWebhookService = require('./n8nWebhookService');
-    const settings = await WorkshopSetting.findOne({ transaction }).catch(() => null);
-    if (!settings || settings.notify_low_stock !== false) {
-      for (const sup of lowStockEvents) {
-        n8nWebhookService.dispatchN8nEventAsync({
-          workflowCode: 'WF-02',
-          eventName: 'STOCK_LOW_ALERT',
-          payload: {
-            supplyId: sup.id,
-            sku: sup.sku,
-            name: sup.name,
-            stockQty: Number(sup.stock_qty || 0),
-            minStock: Number(sup.min_stock || 0),
-            costCrc: Number(sup.cost_crc || 0),
-            trigger: `ORDER_SALE:${order.order_code}`,
-          },
-        });
-      }
+    const settings = await WorkshopSetting.findOne().catch(() => null);
+    if (settings && settings.notify_low_stock === false) return;
+    for (const sup of lowStockEvents) {
+      const stockQty = Number(sup.stock_qty ?? sup.stockQty ?? 0);
+      n8nWebhookService.dispatchN8nEventAsync({
+        workflowCode: 'WF-02',
+        eventName: 'STOCK_LOW_ALERT',
+        payload: {
+          supplyId: sup.id,
+          sku: sup.sku,
+          name: sup.name,
+          polymer: sup.polymer || sup.supply_type || sup.supplyType || 'INSUMO',
+          stockQty,
+          minStock: Number(sup.min_stock ?? sup.minStock ?? 0),
+          costCrc: Number(sup.cost_crc ?? sup.costCrc ?? 0),
+          urgency: stockQty <= 1 ? 'CRITICO' : 'BAJO',
+          trigger: `ORDER_SALE:${orderCode}`,
+        },
+      });
     }
+  } catch {
+    // No frena la respuesta al cliente
   }
 }
 
@@ -260,13 +294,29 @@ async function markQuoteAcceptedInTransaction(quoteId, transaction) {
     transaction,
     lock: transaction.LOCK.UPDATE,
   });
-  if (quote) {
-    await quote.update({ status: 'ACEPTADA' }, { transaction });
-    await QuoteRequest.update(
-      { status: 'APROBADA' },
-      { where: { id: quote.request_id }, transaction }
+  if (!quote) {
+    throw new AppError('La cotización asociada ya no existe', 404, 'QUOTE_NOT_FOUND');
+  }
+  if (quote.status === 'ACEPTADA') {
+    throw new AppError('Esta cotización ya fue pagada anteriormente', 409, 'QUOTE_ALREADY_PAID');
+  }
+  if (quote.status !== 'ENVIADA') {
+    throw new AppError('La cotización asociada ya no está vigente para pago', 400, 'QUOTE_NOT_PAYABLE');
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  if (quote.valid_until && String(quote.valid_until) < today) {
+    await quote.update({ status: 'VENCIDA' }, { transaction });
+    throw new AppError(
+      'Esta cotización venció antes de completar el pago; solicitá una actualización al taller',
+      400,
+      'QUOTE_EXPIRED'
     );
   }
+  await quote.update({ status: 'ACEPTADA' }, { transaction });
+  await QuoteRequest.update(
+    { status: 'APROBADA' },
+    { where: { id: quote.request_id }, transaction }
+  );
 }
 
 async function createCheckoutOrder({
@@ -364,6 +414,20 @@ async function createCheckoutOrder({
       );
     }
 
+    const existingActiveOrder = await Order.findOne({
+      where: {
+        quote_id: activeQuote.id,
+        status: { [Op.ne]: 'CANCELADO' },
+      },
+    });
+    if (existingActiveOrder) {
+      throw new AppError(
+        `Ya tenés un pedido activo (${existingActiveOrder.order_code}) para esta cotización. Podés gestionarlo desde Mis pedidos.`,
+        409,
+        'QUOTE_ORDER_ALREADY_EXISTS'
+      );
+    }
+
     quoteRow = activeQuote;
     const lotPrice = Number(activeQuote.total_crc);
     subtotalCrc = lotPrice;
@@ -417,10 +481,23 @@ async function createCheckoutOrder({
         if (!product) {
           throw new AppError('Pieza 3D no disponible', 404, 'PRODUCT_NOT_FOUND');
         }
-        const unitPrice = Number(product.base_price_crc);
-        const variantLabel = rawItem.variantLabel
-          ? ` (${String(rawItem.variantLabel).slice(0, 40)})`
+        const requestedPolymer = rawItem.polymer
+          ? String(rawItem.polymer).trim().slice(0, 24)
+          : rawItem.variantLabel
+            ? String(rawItem.variantLabel).split('·')[0].trim().slice(0, 24)
+            : product.default_polymer;
+        const surcharge = getPolymerSurchargeCrc(product.default_polymer, requestedPolymer);
+        const unitPrice = Number(product.base_price_crc) + surcharge;
+        const cleanColor = rawItem.colorName
+          ? String(rawItem.colorName).trim().slice(0, 40)
           : '';
+        const variantParts = [requestedPolymer, cleanColor].filter(Boolean);
+        const variantLabel =
+          variantParts.length > 0
+            ? ` (${variantParts.join(' · ').slice(0, 60)})`
+            : rawItem.variantLabel
+              ? ` (${String(rawItem.variantLabel).slice(0, 60)})`
+              : '';
         subtotalCrc += unitPrice * qty;
         resolvedItems.push({
           item_kind: 'PRODUCT_3D',
@@ -535,11 +612,24 @@ async function createCheckoutOrder({
       }
 
       if (campaignId) {
-        await Campaign.increment('uses_count', {
-          by: 1,
-          where: { id: campaignId },
-          transaction,
-        });
+        const [updatedCampaigns] = await Campaign.update(
+          { uses_count: literal('uses_count + 1') },
+          {
+            where: {
+              id: campaignId,
+              status: 'APPROVED',
+              [Op.or]: [{ max_uses: null }, literal('uses_count < max_uses')],
+            },
+            transaction,
+          }
+        );
+        if (!updatedCampaigns) {
+          throw new AppError(
+            'Este cupón alcanzó su límite de usos disponibles',
+            400,
+            'COUPON_EXHAUSTED'
+          );
+        }
       }
 
       await Payment.create(
@@ -611,22 +701,49 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
   if (!orderPrecheck || orderPrecheck.user_id !== userId) {
     throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
   }
+  if (orderPrecheck.status !== 'PENDIENTE_PAGO') {
+    throw new AppError(
+      'Este pedido ya no está pendiente de pago',
+      400,
+      'ORDER_NOT_PENDING'
+    );
+  }
 
   const pendingPay = (orderPrecheck.payments || []).find(
     (p) => p.method === 'PAYPAL_SANDBOX' && p.status === 'PENDIENTE'
   );
-  if (!pendingPay) {
+  if (!pendingPay || !pendingPay.external_ref) {
     throw new AppError(
       'Este pedido no tiene un pago PayPal pendiente',
       400,
       'NO_PENDING_PAYPAL'
     );
   }
+  if (paypalOrderId && String(paypalOrderId).trim() !== String(pendingPay.external_ref)) {
+    throw new AppError(
+      'La orden de PayPal no corresponde a este pedido',
+      400,
+      'PAYPAL_ORDER_MISMATCH'
+    );
+  }
 
-  const targetPaypalId = paypalOrderId || pendingPay.external_ref;
+  const targetPaypalId = pendingPay.external_ref;
   const captureResult = await paypalService.capturePayPalOrder(targetPaypalId);
 
-  return sequelize.transaction(async (transaction) => {
+  const expectedUsd = Number(orderPrecheck.total_usd || 0);
+  if (
+    captureResult.capturedCurrency !== 'USD' ||
+    captureResult.capturedAmountUsd + 0.02 < expectedUsd
+  ) {
+    throw new AppError(
+      'El monto capturado en PayPal no coincide con el total del pedido',
+      400,
+      'PAYPAL_AMOUNT_MISMATCH'
+    );
+  }
+
+  let capturedLowStock = [];
+  const formattedOrder = await sequelize.transaction(async (transaction) => {
     const order = await Order.findByPk(orderId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -635,6 +752,21 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+
+    if (!order || order.status !== 'PENDIENTE_PAGO') {
+      throw new AppError(
+        'Este pedido ya fue procesado o cancelado',
+        409,
+        'ORDER_ALREADY_PROCESSED'
+      );
+    }
+    if (!payment || payment.status !== 'PENDIENTE') {
+      throw new AppError(
+        'Este pago PayPal ya fue capturado previamente',
+        409,
+        'PAYMENT_ALREADY_PROCESSED'
+      );
+    }
 
     await payment.update(
       {
@@ -646,7 +778,7 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
     );
 
     await order.update({ status: 'PAGADO' }, { transaction });
-    await deductOrderSuppliesInTransaction(order, userId, transaction);
+    capturedLowStock = await deductOrderSuppliesInTransaction(order, userId, transaction);
     await markQuoteAcceptedInTransaction(order.quote_id, transaction);
 
     await recordAudit({
@@ -656,7 +788,11 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
       actorId: userId,
       actorRole: 'cliente',
       ip,
-      afterData: { orderCode: order.order_code, captureId: captureResult.captureId },
+      afterData: {
+        orderCode: order.order_code,
+        captureId: captureResult.captureId,
+        capturedAmountUsd: captureResult.capturedAmountUsd,
+      },
       transaction,
     });
 
@@ -670,6 +806,9 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
 
     return formatOrder(fullOrder);
   });
+
+  await dispatchLowStockAlertsAfterCommit(capturedLowStock, formattedOrder.orderCode);
+  return formattedOrder;
 }
 
 async function resubmitSinpeProof({
@@ -700,6 +839,13 @@ async function resubmitSinpeProof({
 
       if (!order || order.user_id !== userId) {
         throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+      }
+      if (order.status !== 'PENDIENTE_PAGO') {
+        throw new AppError(
+          'Solo podés re-subir comprobante en pedidos que siguen pendientes de pago',
+          400,
+          'RESUBMIT_NOT_ALLOWED'
+        );
       }
 
       const payments = await Payment.findAll({
@@ -843,6 +989,12 @@ async function cancelMyPendingOrder({ userId, orderId, ip = null }) {
         transaction,
       }
     );
+    if (order.campaign_id) {
+      await Campaign.update(
+        { uses_count: literal('GREATEST(0, uses_count - 1)') },
+        { where: { id: order.campaign_id }, transaction }
+      );
+    }
 
     await recordAudit({
       eventCode: 'ORDER_CANCELLED_BY_CUSTOMER',
@@ -1083,7 +1235,8 @@ async function listAdminOrders({ stage, status, q } = {}) {
 }
 
 async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
-  return sequelize.transaction(async (transaction) => {
+  let verifiedLowStock = [];
+  const formattedOrder = await sequelize.transaction(async (transaction) => {
     const payment = await Payment.findByPk(paymentId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -1099,6 +1252,13 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+    if (!order || order.status !== 'PENDIENTE_PAGO') {
+      throw new AppError(
+        'No se puede aprobar un pago cuyo pedido ya no está pendiente de pago',
+        400,
+        'ORDER_NOT_PENDING'
+      );
+    }
 
     await payment.update(
       {
@@ -1111,7 +1271,7 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
     );
 
     await order.update({ status: 'PAGADO' }, { transaction });
-    await deductOrderSuppliesInTransaction(order, actorId, transaction);
+    verifiedLowStock = await deductOrderSuppliesInTransaction(order, actorId, transaction);
     await markQuoteAcceptedInTransaction(order.quote_id, transaction);
 
     await recordAudit({
@@ -1141,6 +1301,9 @@ async function verifySinpePayment({ paymentId, actorId, actorRole, ip }) {
     await attachOrderMedia([fullOrder], transaction);
     return formatOrder(fullOrder, { includeInternal: true });
   });
+
+  await dispatchLowStockAlertsAfterCommit(verifiedLowStock, formattedOrder.orderCode);
+  return formattedOrder;
 }
 
 async function rejectSinpePayment({ paymentId, reason, actorId, actorRole, ip }) {
@@ -1245,8 +1408,20 @@ async function advanceOrderStatus({
       { transaction }
     );
 
-    if (nextStatus === 'CANCELADO' && ['PAGADO', 'EN_PRODUCCION'].includes(beforeStatus)) {
-      await restoreOrderSuppliesInTransaction(order, actorId, transaction);
+    if (nextStatus === 'CANCELADO') {
+      await Payment.update(
+        { status: 'RECHAZADO' },
+        { where: { order_id: order.id, status: 'PENDIENTE' }, transaction }
+      );
+      if (beforeStatus === 'PENDIENTE_PAGO' && order.campaign_id) {
+        await Campaign.update(
+          { uses_count: literal('GREATEST(0, uses_count - 1)') },
+          { where: { id: order.campaign_id }, transaction }
+        );
+      }
+      if (['PAGADO', 'EN_PRODUCCION'].includes(beforeStatus)) {
+        await restoreOrderSuppliesInTransaction(order, actorId, transaction);
+      }
     }
 
     await recordAudit({

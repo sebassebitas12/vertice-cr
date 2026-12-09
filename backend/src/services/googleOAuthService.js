@@ -13,6 +13,7 @@ const {
 } = require('../utils/crypto');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
+const { acceptPendingTeamInvitationsForUser } = require('./settingsAdminService');
 const {
   signAccessToken,
   signMfaChallengeToken,
@@ -213,19 +214,21 @@ async function handleGoogleCallback({
           transaction,
         });
       }
-
-      user = await User.findByPk(user.id, {
-        include: [
-          {
-            model: Role,
-            as: 'roles',
-            attributes: ['code'],
-            through: { attributes: [] },
-          },
-        ],
-        transaction,
-      });
     }
+
+    await acceptPendingTeamInvitationsForUser(user, transaction);
+
+    user = await User.findByPk(user.id, {
+      include: [
+        {
+          model: Role,
+          as: 'roles',
+          attributes: ['code'],
+          through: { attributes: [] },
+        },
+      ],
+      transaction,
+    });
 
     if (!user.is_active) {
       throw new AppError('Cuenta inactiva', 403, 'ACCOUNT_INACTIVE');

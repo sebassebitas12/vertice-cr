@@ -26,7 +26,7 @@ import CustomSelect from '../components/ui/CustomSelect';
 import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { AdvisorSuggestedFilters, ExchangeRate, Product3D, Supply } from '../types/catalog';
-import { formatCrc, formatUsdFromCrc } from '../utils/format';
+import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
 
 type CatalogTab = 'all' | 'piezas' | 'insumos';
 type SortMode = 'popular' | 'price_asc' | 'price_desc';
@@ -332,6 +332,20 @@ export default function ShopPage() {
   });
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileFiltersOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileFiltersOpen]);
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false);
   const [advisorAutoPrompt, setAdvisorAutoPrompt] = useState<{ text: string; seq: number } | null>(
     null
@@ -858,7 +872,7 @@ export default function ShopPage() {
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -931,7 +945,7 @@ export default function ShopPage() {
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -1005,7 +1019,7 @@ export default function ShopPage() {
                     }`}
                   >
                     <span
-                      className="h-3 w-3 rounded-full ring-1 ring-white/20"
+                      className="h-3 w-3 rounded-full ring-1 ring-black/20 dark:ring-white/25"
                       style={{ backgroundColor: COLOR_SWATCH_MAP[col] ?? '#6e7480' }}
                     />
                     <span>{col}</span>
@@ -1271,7 +1285,7 @@ export default function ShopPage() {
                             {it.name}
                           </p>
                           <p className="truncate text-[11px] text-[var(--text-muted)]">
-                            {it.category} · {it.polymer ?? it.supplyType}
+                            {it.category} · {it.polymer ?? formatSupplyTypeLabel(it.supplyType)}
                           </p>
                         </div>
                         <span className="shrink-0 font-display text-xs font-bold text-[var(--accent)]">
@@ -1573,7 +1587,7 @@ export default function ShopPage() {
                         )}
 
                         <span className="absolute left-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                          {item.polymer ?? item.supplyType ?? '3D'}
+                          {item.polymer ?? (item.supplyType ? formatSupplyTypeLabel(item.supplyType) : '3D')}
                         </span>
 
                         {isSupply && (item.stockQty ?? 0) <= 0 ? (
@@ -1739,7 +1753,12 @@ export default function ShopPage() {
 
       {/* Cajón deslizable de filtros en móvil (390 px) */}
       {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEs ? 'Filtrar catálogo' : 'Filter catalog'}
+        >
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={() => setMobileFiltersOpen(false)}

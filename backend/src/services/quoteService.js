@@ -69,10 +69,27 @@ function formatQuote(q) {
   };
 }
 
+function formatQuoteForClient(q) {
+  return {
+    id: q.id,
+    versionNum: q.version_num,
+    quantity: q.quantity,
+    taxIvaCrc: Number(q.tax_iva_crc || 0),
+    totalCrc: Number(q.total_crc),
+    rateUsed: Number(q.rate_used),
+    clientNote: q.client_note || '',
+    status: q.status,
+    validUntil: q.valid_until,
+    createdAt: q.created_at,
+  };
+}
+
 function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
   const quotes = (reqRow.quotes || [])
     .slice()
     .sort((a, b) => b.version_num - a.version_num);
+
+  const mapQuote = includeInternal ? formatQuote : formatQuoteForClient;
 
   return {
     id: reqRow.id,
@@ -91,26 +108,12 @@ function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
     desiredPolymer: reqRow.desired_polymer,
     quantity: reqRow.quantity,
     dimensionsCm: reqRow.dimensions_cm || {},
-    aiNotes: reqRow.ai_notes || {},
+    aiNotes: includeInternal ? reqRow.ai_notes || {} : undefined,
     rejectionReason: reqRow.rejection_reason || null,
     status: reqRow.status,
     attachments: (reqRow.attachments || []).map(formatAttachment),
-    quotes: quotes.map((q) => {
-      const formatted = formatQuote(q);
-      if (!includeInternal) {
-        delete formatted.netProfitCrc;
-      }
-      return formatted;
-    }),
-    latestQuote: quotes[0]
-      ? (() => {
-          const formatted = formatQuote(quotes[0]);
-          if (!includeInternal) {
-            delete formatted.netProfitCrc;
-          }
-          return formatted;
-        })()
-      : null,
+    quotes: quotes.map(mapQuote),
+    latestQuote: quotes[0] ? mapQuote(quotes[0]) : null,
     createdAt: reqRow.created_at,
     updatedAt: reqRow.updated_at,
   };
@@ -470,10 +473,8 @@ async function computeParamsAndTotals(payload, reqRow) {
     }
   }
 
-  const polymerRateCrcG =
-    Number(payload.polymerRateCrcG) || Number(polymerRates[polymer]) || 20;
-  const machineRateCrcHour =
-    Number(payload.machineRateCrcHour) || Number(settings.machine_rate_crc_hour);
+  const polymerRateCrcG = Number(polymerRates[polymer]) || 20;
+  const machineRateCrcHour = Number(settings.machine_rate_crc_hour || 1800);
   const wastePct =
     payload.wastePct !== undefined
       ? Number(payload.wastePct)
@@ -871,7 +872,7 @@ async function getPayableQuoteByCode(code, userId) {
 
   return {
     quoteRequest: formatQuoteRequest(reqRow, { includeInternal: false }),
-    payableQuote: formatQuote(activeQuote),
+    payableQuote: formatQuoteForClient(activeQuote),
   };
 }
 
