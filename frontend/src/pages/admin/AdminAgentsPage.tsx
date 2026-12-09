@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  BarChart3,
   Bot,
+  Cpu,
   PauseCircle,
   PlayCircle,
   RefreshCw,
@@ -16,8 +18,11 @@ import {
   setCommercialAiPaused,
   setSecurityAlertsEnabled,
   type AiSecurityOverviewResponse,
+  type AiUsageInfo,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import { useAuth } from '../../context/AuthContext';
 
 type AgentsTab = 'roster' | 'activity' | 'alerts';
@@ -55,6 +60,7 @@ export default function AdminAgentsPage() {
 
   const [danteQ, setDanteQ] = useState('');
   const [danteAnswer, setDanteAnswer] = useState<string | null>(null);
+  const [danteUsage, setDanteUsage] = useState<AiUsageInfo | null>(null);
   const [danteBusy, setDanteBusy] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -139,6 +145,7 @@ export default function AdminAgentsPage() {
     try {
       const res = await askDanteSecurityChat(danteQ);
       setDanteAnswer(res.answer);
+      setDanteUsage(res.aiUsage || null);
       setDanteQ('');
     } catch (err) {
       setFeedback({
@@ -295,6 +302,11 @@ export default function AdminAgentsPage() {
           <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
             ${(data?.kpis.monthlyCostUsd ?? 0).toFixed(2)} / ${data?.kpis.monthlyBudgetUsd ?? 15}
           </p>
+          <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+            {(data?.kpis.totalTokens30d ?? 0).toLocaleString('es-CR')} tokens (
+            {(data?.kpis.totalTokensIn30d ?? 0).toLocaleString('es-CR')} in ·{' '}
+            {(data?.kpis.totalTokensOut30d ?? 0).toLocaleString('es-CR')} out)
+          </p>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
             <div
               className="h-full rounded-full bg-[var(--status-ok)]"
@@ -324,6 +336,120 @@ export default function AdminAgentsPage() {
           <p className="mt-1 text-xs text-[var(--text-muted)]">Sesiones aisladas en paralelo</p>
         </div>
       </section>
+
+      {/* Gráficos de consumo de tokens por agente y tendencia diaria */}
+      {data && (
+        <section className="mt-5 grid gap-5 lg:grid-cols-2">
+          <div className="matte-card rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
+                Tokens consumidos por agente (30 días)
+              </h2>
+              <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent)]" />
+                  Entrada (in)
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />
+                  Salida (out)
+                </span>
+              </div>
+            </div>
+
+            {(() => {
+              const maxTokens = Math.max(1, ...data.roster.map((r) => r.totalTokens30d || 0));
+              return (
+                <div className="mt-4 space-y-2.5">
+                  {data.roster.map((ag) => {
+                    const inPct = Math.round(((ag.tokensIn30d || 0) / maxTokens) * 100);
+                    const outPct = Math.round(((ag.tokensOut30d || 0) / maxTokens) * 100);
+                    return (
+                      <div key={ag.code} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate font-semibold text-[var(--text-primary)]">
+                            {ag.code} · {ag.name.split('·')[0].trim()}
+                            <span className="ml-1.5 font-mono text-[10px] font-normal text-[var(--text-muted)]">
+                              ({ag.lastModel})
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[var(--text-secondary)]">
+                            {(ag.totalTokens30d || 0).toLocaleString('es-CR')} tok · ${ag.costUsdMonth.toFixed(4)}
+                          </span>
+                        </div>
+                        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                          {inPct > 0 && (
+                            <div
+                              className="h-full bg-[var(--accent)] transition-all"
+                              style={{ width: `${inPct}%` }}
+                              title={`Entrada: ${ag.tokensIn30d.toLocaleString('es-CR')} tokens`}
+                            />
+                          )}
+                          {outPct > 0 && (
+                            <div
+                              className="h-full bg-sky-500 transition-all"
+                              style={{ width: `${outPct}%` }}
+                              title={`Salida: ${ag.tokensOut30d.toLocaleString('es-CR')} tokens`}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="matte-card rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <Activity className="h-4 w-4 text-[var(--accent)]" />
+                Tendencia diaria de tokens (últimos 14 días)
+              </h2>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                Total: {(data.kpis.totalTokens30d ?? 0).toLocaleString('es-CR')} tokens
+              </span>
+            </div>
+
+            {(() => {
+              const series = data.dailyTokenSeries || [];
+              const maxDay = Math.max(1, ...series.map((d) => d.totalTokens || 0));
+              return (
+                <div className="mt-4">
+                  <div className="flex h-44 items-end gap-1.5 border-b border-[var(--hairline)] pb-2">
+                    {series.map((d) => {
+                      const heightPct = d.totalTokens > 0 ? Math.max(6, Math.round((d.totalTokens / maxDay) * 100)) : 2;
+                      return (
+                        <div
+                          key={d.date}
+                          className="group relative flex h-full flex-1 flex-col items-center justify-end"
+                          title={`${d.label}: ${d.totalTokens.toLocaleString('es-CR')} tokens (${d.tokensIn} in / ${d.tokensOut} out) · ${d.tasks} tareas · $${d.costUsd.toFixed(4)}`}
+                        >
+                          <div
+                            className={`w-full max-w-[22px] rounded-t-md transition-all ${
+                              d.totalTokens > 0
+                                ? 'bg-[var(--accent)] group-hover:brightness-110'
+                                : 'bg-[var(--hairline)]'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)]">
+                    <span>{series[0]?.label || ''}</span>
+                    <span>{series[Math.floor(series.length / 2)]?.label || ''}</span>
+                    <span>{series[series.length - 1]?.label || ''}</span>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </section>
+      )}
 
       {/* Split 2 columnas: 8 Asistentes + Escudo Dante en vivo */}
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
@@ -366,6 +492,18 @@ export default function AdminAgentsPage() {
                         </p>
                         <p className="truncate text-[11px] text-[var(--text-muted)]">
                           {ag.roleDesc}
+                        </p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--text-secondary)]">
+                          <span className="inline-flex items-center gap-1 font-semibold text-[var(--accent)]">
+                            <Cpu className="h-3 w-3" />
+                            {ag.lastModel}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            {(ag.totalTokens30d || 0).toLocaleString('es-CR')} tokens ({(ag.tokensIn30d || 0).toLocaleString('es-CR')} in / {(ag.tokensOut30d || 0).toLocaleString('es-CR')} out)
+                          </span>
+                          <span>·</span>
+                          <span>{ag.tasks30d} tareas</span>
                         </p>
                       </div>
                     </div>
@@ -421,8 +559,8 @@ export default function AdminAgentsPage() {
                           </span>
                         </div>
                         <p className="mt-1 text-[var(--text-primary)]">{act.outputSummary}</p>
-                        <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                          {act.providerModel} · {act.latencyMs} ms ·{' '}
+                        <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
+                          {act.providerModel} · {(act.totalTokens || 0).toLocaleString('es-CR')} tokens ({(act.tokensIn || 0).toLocaleString('es-CR')} in / {(act.tokensOut || 0).toLocaleString('es-CR')} out) · ${act.costUsd.toFixed(4)} · {act.latencyMs} ms ·{' '}
                           {new Date(act.createdAt).toLocaleString('es-CR')}
                         </p>
                       </div>
@@ -500,8 +638,12 @@ export default function AdminAgentsPage() {
             </form>
 
             {danteAnswer && (
-              <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                {danteAnswer}
+              <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)] p-3.5 space-y-2">
+                <AiMarkdownText
+                  content={danteAnswer}
+                  className="text-xs leading-relaxed text-[var(--text-primary)]"
+                />
+                <AiUsageBadge usage={danteUsage} />
               </div>
             )}
           </div>

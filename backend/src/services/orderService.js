@@ -1034,13 +1034,26 @@ async function getDashboardSummary({ range = '7d' } = {}) {
     allSupplies,
     activeProductionOrders,
     readyOrders,
+    recentQuotesCount,
   ] = await Promise.all([
     Order.findAll({
       where: {
         created_at: { [Op.gte]: since },
         status: { [Op.in]: ['PAGADO', 'EN_PRODUCCION', 'LISTO', 'ENVIADO', 'ENTREGADO'] },
       },
-      attributes: ['total_crc'],
+      attributes: ['id', 'user_id', 'total_crc', 'delivery_method', 'quote_id'],
+      include: [
+        {
+          model: OrderItem,
+          as: 'items',
+          attributes: ['item_label', 'qty', 'unit_price_crc', 'item_kind'],
+        },
+        {
+          model: Payment,
+          as: 'payments',
+          attributes: ['method', 'status'],
+        },
+      ],
     }),
     Payment.findAll({
       where: { method: 'SINPE', status: 'PENDIENTE' },
@@ -1069,6 +1082,9 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       where: { status: 'LISTO' },
       attributes: ['id', 'order_code', 'delivery_method', 'created_at'],
     }),
+    QuoteRequest.count({
+      where: { created_at: { [Op.gte]: since } },
+    }),
   ]);
 
   const totalSalesCrc = paidOrders.reduce(
@@ -1084,6 +1100,68 @@ async function getDashboardSummary({ range = '7d' } = {}) {
   );
   const lowStockAlerts = allSupplies.filter((s) => s.stock_qty <= s.min_stock);
 
+  const uniqueBuyers = new Set();
+  let sinpeCount = 0;
+  let paypalCount = 0;
+  let correosCount = 0;
+  let pickupCount = 0;
+  let customQuotesOrdersCount = 0;
+  const itemAgg = new Map();
+
+  for (const ord of paidOrders) {
+    if (ord.user_id) uniqueBuyers.add(ord.user_id);
+    if (ord.quote_id) customQuotesOrdersCount += 1;
+    if (ord.delivery_method === 'CORREOS_CR') correosCount += 1;
+    else pickupCount += 1;
+
+    const approvedPay = (ord.payments || []).find((p) => p.status === 'CONFIRMADO') || (ord.payments || [])[0];
+    if (approvedPay?.method === 'PAYPAL') paypalCount += 1;
+    else if (approvedPay?.method === 'SINPE') sinpeCount += 1;
+
+    for (const it of ord.items || []) {
+      const label = String(it.item_label || 'Artículo').trim();
+      const qty = Number(it.qty || 1);
+      const lineTotal = qty * Number(it.unit_price_crc || 0);
+      const prev = itemAgg.get(label) || { label, qty: 0, totalCrc: 0 };
+      prev.qty += qty;
+      prev.totalCrc += lineTotal;
+      itemAgg.set(label, prev);
+    }
+  }
+
+  const topItems = [...itemAgg.values()]
+    .sort((a, b) => b.qty - a.qty || b.totalCrc - a.totalCrc)
+    .slice(0, 3);
+
+  const rangeLabel = range === '1d' ? 'hoy' : range === '30d' ? 'en los últimos 30 días' : 'en los últimos 7 días';
+  let narrative = '';
+  if (paidOrders.length === 0) {
+    narrative = `No hay pedidos confirmados ${rangeLabel}. ${
+      pendingSinpeCount > 0
+        ? `Tenés ${pendingSinpeCount} pago(s) SINPE por validar (₡${sinpePendingTotalCrc.toLocaleString('es-CR')})`
+        : 'Sin pagos SINPE pendientes'
+    } y ${recentQuotesCount} solicitud(es) de cotización recibidas en el período.`;
+  } else {
+    const payText =
+      sinpeCount > 0 && paypalCount > 0
+        ? `${sinpeCount} con SINPE Móvil y ${paypalCount} con PayPal`
+        : sinpeCount > 0
+        ? `mayoría por SINPE Móvil (${sinpeCount})`
+        : paypalCount > 0
+        ? `mayoría por PayPal (${paypalCount})`
+        : `${paidOrders.length} pagos confirmados`;
+    const delivText =
+      correosCount > 0 && pickupCount > 0
+        ? `${correosCount} por Correos CR y ${pickupCount} retiro(s) en Desamparados`
+        : correosCount > 0
+        ? `todos por Correos de Costa Rica (${correosCount})`
+        : `todos para retiro en taller (${pickupCount})`;
+    const topLabel = topItems.length > 0 ? topItems.map((t) => `${t.label} (${t.qty} ud.)`).join(', ') : 'pedidos variados';
+    narrative = `${uniqueBuyers.size || paidOrders.length} cliente(s) completaron ${paidOrders.length} pedido(s) por ₡${Math.round(totalSalesCrc).toLocaleString('es-CR')} ${rangeLabel}: ${payText}, con ${delivText}. Lo más movido: ${topLabel}.${
+      recentQuotesCount > 0 ? ` Además entraron ${recentQuotesCount} solicitud(es) de cotización (${customQuotesOrdersCount} convertida(s) a pedido).` : ''
+    }`;
+  }
+
   return {
     range,
     kpis: {
@@ -1093,6 +1171,17 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       sinpePendingTotalCrc,
       quotesPendingCount: pendingQuotesCount,
       lowStockCount: lowStockAlerts.length,
+    },
+    buyerSummary: {
+      narrative,
+      uniqueBuyersCount: uniqueBuyers.size,
+      quotesRequestedCount: recentQuotesCount,
+      customQuotesOrdersCount,
+      sinpeCount,
+      paypalCount,
+      correosCount,
+      pickupCount,
+      topItems,
     },
     lowStockAlerts: lowStockAlerts.slice(0, 8).map((s) => ({
       id: s.id,

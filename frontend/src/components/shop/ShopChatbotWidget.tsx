@@ -13,6 +13,7 @@ import { ApiError } from '../../api/client';
 import { usePreferences } from '../../context/PreferencesContext';
 import type { AdvisorResponse } from '../../types/catalog';
 import { formatCrc } from '../../utils/format';
+import AiMarkdownText from '../ui/AiMarkdownText';
 
 interface ChatMessage {
   id: string;
@@ -211,7 +212,14 @@ export default function ShopChatbotWidget() {
                       : 'rounded-tl-sm border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                   }`}
                 >
-                  <p className="whitespace-pre-line">{m.text}</p>
+                  {m.role === 'assistant' && !m.isError ? (
+                    <AiMarkdownText
+                      content={m.text}
+                      className="text-xs leading-relaxed text-[var(--text-primary)]"
+                    />
+                  ) : (
+                    <p className="whitespace-pre-line">{m.text}</p>
+                  )}
 
                   {m.response && m.response.products && m.response.products.length > 0 && (
                     <div className="mt-2.5 space-y-1.5 border-t border-[var(--hairline)] pt-2">

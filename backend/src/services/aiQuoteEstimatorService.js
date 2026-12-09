@@ -388,6 +388,13 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     agentName: 'Tomás · Calculador de Cotizaciones',
     humanReviewRequired: true,
     usedLlm,
+    aiUsage: {
+      model: providerModel,
+      tokensIn,
+      tokensOut,
+      totalTokens: tokensIn + tokensOut,
+      costUsd: Number(costUsd.toFixed(6)),
+    },
     suggestion: {
       ...estimate,
       suggestedSupplyId: matchingSupply?.id || null,

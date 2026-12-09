@@ -508,7 +508,16 @@ async function extractAndCreateInvoice({
     metadata: { invoiceId: row.id, haciendaVerified, extractionSource },
   });
 
-  return formatInvoice(row);
+  return {
+    ...formatInvoice(row),
+    aiUsage: {
+      model: extractionSource,
+      tokensIn: aiTokensIn,
+      tokensOut: aiTokensOut,
+      totalTokens: aiTokensIn + aiTokensOut,
+      costUsd: Number(aiCostUsd.toFixed(6)),
+    },
+  };
 }
 
 async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorRole, ip }) {

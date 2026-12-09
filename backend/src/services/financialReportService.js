@@ -366,6 +366,13 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
   return {
     agentCode: AGENT_CODE,
     agentName: 'Valeria · Analista de Márgenes',
+    aiUsage: {
+      model: providerModel,
+      tokensIn,
+      tokensOut,
+      totalTokens: tokensIn + tokensOut,
+      costUsd: Number(costUsd.toFixed(6)),
+    },
     summary: summaryText,
     bestCategory: bestCat || null,
     suggestedRateChange: {

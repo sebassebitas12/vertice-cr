@@ -94,15 +94,33 @@ async function getAiAndSecurityOverview() {
   ]);
 
   const byAgent = new Map();
+  const byDay = new Map();
   let totalTasks30d = 0;
   let monthlyCostUsd = 0;
+  let totalTokensIn30d = 0;
+  let totalTokensOut30d = 0;
   let blockedCount = 0;
   let latencySum = 0;
   let latencyCount = 0;
 
+  // Inicializar últimos 14 días para serie diaria continua
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+    const key = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('es-CR', { day: '2-digit', month: 'short' });
+    byDay.set(key, { date: key, label, tokensIn: 0, tokensOut: 0, totalTokens: 0, tasks: 0, costUsd: 0 });
+  }
+
+  const defaultModel = env.deepseekModel || 'deepseek-chat';
+
   for (const log of logs30d) {
     totalTasks30d += 1;
     const cost = Number(log.cost_usd || 0);
+    const tIn = Number(log.tokens_in || 0);
+    const tOut = Number(log.tokens_out || 0);
+    totalTokensIn30d += tIn;
+    totalTokensOut30d += tOut;
+
     if (new Date(log.created_at) >= startOfMonth) {
       monthlyCostUsd += cost;
     }
@@ -111,11 +129,33 @@ async function getAiAndSecurityOverview() {
       latencySum += Number(log.latency_ms);
       latencyCount += 1;
     }
-    const prev = byAgent.get(log.agent_code) || { count: 0, costUsd: 0, blocked: 0 };
+    const prev = byAgent.get(log.agent_code) || {
+      count: 0,
+      costUsd: 0,
+      blocked: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      lastModel: defaultModel,
+    };
     prev.count += 1;
     prev.costUsd += cost;
+    prev.tokensIn += tIn;
+    prev.tokensOut += tOut;
+    if (log.provider_model && prev.lastModel === defaultModel) {
+      prev.lastModel = log.provider_model;
+    }
     if (log.status === 'BLOCKED') prev.blocked += 1;
     byAgent.set(log.agent_code, prev);
+
+    const dayKey = new Date(log.created_at).toISOString().slice(0, 10);
+    const dayBucket = byDay.get(dayKey);
+    if (dayBucket) {
+      dayBucket.tokensIn += tIn;
+      dayBucket.tokensOut += tOut;
+      dayBucket.totalTokens += tIn + tOut;
+      dayBucket.tasks += 1;
+      dayBucket.costUsd += cost;
+    }
   }
 
   const commercialPaused = Boolean(settings?.ai_commercial_paused ?? false);
@@ -123,15 +163,31 @@ async function getAiAndSecurityOverview() {
   const monthlyBudgetUsd = Number(settings?.ai_monthly_budget_usd || env.aiAdvisorMonthlyBudgetUsd || 15);
 
   const roster = ROSTER_DEFINITIONS.map((def) => {
-    const stats = byAgent.get(def.code) || { count: 0, costUsd: 0, blocked: 0 };
+    const stats = byAgent.get(def.code) || {
+      count: 0,
+      costUsd: 0,
+      blocked: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      lastModel: defaultModel,
+    };
     return {
       ...def,
       active: def.alwaysOn ? true : !commercialPaused,
       tasks30d: stats.count,
+      tokensIn30d: stats.tokensIn,
+      tokensOut30d: stats.tokensOut,
+      totalTokens30d: stats.tokensIn + stats.tokensOut,
+      lastModel: stats.lastModel,
       costUsdMonth: Number(stats.costUsd.toFixed(4)),
       blocked30d: stats.blocked,
     };
   });
+
+  const dailyTokenSeries = [...byDay.values()].map((d) => ({
+    ...d,
+    costUsd: Number(d.costUsd.toFixed(4)),
+  }));
 
   const liveActivity = logs30d.slice(0, 20).map((l) => ({
     id: l.id,
@@ -140,6 +196,9 @@ async function getAiAndSecurityOverview() {
     status: l.status,
     inputSummary: l.input_summary,
     outputSummary: l.output_summary,
+    tokensIn: Number(l.tokens_in || 0),
+    tokensOut: Number(l.tokens_out || 0),
+    totalTokens: Number(l.tokens_in || 0) + Number(l.tokens_out || 0),
     latencyMs: l.latency_ms,
     costUsd: Number(l.cost_usd || 0),
     createdAt: l.created_at,
@@ -165,6 +224,9 @@ async function getAiAndSecurityOverview() {
       monthlyBudgetUsd,
       budgetUsedPct:
         monthlyBudgetUsd > 0 ? Math.min(100, Math.round((monthlyCostUsd / monthlyBudgetUsd) * 100)) : 0,
+      totalTokensIn30d,
+      totalTokensOut30d,
+      totalTokens30d: totalTokensIn30d + totalTokensOut30d,
       blockedCount,
       avgLatencySec:
         latencyCount > 0 ? Number((latencySum / latencyCount / 1000).toFixed(2)) : 0.4,
@@ -174,6 +236,7 @@ async function getAiAndSecurityOverview() {
       securityAlertsEnabled,
     },
     roster,
+    dailyTokenSeries,
     liveActivity,
     attackAlerts,
   };
@@ -324,6 +387,13 @@ async function askDanteSecurityAnalyst({ question, actorId, actorRole }) {
     agentCode: AGENT_CODE,
     agentName: 'Dante · Agente de Seguridad y Alertas',
     readOnly: true,
+    aiUsage: {
+      model: providerModel,
+      tokensIn,
+      tokensOut,
+      totalTokens: tokensIn + tokensOut,
+      costUsd: Number(costUsd.toFixed(6)),
+    },
     answer,
   };
 }

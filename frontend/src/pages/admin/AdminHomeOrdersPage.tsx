@@ -719,6 +719,22 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </button>
             </div>
           </div>
+
+          {mode === 'overview' && summary?.buyerSummary && (
+            <div className="mt-4 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                  Resumen de actividad de compradores
+                </span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {summary.buyerSummary.uniqueBuyersCount} cliente(s) · {summary.buyerSummary.quotesRequestedCount} cotización(es)
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {summary.buyerSummary.narrative}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Columna derecha solo en Resumen del taller */}

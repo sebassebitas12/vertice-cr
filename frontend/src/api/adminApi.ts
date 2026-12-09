@@ -65,6 +65,17 @@ export interface DashboardSummary {
     pickup: number;
     correos: number;
   };
+  buyerSummary?: {
+    narrative: string;
+    uniqueBuyersCount: number;
+    quotesRequestedCount: number;
+    customQuotesOrdersCount: number;
+    sinpeCount: number;
+    paypalCount: number;
+    correosCount: number;
+    pickupCount: number;
+    topItems: Array<{ label: string; qty: number; totalCrc: number }>;
+  };
 }
 
 export interface AdminOrderPayment {
@@ -397,11 +408,20 @@ export function getKardexExportCsvUrl() {
   return '/api/v1/admin/inventory/movements/export.csv';
 }
 
+export interface AiUsageInfo {
+  model: string;
+  tokensIn: number;
+  tokensOut: number;
+  totalTokens: number;
+  costUsd: number;
+}
+
 export interface QuoteAiEstimateResponse {
   agentCode: string;
   agentName: string;
   humanReviewRequired: boolean;
   usedLlm: boolean;
+  aiUsage?: AiUsageInfo;
   suggestion: {
     suggestedPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
     weightGrams: number;
@@ -437,6 +457,7 @@ export interface InventoryAssistantResponse {
   agentCode: string;
   agentName: string;
   usedLlm: boolean;
+  aiUsage?: AiUsageInfo;
   answer: string;
   metrics: {
     totalUnits: number;
@@ -631,6 +652,7 @@ export interface SupplierInvoice {
   extractedItems: SupplierInvoiceItem[];
   status: 'BORRADOR' | 'VALIDADA' | 'CONTABILIZADA' | 'RECHAZADA';
   fileUrl: string | null;
+  aiUsage?: AiUsageInfo;
   createdAt: string;
 }
 
@@ -726,6 +748,7 @@ export interface FinancialReportResponse {
 export interface ValeriaBriefResponse {
   agentCode: string;
   agentName: string;
+  aiUsage?: AiUsageInfo;
   summary: string;
   bestCategory: { label: string; marginPct: number; profitCrc: number } | null;
   suggestedRateChange: {
@@ -791,6 +814,8 @@ export interface AdminCampaign {
     headline: string;
     descriptionAndCta: string;
   };
+  tokensUsed?: number;
+  costUsd?: number;
   createdAt: string;
 }
 
@@ -854,8 +879,22 @@ export interface AiAgentRosterItem {
   alwaysOn: boolean;
   active: boolean;
   tasks30d: number;
+  tokensIn30d: number;
+  tokensOut30d: number;
+  totalTokens30d: number;
+  lastModel: string;
   costUsdMonth: number;
   blocked30d: number;
+}
+
+export interface AiDailyTokenPoint {
+  date: string;
+  label: string;
+  tokensIn: number;
+  tokensOut: number;
+  totalTokens: number;
+  tasks: number;
+  costUsd: number;
 }
 
 export interface AiSecurityOverviewResponse {
@@ -865,6 +904,9 @@ export interface AiSecurityOverviewResponse {
     monthlyCostUsd: number;
     monthlyBudgetUsd: number;
     budgetUsedPct: number;
+    totalTokensIn30d: number;
+    totalTokensOut30d: number;
+    totalTokens30d: number;
     blockedCount: number;
     avgLatencySec: number;
   };
@@ -873,6 +915,7 @@ export interface AiSecurityOverviewResponse {
     securityAlertsEnabled: boolean;
   };
   roster: AiAgentRosterItem[];
+  dailyTokenSeries: AiDailyTokenPoint[];
   liveActivity: Array<{
     id: string;
     agentCode: string;
@@ -880,6 +923,9 @@ export interface AiSecurityOverviewResponse {
     status: string;
     inputSummary: string;
     outputSummary: string;
+    tokensIn: number;
+    tokensOut: number;
+    totalTokens: number;
     latencyMs: number;
     costUsd: number;
     createdAt: string;
@@ -915,13 +961,16 @@ export function setSecurityAlertsEnabled(enabled: boolean) {
 }
 
 export function askDanteSecurityChat(question: string) {
-  return apiRequest<{ agentCode: string; agentName: string; readOnly: boolean; answer: string }>(
-    '/admin/ai/dante-chat',
-    {
-      method: 'POST',
-      body: JSON.stringify({ question }),
-    }
-  );
+  return apiRequest<{
+    agentCode: string;
+    agentName: string;
+    readOnly: boolean;
+    aiUsage?: AiUsageInfo;
+    answer: string;
+  }>('/admin/ai/dante-chat', {
+    method: 'POST',
+    body: JSON.stringify({ question }),
+  });
 }
 
 // Pantalla 17 · Configuración del Taller y Roles

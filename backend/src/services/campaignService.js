@@ -98,6 +98,8 @@ function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }) {
       headline: c.post_copy || fallbackKit.headline,
       descriptionAndCta: c.story_copy || fallbackKit.descriptionAndCta,
     },
+    tokensUsed: Number(c.tokens_used || 0),
+    costUsd: Number(c.cost_usd || 0),
     createdAt: c.created_at,
   };
 }
@@ -292,6 +294,13 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
   return {
     agentCode: AGENT_CODE,
     agentName: 'Lucas · Redactor de Campañas',
+    aiUsage: {
+      model: providerModel,
+      tokensIn,
+      tokensOut,
+      totalTokens: tokensIn + tokensOut,
+      costUsd: Number(costUsd.toFixed(6)),
+    },
     campaign: formatCampaign(campaign),
   };
 }
