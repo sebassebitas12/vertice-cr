@@ -83,6 +83,7 @@ test('solo confirma el correo cuando WF-01 confirma Gmail y el identificador coi
   jest.spyOn(N8nWebhookLog, 'create').mockResolvedValue({ id: 'log-fixture' });
   const fetch = jest.spyOn(global, 'fetch')
     .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"message":"Workflow was started"}' })
+    .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"message":"Workflow was started"}' })
     .mockImplementationOnce(async (_url, init) => ({
       ok: true,
       status: 200,
@@ -95,7 +96,7 @@ test('solo confirma el correo cuando WF-01 confirma Gmail y el identificador coi
     id: 'quote-fixture', quoteCode: 'COT-2026-A12F', customerEmail: 'test@example.invalid', totalCrc: 35000,
   });
   expect(notice).toEqual({ sent: true });
-  const { data } = JSON.parse(fetch.mock.calls[1][1].body);
+  const { data } = JSON.parse(fetch.mock.calls[2][1].body);
   expect(new URL(data.checkoutUrl).pathname).toBe('/checkout');
   expect(new URL(data.checkoutUrl).searchParams.get('quote')).toBe('COT-2026-A12F');
 });
@@ -110,9 +111,9 @@ test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de 
   const state = {};
   const runGuard = () => guard({ first: () => ({ json: { headers, body } }) }, { N8N_WEBHOOK_SECRET: 'fixture' }, () => state)[0].json;
   const event = runGuard();
-  expect(event).toMatchObject({ ok: true, isQuoteEmail: true, eventName: 'QUOTE_REQUEST_CREATED' });
+  expect(event).toMatchObject({ ok: true, isEmailEvent: true, eventName: 'QUOTE_REQUEST_CREATED' });
   expect(template(event, { VERTICE_ADMIN_EMAIL: 'taller@example.com' })[0].json.html).toContain('PETG');
-  const runConfirm = (gmail) => confirm({ first: () => ({ json: gmail }) }, () => ({ first: () => ({ json: event }) }), () => state)[0].json;
+  const runConfirm = (gmail) => confirm({ all: () => [{ json: gmail }] }, () => ({ first: () => ({ json: event }) }), () => state)[0].json;
   expect(runConfirm({ error: 'fixture' }).delivered).toBe(false);
   expect(runGuard().ok).toBe(true);
   expect(runConfirm({ id: 'gmail-fixture' })).toMatchObject({ delivered: true, eventId: 'fixture' });
@@ -124,20 +125,25 @@ test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de 
   expect(mail.html).toContain('/checkout?quote=COT-2026-A12F');
 });
 
-test('WF-01 usa solo el correo real del cliente y el correo configurado del taller', () => {
-  const customerTemplateNames = [
-    'Plantilla: Pago Confirmado',
-    'Plantilla: SINPE Rechazado',
-    'Plantilla: Avance de Pedido',
-    'Plantilla: SINPE en Espera',
-  ];
-  for (const name of customerTemplateNames) {
-    const code = workflow.nodes.find((node) => node.name === name).parameters.jsCode;
-    const render = new Function('$json', code);
-    expect(render({ data: { customerEmail: 'cliente@example.com' } })[0].json.to)
-      .toBe('cliente@example.com');
-    expect(() => render({ data: {} })).toThrow('Missing valid customer email');
-  }
+test('WF-01 usa el correo del cliente y el del taller para recibos y solicitudes', () => {
+  const paymentCode = workflow.nodes.find((node) => node.name === 'Plantilla: Pago Confirmado').parameters.jsCode;
+  const renderPayment = new Function('$json', '$env', paymentCode);
+  expect(renderPayment(
+    { data: { recipientRole: 'customer', customerEmail: 'cliente@example.com', orderCode: 'VCR-2026-A1' } },
+    { VERTICE_ADMIN_EMAIL: 'taller@example.com' }
+  )[0].json.to).toBe('cliente@example.com');
+  expect(renderPayment(
+    { data: { recipientRole: 'admin', customerEmail: 'cliente@example.com', orderCode: 'VCR-2026-A1' } },
+    { VERTICE_ADMIN_EMAIL: 'taller@example.com' }
+  )[0].json.to).toBe('taller@example.com');
+  expect(() => renderPayment({ data: { recipientRole: 'customer' } }, {}))
+    .toThrow('Missing valid customer email');
+
+  const readyCode = workflow.nodes.find((node) => node.name === 'Plantilla: Avance de Pedido').parameters.jsCode;
+  const renderReady = new Function('$json', readyCode);
+  expect(renderReady({ data: { customerEmail: 'cliente@example.com', status: 'LISTO' } })[0].json.to)
+    .toBe('cliente@example.com');
+  expect(() => renderReady({ data: {} })).toThrow('Missing valid customer email');
 
   const workshopCode = workflow.nodes.find((node) =>
     node.name.startsWith('Plantilla: Nueva')

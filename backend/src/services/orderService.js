@@ -354,13 +354,15 @@ async function createCheckoutOrder({
     if (existing.user_id !== userId) {
       throw new AppError('Idempotency-Key en conflicto', 409, 'IDEMPOTENCY_CONFLICT');
     }
-    const latestPay = (existing.payments || [])[0];
+    const pendingPaypal = (existing.payments || []).find(
+      (payment) => payment.method === 'PAYPAL_SANDBOX' && payment.status === 'PENDIENTE'
+    );
     return {
       idempotentReplay: true,
       order: formatOrder(existing),
       paypal:
-        latestPay?.method === 'PAYPAL_SANDBOX'
-          ? { orderId: latestPay.external_ref }
+        existing.status === 'PENDIENTE_PAGO' && pendingPaypal?.external_ref
+          ? { id: pendingPaypal.external_ref }
           : null,
     };
   }
@@ -419,10 +421,29 @@ async function createCheckoutOrder({
         quote_id: activeQuote.id,
         status: { [Op.ne]: 'CANCELADO' },
       },
+      include: [
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' },
+      ],
     });
     if (existingActiveOrder) {
+      const pendingPaypal = (existingActiveOrder.payments || []).find(
+        (payment) => payment.method === 'PAYPAL_SANDBOX' && payment.status === 'PENDIENTE'
+      );
+      if (
+        paymentMethod === 'PAYPAL_SANDBOX' &&
+        existingActiveOrder.status === 'PENDIENTE_PAGO' &&
+        pendingPaypal?.external_ref
+      ) {
+        return {
+          idempotentReplay: true,
+          order: formatOrder(existingActiveOrder),
+          paypal: { id: pendingPaypal.external_ref },
+          sinpeInfo: null,
+        };
+      }
       throw new AppError(
-        `Ya tenés un pedido activo (${existingActiveOrder.order_code}) para esta cotización. Podés gestionarlo desde Mis pedidos.`,
+        `Ya existe el pedido ${existingActiveOrder.order_code} para esta cotización. Continuá el pago o revisá el comprobante desde Mis pedidos.`,
         409,
         'QUOTE_ORDER_ALREADY_EXISTS'
       );

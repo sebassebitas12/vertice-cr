@@ -2,7 +2,7 @@
 
 Esta carpeta contiene los 3 flujos completos listos para importar en tu instancia de `n8n` (local en `http://localhost:5678` o en tu servidor de casa):
 
-1. `WF-01-notificaciones-pedidos-y-resumen.json` (23 nodos): verificación HMAC-SHA256, deduplicación idempotente por `eventId`, enrutamiento de cotizaciones y pedidos, plantillas HTML y resúmenes automáticos.
+1. `WF-01-notificaciones-pedidos-y-resumen.json` (21 nodos): verificación HMAC-SHA256, deduplicación idempotente por `eventId`, correos transaccionales de cotizaciones y pedidos, y resúmenes automáticos.
 2. `WF-02-alerta-stock-bajo.json` (10 nodos): verificación HMAC + idempotencia, cálculo automático de reposición sugerida en colones y separación entre alerta crítica (`<= 1 ud.`) y aviso regular de reposición.
 3. `WF-03-alerta-seguridad-dante.json` (10 nodos): verificación HMAC, sanitización OWASP (IP enmascarada, cero secretos), clasificación de amenaza (`BRUTE_FORCE_LOGIN`, `MALICIOUS_3D_OR_IMAGE`, `PROMPT_INJECTION` / bots) y alerta inmediata al correo admin.
 
@@ -15,3 +15,10 @@ Esta carpeta contiene los 3 flujos completos listos para importar en tu instanci
    - `N8N_BASE_URL` no lleva `/webhook/vertice-wf01`; el backend agrega esa ruta. La URL debe ser estable y accesible desde Railway. Un Quick Tunnel de Cloudflare cambia al reiniciarse y requiere actualizar Railway.
    - Las notificaciones al cliente usan únicamente el correo del perfil enviado por el backend. Si falta, WF-01 falla y lo registra; nunca envía a una cuenta de QA.
 4. Activá los 3 flujos en `n8n` y probalos desde `POST /api/v1/admin/webhooks/test`.
+
+## Correos transaccionales de WF-01
+- Una solicitud nueva avisa al taller (`QUOTE_REQUEST_CREATED`).
+- El presupuesto enviado avisa al cliente e incluye el enlace de pago (`QUOTE_SENT`).
+- Un pago confirmado genera dos entregas independientes del recibo: cliente y taller (`ORDER_PAID_PRODUCTION`). Cada destinatario tiene su propio `eventId` para poder reintentar su entrega sin duplicar la otra.
+- Al pasar el pedido a `LISTO`, el cliente recibe el aviso de entrega (`ORDER_READY`). No se envían correos por estados intermedios, SINPE en espera/rechazado ni por etapas posteriores.
+- Los resúmenes diarios y semanales siguen siendo automatizaciones separadas del seguimiento de pedidos.

@@ -11,7 +11,14 @@ const WORKFLOW_PATHS = {
 };
 
 const WEBHOOK_TIMEOUT_MS = 8000;
-const QUOTE_EMAIL_EVENTS = new Set(['QUOTE_REQUESTED', 'QUOTE_REQUEST_CREATED', 'QUOTE_SENT']);
+const EMAIL_EVENTS = new Set([
+  'QUOTE_REQUESTED',
+  'QUOTE_REQUEST_CREATED',
+  'QUOTE_SENT',
+  'ORDER_PAID_PRODUCTION',
+  'ORDER_READY',
+  'AUTH_EMAIL',
+]);
 
 function signWebhookPayload(rawBody, secret = env.n8nWebhookSecret) {
   const digest = crypto
@@ -74,11 +81,11 @@ async function sendSignedRequest(url, bodyObj, { workflowCode, eventId }) {
     const text = await res.text().catch(() => '');
     let ok = res.ok;
     let error = ok ? null : `HTTP ${res.status}`;
-    if (ok && workflowCode === 'WF-01' && QUOTE_EMAIL_EVENTS.has(bodyObj.eventName)) {
+    if (ok && workflowCode === 'WF-01' && EMAIL_EVENTS.has(bodyObj.eventName)) {
       let response;
       try { response = JSON.parse(text); } catch { response = null; }
       ok = response?.accepted === true && response?.delivered === true && response?.eventId === eventId;
-      if (!ok) error = 'WF-01 no confirmó el envío del correo de cotización';
+      if (!ok) error = 'WF-01 no confirmó la entrega del correo';
     }
     return {
       ok,
@@ -125,12 +132,22 @@ async function dispatchN8nEvent({
   let deliveryState = 'SKIPPED';
   let errorDetail = null;
   let responseSnippet = '';
+  let deliveryAttempts = 0;
 
   if (targetUrl && !env.isTest) {
-    const result = await sendSignedRequest(targetUrl, envelope, {
-      workflowCode,
-      eventId: resolvedEventId,
-    });
+    const maxAttempts = EMAIL_EVENTS.has(eventName) ? 2 : 1;
+    let result = null;
+    while (deliveryAttempts < maxAttempts) {
+      deliveryAttempts += 1;
+      result = await sendSignedRequest(targetUrl, envelope, {
+        workflowCode,
+        eventId: resolvedEventId,
+      });
+      if (result.ok || [400, 401, 403, 404].includes(result.httpStatus)) break;
+      if (deliveryAttempts < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
     httpStatus = result.httpStatus;
     deliveryState = result.ok ? 'SENT' : 'FAILED';
     errorDetail = result.error;
@@ -155,7 +172,7 @@ async function dispatchN8nEvent({
     workflow_code: workflowCode,
     event_name: eventName,
     http_status: httpStatus,
-    retry_count: 0,
+    retry_count: Math.max(0, deliveryAttempts - 1),
     payload_meta: {
       deliveryState,
       targetConfigured: Boolean(targetUrl),
