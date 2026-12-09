@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
   Download,
   FileBox,
@@ -755,9 +757,15 @@ export default function AdminQuotesPage() {
                   </span>
                   <span className="badge-success">Aplicada al formulario</span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                  {aiEstimate.suggestion.rationale}
-                </p>
+                <div className="mt-1.5">
+                  <AiMarkdownText
+                    content={aiEstimate.suggestion.rationale}
+                    className="text-xs leading-relaxed text-[var(--text-primary)]"
+                  />
+                </div>
+                <div className="mt-2">
+                  <AiUsageBadge usage={aiEstimate.aiUsage} />
+                </div>
                 <p className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                   <span>La IA nunca publica ni envía precios sola.</span>
                   <span className="font-semibold text-[var(--accent)]">Validación humana</span>

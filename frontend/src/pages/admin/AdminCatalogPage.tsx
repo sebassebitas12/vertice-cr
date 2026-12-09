@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
   Bot,
   Boxes,
@@ -712,9 +714,13 @@ export default function AdminCatalogPage() {
 
           {brunoData && (
             <div className="mt-3.5 space-y-3">
-              <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed text-[var(--text-primary)]">
-                {brunoData.answer}
-              </p>
+              <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-2">
+                <AiMarkdownText
+                  content={brunoData.answer}
+                  className="text-xs leading-relaxed text-[var(--text-primary)]"
+                />
+                <AiUsageBadge usage={brunoData.aiUsage} />
+              </div>
               {brunoData.reorderPlan.length > 0 && (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {brunoData.reorderPlan.slice(0, 6).map((item) => (

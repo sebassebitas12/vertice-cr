@@ -17,6 +17,8 @@ import {
   type AdminCampaignsResponse,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
@@ -437,6 +439,11 @@ export default function AdminCampaignsPage() {
 
           {selected ? (
             <>
+              <AiUsageBadge
+                fallbackModel="deepseek-chat"
+                fallbackTokens={selected.tokensUsed ?? 0}
+                fallbackCostUsd={selected.costUsd ?? 0}
+              />
               {(
                 [
                   ['url', '1. URL con rastreo UTM (pegala en Destino)', selected.metaKit.utmUrl],
@@ -469,9 +476,16 @@ export default function AdminCampaignsPage() {
                       )}
                     </button>
                   </div>
-                  <p className="break-words text-xs leading-relaxed text-[var(--text-primary)]">
-                    {value}
-                  </p>
+                  {key === 'url' ? (
+                    <p className="break-words text-xs leading-relaxed text-[var(--text-primary)]">
+                      {value}
+                    </p>
+                  ) : (
+                    <AiMarkdownText
+                      content={value}
+                      className="break-words text-xs leading-relaxed text-[var(--text-primary)]"
+                    />
+                  )}
                 </div>
               ))}
 

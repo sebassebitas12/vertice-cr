@@ -270,6 +270,13 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
     agentCode: AGENT_CODE,
     agentName: 'Bruno · Analista de Bodega',
     usedLlm,
+    aiUsage: {
+      model: providerModel,
+      tokensIn,
+      tokensOut,
+      totalTokens: tokensIn + tokensOut,
+      costUsd: Number(costUsd.toFixed(6)),
+    },
     answer,
     metrics: {
       totalUnits,

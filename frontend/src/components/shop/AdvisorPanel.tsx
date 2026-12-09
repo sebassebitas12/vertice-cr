@@ -5,6 +5,7 @@ import { askShopAdvisor } from '../../api/catalogApi';
 import { ApiError } from '../../api/client';
 import type { AdvisorResponse, AdvisorSuggestedFilters } from '../../types/catalog';
 import { formatCrc } from '../../utils/format';
+import AiMarkdownText from '../ui/AiMarkdownText';
 
 export interface PolymerGuideItem {
   readonly key: string;
@@ -256,9 +257,12 @@ export default function AdvisorPanel({
           {!loading && result && (
             <div className="rounded-2xl bg-[var(--bg-canvas)] p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-primary)]">
-                  {result.answer}
-                </p>
+                <div className="max-w-3xl">
+                  <AiMarkdownText
+                    content={result.answer}
+                    className="text-sm leading-relaxed text-[var(--text-primary)]"
+                  />
+                </div>
                 {result.recommendedPolymer && (
                   <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent)]">
                     {isEs ? 'Material sugerido:' : 'Suggested:'} {result.recommendedPolymer}

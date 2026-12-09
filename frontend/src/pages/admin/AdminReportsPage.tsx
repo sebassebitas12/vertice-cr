@@ -17,6 +17,8 @@ import {
   type ValeriaBriefResponse,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
@@ -293,7 +295,11 @@ export default function AdminReportsPage() {
 
         {valeria ? (
           <div className="mt-3 space-y-3">
-            <p className="text-xs leading-relaxed text-[var(--text-primary)]">{valeria.summary}</p>
+            <AiMarkdownText
+              content={valeria.summary}
+              className="text-xs leading-relaxed text-[var(--text-primary)]"
+            />
+            <AiUsageBadge usage={valeria.aiUsage} />
             {valeria.suggestedRateChange &&
               valeria.suggestedRateChange.suggestedCrcG !== valeria.suggestedRateChange.currentCrcG && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3 text-xs">

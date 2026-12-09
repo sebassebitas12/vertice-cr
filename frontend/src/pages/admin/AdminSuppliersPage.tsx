@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
   CheckCircle2,
   ExternalLink,
@@ -590,6 +591,10 @@ export default function AdminSuppliersPage() {
                       Tasa Hacienda: ₡{selected.exchangeRateUsed.toFixed(2)} / $1
                     </span>
                   )}
+                  <AiUsageBadge
+                    usage={selected.aiUsage}
+                    fallbackModel={selected.aiUsage ? undefined : 'AG-04 · Parser XML/PDF/IA'}
+                  />
                 </div>
               </div>
 
