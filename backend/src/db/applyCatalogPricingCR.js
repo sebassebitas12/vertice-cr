@@ -1,54 +1,55 @@
 const fs = require('fs');
 const path = require('path');
 const { sequelize, Product3D, Supply, WorkshopSetting } = require('../models');
+const { calculateQuoteTotals } = require('../services/quoteFormula');
 
-// Tabla de precios ajustada al mercado real de impresión 3D y filamentos en Costa Rica (2026)
-// Fuentes referenciales CR: impreso3dcr.com, pritonics/pritonic.com, capris.cr, electrocr.tech, steren.cr, cubeshopcr.com, centroniks.com, mercadolibre.co.cr
-const PRODUCT_PRICE_MAP = {
-  'P3D-001': { basePriceCrc: 5900, unitCostCrc: 2400 }, // Estuche Beyblade X 3-Slot
-  'P3D-002': { basePriceCrc: 3500, unitCostCrc: 1450 }, // Maceta Geométrica Low-Poly
-  'P3D-003': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Organizador Modular de Cables x3
-  'P3D-004': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Organizador Vertical Herramientas
-  'P3D-005': { basePriceCrc: 4900, unitCostCrc: 2050 }, // Soporte de Audífonos Pro
-  'P3D-009': { basePriceCrc: 6200, unitCostCrc: 2650 }, // Basurero Portavasos Auto ASA (4.5h ASA)
-  'P3D-012': { basePriceCrc: 5900, unitCostCrc: 2450 }, // Base Mano Rock PS5 / Xbox (4.1h PLA+)
-  'P3D-018': { basePriceCrc: 4200, unitCostCrc: 1750 }, // Carcasa Abatible Raspberry Pi / IoT (3.3h PETG)
-  'P3D-020': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Carcasa Protectora Arduino Uno R3 (2.3h PETG)
-  'P3D-021': { basePriceCrc: 3800, unitCostCrc: 1600 }, // Carcasa Raspberry Pi 5 Ventilador (2.6h PETG)
-  'P3D-026': { basePriceCrc: 6500, unitCostCrc: 2700 }, // Elevador Ergonómico Laptop (4.4h PETG)
-  'P3D-032': { basePriceCrc: 5500, unitCostCrc: 2250 }, // Florero Escultural Espiral 20 cm (4.2h PLA+ modo vaso)
-  'P3D-035': { basePriceCrc: 7500, unitCostCrc: 3150 }, // Gavetero Hexagonal The HIVE (5.5h PETG)
-  'P3D-036': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Engranaje Mecánico Reforzado ASA (1.8h ASA)
-  'P3D-037': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Dispensador Mecánico de Estaño (3.1h PETG)
-  'P3D-039': { basePriceCrc: 3600, unitCostCrc: 1500 }, // Soporte Manubrio Luz Bicicleta ASA (2.2h ASA)
-  'P3D-040': { basePriceCrc: 5900, unitCostCrc: 2450 }, // Maceta Autorriego Bicolor (4.5h PETG bicolor)
-  'P3D-041': { basePriceCrc: 4200, unitCostCrc: 1750 }, // Base Ajustable Nintendo Switch (2.9h PLA+)
-  'P3D-048': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Soporte Modular Llaves Allen (2.4h PETG)
-  'P3D-052': { basePriceCrc: 2500, unitCostCrc: 1050 }, // Soporte Plegable Celular (1.8h PLA+)
-  'P3D-055': { basePriceCrc: 7900, unitCostCrc: 3300 }, // Estación Doble Controles + Audífonos (5.4h PLA+)
-  'P3D-058': { basePriceCrc: 4200, unitCostCrc: 1750 }, // Mount Manubrio Cámara Acción ASA (2.6h ASA)
-  'P3D-067': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Placa Escritorio PyME Bicolor (2.8h PLA+ bicolor)
-  'P3D-070': { basePriceCrc: 3500, unitCostCrc: 1450 }, // Pulpo Articulado Flexi (2.3h PLA+)
-  'P3D-071': { basePriceCrc: 7500, unitCostCrc: 3150 }, // Florero Bicromático Texturizado (4.8h PLA+ bicolor)
-  'P3D-072': { basePriceCrc: 12500, unitCostCrc: 5500 }, // Lámpara Escritorio Escultural (6.5h PLA+ + kit LED)
-  'P3D-073': { basePriceCrc: 3900, unitCostCrc: 1600 }, // Figura Gato Low-Poly Bicolor (2.8h PLA+ bicolor)
-  'P3D-074': { basePriceCrc: 4900, unitCostCrc: 2050 }, // Soporte Pared Casco Moto / Bici (3.8h PETG)
-  'P3D-075': { basePriceCrc: 4800, unitCostCrc: 2050 }, // Portavasos Rejilla Auto ASA (3.2h ASA)
-  'P3D-076': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Soporte Pared Calibrador Vernier (1.9h PETG)
-  'P3D-077': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Soporte Pared Control Pro Gaming (1.7h PETG)
-  'P3D-078': { basePriceCrc: 1800, unitCostCrc: 750 },  // Cubo Fidget Infinito (1.6h PLA+)
-  'P3D-079': { basePriceCrc: 5500, unitCostCrc: 2300 }, // Atril Articulado Planetario (4.1h PETG)
-  'P3D-080': { basePriceCrc: 6900, unitCostCrc: 2900 }, // Brazo Articulado Modular Celular/Cámara (4.9h PETG)
-  'P3D-081': { basePriceCrc: 2500, unitCostCrc: 1050 }, // Mini Stand Llavero Pack x3 (2.1h PETG pack x3)
-  'P3D-082': { basePriceCrc: 2200, unitCostCrc: 900 },  // Carcasa Arduino Nano PETG (1.4h PETG)
-  'P3D-083': { basePriceCrc: 2900, unitCostCrc: 1200 }, // Soporte Anti-Sag GPU (1.9h PETG)
-  'P3D-084': { basePriceCrc: 2900, unitCostCrc: 1200 }, // Soporte Pared Headset Gamer (1.8h PETG)
-  'P3D-085': { basePriceCrc: 2800, unitCostCrc: 1150 }, // Gancho Bajo Escritorio Headset (1.7h PETG)
-  'P3D-086': { basePriceCrc: 3200, unitCostCrc: 1350 }, // Mouse Bungee Flexible PC Gamer (2.1h PETG)
-  'P3D-087': { basePriceCrc: 2200, unitCostCrc: 900 },  // Peines Organizadores Cables x6 (1.5h PETG pack x6)
-  'P3D-088': { basePriceCrc: 4500, unitCostCrc: 1850 }, // Bloque Retro Cartuchos Switch (3.1h PLA+ multicolor)
+const DEFAULT_WORKSHOP_RATES = {
+  machineRateCrcHour: 1800,
+  wastePct: 10,
+  marginPct: 35,
+  polymerRates: {
+    PLA: 18,
+    'PLA+': 20,
+    PETG: 22,
+    ABS: 23,
+    ASA: 28,
+    TPU: 30,
+  },
 };
 
+function computeProductQuote(product, rates = DEFAULT_WORKSHOP_RATES) {
+  const name = String(product.name || '');
+  const estHours = Number(product.est_hours || 2);
+  const polymer = String(product.default_polymer || 'PLA+').toUpperCase();
+
+  const isVase = /modo vaso/i.test(name);
+  const isBicolor = /bicolor|bicrom|retro/i.test(name);
+  const gramsPerHour = isVase ? 16 : isBicolor ? 26 : 24;
+  const weightGrams = Math.round(estHours * gramsPerHour);
+
+  // Catálogo ya modelado: CAD = 0, excepto P3D-072 que incluye kit eléctrico/LED luz cálida
+  const hardwareCostCrc = product.sku === 'P3D-072' ? 2500 : 0;
+  const polymerRateCrcG = rates.polymerRates[polymer] || rates.polymerRates['PLA+'] || 20;
+
+  const quote = calculateQuoteTotals({
+    weightGrams,
+    polymerRateCrcG,
+    wastePct: rates.wastePct,
+    printHours: estHours,
+    machineRateCrcHour: rates.machineRateCrcHour,
+    quantity: 1,
+    cadFixedCrc: hardwareCostCrc,
+    marginPct: rates.marginPct,
+  });
+
+  return {
+    basePriceCrc: quote.totalClientCrc,
+    unitCostCrc: quote.realCostCrc,
+    weightGrams,
+  };
+}
+
+// Insumos y repuestos ajustados al mercado real de Costa Rica (2026)
 const SUPPLY_PRICE_MAP = {
   'FIL-PLA-BLK-1KG': { priceCrc: 11900, costCrc: 7400 },
   'FIL-PLA-WHT-1KG': { priceCrc: 11900, costCrc: 7400 },
@@ -75,17 +76,17 @@ const SUPPLY_PRICE_MAP = {
   'REP-NEMA17-42MM': { priceCrc: 9500, costCrc: 5500 },
 };
 
-function syncManifestJson() {
+function syncManifestJson(rates = DEFAULT_WORKSHOP_RATES) {
   const manifestPath = path.resolve(__dirname, 'catalogManifest.approved.json');
-  if (!fs.existsSync(manifestPath)) return;
+  if (!fs.existsSync(manifestPath)) return {};
   const data = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const computedMap = {};
 
   for (const p of data.products3d || []) {
-    const next = PRODUCT_PRICE_MAP[p.sku];
-    if (next) {
-      p.base_price_crc = next.basePriceCrc;
-      p.unit_cost_crc = next.unitCostCrc;
-    }
+    const res = computeProductQuote(p, rates);
+    p.base_price_crc = res.basePriceCrc;
+    p.unit_cost_crc = res.unitCostCrc;
+    computedMap[p.sku] = res;
   }
   for (const s of data.supplies || []) {
     const next = SUPPLY_PRICE_MAP[s.sku];
@@ -95,7 +96,8 @@ function syncManifestJson() {
     }
   }
   fs.writeFileSync(manifestPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  console.log('[OK] catalogManifest.approved.json actualizado con precios reales CR.');
+  console.log('[OK] catalogManifest.approved.json actualizado con formula oficial de cotizacion.');
+  return computedMap;
 }
 
 async function applyToDatabase() {
@@ -103,8 +105,23 @@ async function applyToDatabase() {
   let updatedProducts = 0;
   let updatedSupplies = 0;
 
+  const ws = await WorkshopSetting.findByPk(1);
+  const rates = ws
+    ? {
+        machineRateCrcHour: Number(ws.machine_rate_crc_hour || 1800),
+        wastePct: Number(ws.default_waste_pct || 10),
+        marginPct: Number(ws.default_margin_pct || 35),
+        polymerRates: {
+          ...DEFAULT_WORKSHOP_RATES.polymerRates,
+          ...(ws.polymer_rates_crc || {}),
+        },
+      }
+    : DEFAULT_WORKSHOP_RATES;
+
+  const computedMap = syncManifestJson(rates);
+
   await sequelize.transaction(async (transaction) => {
-    for (const [sku, vals] of Object.entries(PRODUCT_PRICE_MAP)) {
+    for (const [sku, vals] of Object.entries(computedMap)) {
       const [count] = await Product3D.update(
         {
           base_price_crc: vals.basePriceCrc,
@@ -126,7 +143,6 @@ async function applyToDatabase() {
       updatedSupplies += count;
     }
 
-    const ws = await WorkshopSetting.findByPk(1, { transaction });
     if (ws && ws.sinpe_phone === '88452190') {
       await ws.update({ sinpe_phone: '00000000' }, { transaction });
       console.log('[OK] WorkshopSetting.sinpe_phone actualizado a 00000000.');
@@ -134,15 +150,16 @@ async function applyToDatabase() {
   });
 
   console.log(
-    `[OK] BD actualizada: ${updatedProducts} piezas 3D y ${updatedSupplies} insumos con precios reales CR.`
+    `[OK] BD actualizada: ${updatedProducts} piezas 3D (quoteFormula) y ${updatedSupplies} insumos.`
   );
   await sequelize.close();
 }
 
 async function main() {
-  syncManifestJson();
   if (process.argv.includes('--db')) {
     await applyToDatabase();
+  } else {
+    syncManifestJson();
   }
 }
 
