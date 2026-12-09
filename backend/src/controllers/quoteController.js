@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const quoteService = require('../services/quoteService');
+const n8nWebhookService = require('../services/n8nWebhookService');
 const { AppError } = require('../utils/errors');
 
 const createQuoteBodySchema = z.object({
@@ -58,6 +59,23 @@ async function createQuote(req, res, next) {
       photoFiles,
       model3dFile,
       ip: req.ip,
+    });
+
+    n8nWebhookService.dispatchN8nEventAsync({
+      workflowCode: 'WF-01',
+      eventName: 'QUOTE_REQUEST_CREATED',
+      payload: {
+        quoteRequestId: quoteRequest.id,
+        quoteCode: quoteRequest.code,
+        customerName: req.user.fullName || null,
+        customerEmail: req.user.email || null,
+        desiredPolymer: quoteRequest.desiredPolymer || 'A criterio del taller',
+        quantity: quoteRequest.quantity,
+        attachmentsCount: Array.isArray(quoteRequest.attachments)
+          ? quoteRequest.attachments.length
+          : 0,
+        description: quoteRequest.description,
+      },
     });
 
     return res.status(201).json({ quoteRequest });

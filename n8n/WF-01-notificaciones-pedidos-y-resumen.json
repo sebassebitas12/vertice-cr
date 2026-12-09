@@ -98,6 +98,13 @@
               },
               "renameOutput": true,
               "outputKey": "SINPE en Espera"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.eventName }}", "rightValue": "QUOTE_REQUEST_CREATED", "operator": { "type": "string", "operation": "equals" } }]
+              },
+              "renameOutput": true,
+              "outputKey": "Nueva Cotización"
             }
           ]
         },
@@ -158,6 +165,16 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1140, 580]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $json.data || {};\nconst code = d.quoteCode || 'Nueva solicitud';\nconst clientName = d.customerName || 'Cliente';\nconst clientEmail = d.customerEmail || 'No indicado';\nconst polymer = d.desiredPolymer || 'A criterio del taller';\nconst qty = Number(d.quantity || 1);\nconst attachments = Number(d.attachmentsCount || 0);\nconst desc = String(d.description || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));\nreturn [{ json: {\n  eventId: $json.eventId,\n  to: 'sebasseb2109@gmail.com',\n  noBcc: true,\n  subject: `Vértice CR · Nueva solicitud de cotización (${code})`,\n  html: `<div style=\"font-family:Inter,Arial,sans-serif;max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid #ff6a1f;border-radius:12px;padding:24px;color:#18181b\"><p style=\"margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#ff6a1f\">Vértice CR · Nueva solicitud</p><h2 style=\"margin:0 0 12px;font-size:20px;color:#18181b\">Entró la cotización ${code}</h2><div style=\"background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;padding:12px 14px;margin:12px 0;font-size:13px;color:#3f3f46\"><p style=\"margin:0 0 4px\"><strong>Cliente:</strong> ${clientName} (${clientEmail})</p><p style=\"margin:0 0 4px\"><strong>Cantidad:</strong> ${qty} ud(s). · <strong>Material:</strong> ${polymer}</p><p style=\"margin:0\"><strong>Adjuntos:</strong> ${attachments} archivo(s)</p></div><p style=\"margin:12px 0 16px;font-size:13px;line-height:1.6;color:#3f3f46;white-space:pre-line\">${desc}</p><p style=\"margin:0\"><a href=\"https://vertice-cr.up.railway.app/panel/cotizaciones\" style=\"display:inline-block;background:#ff6a1f;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 18px;border-radius:10px\">Abrir en Panel de Cotizaciones</a></p><p style=\"font-size:11px;color:#71717a;margin:20px 0 0;border-top:1px solid #f4f4f5;padding-top:12px\">Vértice CR · Taller de Impresión 3D · Desamparados, San José, Costa Rica</p></div>`\n} }];"
+      },
+      "id": "wf01-tpl-quote-new",
+      "name": "Plantilla: Nueva Cotización Recibida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 640]
     },
     {
       "parameters": {
@@ -348,6 +365,7 @@
         [{ "node": "Plantilla: Avance de Pedido", "type": "main", "index": 0 }],
         [{ "node": "Plantilla: Cotización Lista", "type": "main", "index": 0 }],
         [{ "node": "Plantilla: SINPE en Espera", "type": "main", "index": 0 }],
+        [{ "node": "Plantilla: Nueva Cotización Recibida", "type": "main", "index": 0 }],
         [{ "node": "Plantilla: Correo Cuenta / Auth", "type": "main", "index": 0 }]
       ]
     },
@@ -364,6 +382,9 @@
       "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: SINPE en Espera": {
+      "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
+    },
+    "Plantilla: Nueva Cotización Recibida": {
       "main": [[{ "node": "Enviar Correo Cliente (Gmail)", "type": "main", "index": 0 }]]
     },
     "Plantilla: Correo Cuenta / Auth": {

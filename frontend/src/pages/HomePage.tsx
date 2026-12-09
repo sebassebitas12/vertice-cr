@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Plus, RotateCcw } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Plus, RotateCcw } from 'lucide-react';
 import {
   fetchExchangeRate,
   fetchProducts,
@@ -321,7 +321,7 @@ export default function HomePage() {
                           <ArrowRight className="h-3.5 w-3.5" />
                         </span>
 
-                        <div className="absolute inset-x-0 bottom-5 px-5 pb-2">
+                        <div className="absolute inset-x-0 bottom-4 px-5">
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                             <div>
                               <h2 className="font-display text-lg sm:text-xl font-bold leading-snug text-white group-hover:underline">
@@ -344,26 +344,37 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                {/* 5 barras de progreso discretas en el borde inferior (área táctil amplia) */}
-                <div className="absolute inset-x-5 bottom-1.5 z-10 grid grid-cols-5 gap-1.5">
-                  {spotlightSlides.map((slide, idx) => (
+                {/* Flechas laterales para recorrer el carrusel */}
+                {spotlightSlides.length > 1 && (
+                  <>
                     <button
-                      key={slide.href}
                       type="button"
-                      aria-label={`Ver ${slide.title}`}
-                      onClick={() => setActiveSlideIdx(idx)}
-                      className="group/dot py-2 cursor-pointer"
+                      aria-label={isEs ? 'Producto anterior' : 'Previous product'}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setActiveSlideIdx((prev) =>
+                          prev === 0 ? spotlightSlides.length - 1 : prev - 1
+                        );
+                      }}
+                      className="absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-sm transition hover:border-[var(--accent)] hover:bg-[var(--accent)] cursor-pointer"
                     >
-                      <span
-                        className={`block h-1 rounded-full transition-all ${
-                          idx === activeSlideIdx
-                            ? 'bg-[#ff6a1f]'
-                            : 'bg-white/30 group-hover/dot:bg-white/60'
-                        }`}
-                      />
+                      <ChevronLeft className="h-5 w-5" />
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      aria-label={isEs ? 'Siguiente producto' : 'Next product'}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setActiveSlideIdx((prev) => (prev + 1) % spotlightSlides.length);
+                      }}
+                      className="absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-sm transition hover:border-[var(--accent)] hover:bg-[var(--accent)] cursor-pointer"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               <div className="matte-card aspect-[16/11] w-full rounded-2xl animate-pulse" />
