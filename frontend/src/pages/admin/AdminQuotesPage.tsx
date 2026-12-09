@@ -22,6 +22,7 @@ import {
   QUOTE_REJECTION_REASONS,
   refreshAdminExchangeRate,
   rejectAdminQuote,
+  resendAdminQuoteEmail,
   saveAdminQuoteDraft,
   sendAdminQuote,
   type AdminQuoteRequest,
@@ -354,8 +355,10 @@ export default function AdminQuotesPage() {
     try {
       const res = await sendAdminQuote(selected.id, buildPayload());
       setFeedback({
-        type: 'ok',
-        text: `Cotización ${selected.code} enviada al cliente por ${formatCrc(res.quote.totalCrc)}.`,
+        type: res.notification.sent ? 'ok' : 'err',
+        text: res.notification.sent
+          ? `Cotización ${selected.code} por ${formatCrc(res.quote.totalCrc)}. Gmail confirmó el envío al cliente.`
+          : `Cotización ${selected.code} lista para pagar. No se confirmó el correo. Podés reenviarlo desde Enviadas.`,
       });
       await loadData();
     } catch (err) {
@@ -363,6 +366,25 @@ export default function AdminQuotesPage() {
         type: 'err',
         text: err instanceof Error ? err.message : 'No pudimos enviar la cotización',
       });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResendQuoteEmail = async () => {
+    if (!selected) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const { notification } = await resendAdminQuoteEmail(selected.id);
+      setFeedback({
+        type: notification.sent ? 'ok' : 'err',
+        text: notification.sent
+          ? `Gmail confirmó el envío de la cotización ${selected.code}.`
+          : 'No se confirmó el correo de la cotización. Revisá la bitácora de webhooks antes de reintentar.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'No pudimos reenviar el correo.' });
     } finally {
       setSaving(false);
     }
@@ -599,6 +621,17 @@ export default function AdminQuotesPage() {
 
               {!isTerminal && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {selected.status === 'COTIZADA' && selected.latestQuote?.status === 'ENVIADA' && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleResendQuoteEmail}
+                      className="btn-ghost inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Reenviar correo
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowReject((v) => !v)}

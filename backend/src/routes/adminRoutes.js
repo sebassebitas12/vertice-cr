@@ -368,6 +368,12 @@ router.post(
   adminController.sendQuote
 );
 router.post(
+  '/quotes/:id/resend-email',
+  csrfProtection,
+  validateUuidParam('id'),
+  adminController.resendQuoteEmail
+);
+router.post(
   '/quotes/:id/new-version',
   csrfProtection,
   validateUuidParam('id'),

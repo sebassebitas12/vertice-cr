@@ -9,6 +9,8 @@ const {
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
+const { getLatestAiUsageByEntity } = require('./aiUsageHistoryService');
 const { validateImageBuffer } = require('../utils/fileValidator');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
@@ -55,7 +57,7 @@ async function extractInvoiceWithGemini(file) {
       ? 'image/webp'
       : 'image/jpeg';
 
-  const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+  const modelName = env.geminiModel;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
   )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -115,10 +117,18 @@ Reglas:
   );
   if (!res.ok) return null;
   const data = await res.json();
+  const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
+  const usage = {
+    modelName: data.modelVersion || modelName,
+    tokensIn,
+    tokensOut,
+    usageAvailable,
+    costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
+  };
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const raw = parts.map((p) => p.text || '').join('\n').trim();
   const obj = tryParseJsonBlock(raw);
-  if (!obj || typeof obj !== 'object') return null;
+  if (!obj || typeof obj !== 'object') return usage;
 
   const lines = Array.isArray(obj.lines)
     ? obj.lines
@@ -149,10 +159,7 @@ Reglas:
   const subtotalOrig =
     Number(obj.subtotalOrig || 0) || Math.max(0, totalOrig - taxOrig + discountOrig);
 
-  if (totalOrig <= 0 && lines.length === 0) return null;
-
-  const tokensIn = Number(data?.usageMetadata?.promptTokenCount || 0);
-  const tokensOut = Number(data?.usageMetadata?.candidatesTokenCount || 0);
+  if (totalOrig <= 0 && lines.length === 0) return usage;
 
   return {
     parsed: {
@@ -181,10 +188,7 @@ Reglas:
               },
             ],
     },
-    modelName,
-    tokensIn,
-    tokensOut,
-    costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
+    ...usage,
   };
 }
 
@@ -278,7 +282,7 @@ function suggestLineDestination(line, supplies) {
   return { action: 'CREATE_SUPPLY', supplyId: null };
 }
 
-function formatInvoice(row) {
+function formatInvoice(row, aiUsage = null) {
   return {
     id: row.id,
     supplierName: row.supplier_name,
@@ -296,6 +300,7 @@ function formatInvoice(row) {
     status: row.status,
     fileUrl: row.file_url,
     createdAt: row.created_at,
+    aiUsage,
   };
 }
 
@@ -309,7 +314,8 @@ async function listSupplierInvoices({ status = null } = {}) {
     order: [['created_at', 'DESC']],
     limit: 100,
   });
-  return rows.map(formatInvoice);
+  const usageByInvoice = await getLatestAiUsageByEntity(AGENT_CODE, 'invoiceId', rows.map((r) => r.id));
+  return rows.map((r) => formatInvoice(r, usageByInvoice.get(r.id)));
 }
 
 async function extractAndCreateInvoice({
@@ -330,6 +336,8 @@ async function extractAndCreateInvoice({
   let aiTokensIn = 0;
   let aiTokensOut = 0;
   let aiCostUsd = 0;
+  let aiModel = null;
+  let usageAvailable = true;
 
   if (file && file.buffer) {
     const ext = (file.originalname || '').split('.').pop()?.toLowerCase() || 'bin';
@@ -365,12 +373,16 @@ async function extractAndCreateInvoice({
         geminiResult = null;
       }
 
-      if (geminiResult?.parsed) {
-        parsed = geminiResult.parsed;
-        extractionSource = `gemini:${geminiResult.modelName}`;
+      if (geminiResult) {
+        aiModel = geminiResult.modelName;
         aiTokensIn = geminiResult.tokensIn;
         aiTokensOut = geminiResult.tokensOut;
         aiCostUsd = geminiResult.costUsd;
+        usageAvailable = geminiResult.usageAvailable;
+      }
+      if (geminiResult?.parsed) {
+        parsed = geminiResult.parsed;
+        extractionSource = `gemini:${geminiResult.modelName}`;
       } else {
         extractionSource = 'document-draft-elena';
         const fallbackTotal = Number(manual?.totalOrig || 0);
@@ -491,9 +503,9 @@ async function extractAndCreateInvoice({
     created_by: actorId || null,
   });
 
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
-    provider_model: extractionSource,
+    provider_model: aiModel || extractionSource,
     user_id: actorId || null,
     user_role: actorRole || 'taller',
     session_id: row.invoice_number || row.id,
@@ -505,19 +517,11 @@ async function extractAndCreateInvoice({
     steps_count: 1,
     latency_ms: Math.max(1, Date.now() - startedAt),
     status: 'OK',
-    metadata: { invoiceId: row.id, haciendaVerified, extractionSource },
-  });
-
-  return {
-    ...formatInvoice(row),
-    aiUsage: {
-      model: extractionSource,
-      tokensIn: aiTokensIn,
-      tokensOut: aiTokensOut,
-      totalTokens: aiTokensIn + aiTokensOut,
-      costUsd: Number(aiCostUsd.toFixed(6)),
-    },
+    metadata: { invoiceId: row.id, haciendaVerified, extractionSource, usageAvailable },
   };
+  await AiAgentLog.create(usageLog);
+
+  return formatInvoice(row, getLoggedAiUsage(usageLog));
 }
 
 async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorRole, ip }) {

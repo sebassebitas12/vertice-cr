@@ -32,6 +32,7 @@ import {
   updateAdminProduct,
   updateAdminSupply,
   uploadAdminCatalogImage,
+  type AiUsageInfo,
   type AdminProduct,
   type AdminSuppliesResponse,
   type AdminSupply,
@@ -152,6 +153,7 @@ export default function AdminCatalogPage() {
   const [newCategory, setNewCategory] = useState<string>(PRODUCT_CATEGORIES[3]);
   const [newEstHours, setNewEstHours] = useState(2);
   const [aiDrafting, setAiDrafting] = useState(false);
+  const [draftUsage, setDraftUsage] = useState<AiUsageInfo | null>(null);
 
   // Panel AG-05 Bruno (Analista de Bodega)
   const [brunoOpen, setBrunoOpen] = useState(false);
@@ -186,6 +188,7 @@ export default function AdminCatalogPage() {
 
   const closeCreateModal = useCallback(() => {
     setCreateOpen(false);
+    setDraftUsage(null);
     setModalError(null);
     setNewSku('');
     setNewName('');
@@ -448,10 +451,11 @@ export default function AdminCatalogPage() {
     setAiDrafting(true);
     setModalError(null);
     try {
-      const { draft } = await generateAdminProductAiDraft({
+      const { draft, aiUsage } = await generateAdminProductAiDraft({
         name: newName.trim(),
         notes: newDescription.trim() || undefined,
       });
+      setDraftUsage(aiUsage);
       if (!newSku.trim()) setNewSku(draft.sku);
       setNewCategory(draft.category);
       setNewPolymer(draft.defaultPolymer);
@@ -461,7 +465,7 @@ export default function AdminCatalogPage() {
       setNewPrice(draft.basePriceCrc);
       setFeedback({
         type: 'ok',
-        text: 'Ficha técnica completada con IA. Revisá el precio y subí una foto si deseás.',
+        text: 'Ficha técnica completada. Revisá el precio y subí una foto si deseás.',
       });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA');
@@ -1805,6 +1809,9 @@ export default function AdminCatalogPage() {
                   </button>
                 )}
               </div>
+              {draftUsage && tab === 'products' && (
+                <div className="mb-2"><AiUsageBadge usage={draftUsage} /></div>
+              )}
               <input
                 type="text"
                 required

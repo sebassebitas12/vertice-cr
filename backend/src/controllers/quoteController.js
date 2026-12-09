@@ -64,6 +64,7 @@ async function createQuote(req, res, next) {
     n8nWebhookService.dispatchN8nEventAsync({
       workflowCode: 'WF-01',
       eventName: 'QUOTE_REQUEST_CREATED',
+      eventId: `WF-01-QUOTE-REQUEST-${quoteRequest.id}`,
       payload: {
         quoteRequestId: quoteRequest.id,
         quoteCode: quoteRequest.code,

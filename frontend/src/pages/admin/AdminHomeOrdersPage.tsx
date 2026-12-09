@@ -32,6 +32,7 @@ import {
   type DashboardSummary,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { useAuth } from '../../context/AuthContext';
 import { formatCrc } from '../../utils/format';
@@ -733,6 +734,9 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {summary.buyerSummary.narrative}
               </p>
+              <div className="mt-2">
+                <AiUsageBadge usage={summary.buyerSummary.aiUsage} />
+              </div>
             </div>
           )}
         </section>

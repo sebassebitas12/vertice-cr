@@ -10,6 +10,7 @@ const {
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const { calculateQuoteTotals } = require('./quoteFormula');
 
 const DEFAULT_POLYMER_RATES = {
@@ -215,19 +216,19 @@ async function callDeepseek(userPrompt) {
   if (!res.ok) throw new Error(`DeepSeek HTTP ${res.status}`);
   const data = await res.json();
   const content = data?.choices?.[0]?.message?.content || '';
-  const tokensIn = Number(data?.usage?.prompt_tokens || 0);
-  const tokensOut = Number(data?.usage?.completion_tokens || 0);
+  const { tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data);
   return {
-    providerModel: env.deepseekModel,
+    providerModel: data.model || env.deepseekModel,
     raw: content,
     tokensIn,
     tokensOut,
+    usageAvailable,
     costUsd: (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000,
   };
 }
 
 async function callGemini(userPrompt) {
-  const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+  const modelName = env.geminiModel;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
   )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -247,13 +248,13 @@ async function callGemini(userPrompt) {
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const content = parts.map((p) => p.text || '').join('\n').trim();
-  const tokensIn = Number(data?.usageMetadata?.promptTokenCount || 0);
-  const tokensOut = Number(data?.usageMetadata?.candidatesTokenCount || 0);
+  const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
   return {
-    providerModel: modelName,
+    providerModel: data.modelVersion || modelName,
     raw: content,
     tokensIn,
     tokensOut,
+    usageAvailable,
     costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
   };
 }
@@ -281,6 +282,7 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let usageAvailable = true;
   let usedLlm = false;
 
   const {
@@ -316,14 +318,11 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       const llmRes = env.deepseekApiKey
         ? await callDeepseek(userPrompt)
         : await callGemini(userPrompt);
+      ({ providerModel, tokensIn, tokensOut, costUsd, usageAvailable } = llmRes);
       const parsed = tryParseJson(llmRes.raw);
       const checked = estimatorOutputSchema.safeParse(parsed);
       if (checked.success) {
         estimate = checked.data;
-        providerModel = llmRes.providerModel;
-        tokensIn = llmRes.tokensIn;
-        tokensOut = llmRes.tokensOut;
-        costUsd = llmRes.costUsd;
         usedLlm = true;
       }
     } catch {
@@ -362,7 +361,7 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     validityDays: estimate.validityDays,
   });
 
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
     provider_model: providerModel,
     user_id: actorId || null,
@@ -379,22 +378,18 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     metadata: {
       quoteRequestId: quoteRequest.id,
       usedLlm,
+      usageAvailable,
       suggestedSupplyId: matchingSupply?.id || null,
     },
-  });
+  };
+  await AiAgentLog.create(usageLog);
 
   return {
     agentCode: AGENT_CODE,
     agentName: 'Tomás · Calculador de Cotizaciones',
     humanReviewRequired: true,
     usedLlm,
-    aiUsage: {
-      model: providerModel,
-      tokensIn,
-      tokensOut,
-      totalTokens: tokensIn + tokensOut,
-      costUsd: Number(costUsd.toFixed(6)),
-    },
+    aiUsage: getLoggedAiUsage(usageLog),
     suggestion: {
       ...estimate,
       suggestedSupplyId: matchingSupply?.id || null,

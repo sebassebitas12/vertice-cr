@@ -1174,6 +1174,7 @@ async function getDashboardSummary({ range = '7d' } = {}) {
     },
     buyerSummary: {
       narrative,
+      aiUsage: { model: null, tokensIn: 0, tokensOut: 0, totalTokens: 0, costUsd: 0 },
       uniqueBuyersCount: uniqueBuyers.size,
       quotesRequestedCount: recentQuotesCount,
       customQuotesOrdersCount,

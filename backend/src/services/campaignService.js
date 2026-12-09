@@ -4,6 +4,9 @@ const { AiAgentLog, Campaign, Order } = require('../models');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getDeepseekTokens, getLoggedAiUsage } = require('../utils/aiUsage');
+const { getLatestAiUsageByEntity } = require('./aiUsageHistoryService');
+const { sequelize } = require('../config/database');
 
 const AGENT_CODE = 'AG-07';
 
@@ -70,7 +73,7 @@ function toUiCampaignStatus(dbStatus) {
   return 'ACTIVA';
 }
 
-function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }) {
+function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }, aiUsage = null) {
   const budgetCrc = Number(c.budget_crc || 0);
   const salesCrc = Number(attributed.salesCrc || 0);
   const roas = budgetCrc > 0 ? Math.round((salesCrc / budgetCrc) * 10) / 10 : null;
@@ -100,6 +103,7 @@ function formatCampaign(c, attributed = { ordersCount: 0, salesCrc: 0 }) {
     },
     tokensUsed: Number(c.tokens_used || 0),
     costUsd: Number(c.cost_usd || 0),
+    aiUsage,
     createdAt: c.created_at,
   };
 }
@@ -133,7 +137,8 @@ async function listCampaigns({ tab = 'active' } = {}) {
     attrMap.set(o.campaign_id, prev);
   }
 
-  const items = campaigns.map((c) => formatCampaign(c, attrMap.get(c.id)));
+  const usageByCampaign = await getLatestAiUsageByEntity(AGENT_CODE, 'campaignId', campaigns.map((c) => c.id));
+  const items = campaigns.map((c) => formatCampaign(c, attrMap.get(c.id), usageByCampaign.get(c.id)));
   const totalBudgetCrc = items.reduce((a, c) => a + c.budgetCrc, 0);
   const totalClicks = items.reduce((a, c) => a + c.clicksCount, 0);
   const totalOrders = items.reduce((a, c) => a + c.attributedOrdersCount, 0);
@@ -203,6 +208,7 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let usageAvailable = true;
 
   const {
     assertCommercialAiActive,
@@ -243,6 +249,9 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
       );
       if (res.ok) {
         const data = await res.json();
+        providerModel = data.model || env.deepseekModel;
+        ({ tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data));
+        costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
         const raw = data?.choices?.[0]?.message?.content || '';
         const m = raw.match(/\{[\s\S]*\}/);
         if (m) {
@@ -254,10 +263,6 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
               headline: String(parsed.headline).trim(),
               descriptionAndCta: String(parsed.descriptionAndCta || kit.descriptionAndCta).trim(),
             };
-            providerModel = env.deepseekModel;
-            tokensIn = Number(data?.usage?.prompt_tokens || 0);
-            tokensOut = Number(data?.usage?.completion_tokens || 0);
-            costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
           }
         }
       }
@@ -266,15 +271,7 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
     }
   }
 
-  await campaign.update({
-    ad_copy: kit.primaryText,
-    post_copy: kit.headline,
-    story_copy: kit.descriptionAndCta,
-    tokens_used: Number(campaign.tokens_used || 0) + tokensIn + tokensOut,
-    cost_usd: Number(campaign.cost_usd || 0) + costUsd,
-  });
-
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
     provider_model: providerModel,
     user_id: actorId || null,
@@ -288,20 +285,28 @@ async function generateMetaAdKitWithLucas({ campaignId, actorId, actorRole }) {
     steps_count: 1,
     latency_ms: Math.max(1, Date.now() - startedAt),
     status: 'OK',
-    metadata: { campaignId: campaign.id },
+    metadata: { campaignId: campaign.id, usageAvailable },
+  };
+  const updated = await sequelize.transaction(async (transaction) => {
+    const current = await Campaign.findByPk(campaignId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!current) throw new AppError('Campaña no encontrada', 404, 'CAMPAIGN_NOT_FOUND');
+    await current.update({
+      ad_copy: kit.primaryText,
+      post_copy: kit.headline,
+      story_copy: kit.descriptionAndCta,
+      tokens_used: Number(current.tokens_used || 0) + tokensIn + tokensOut,
+      cost_usd: Number(current.cost_usd || 0) + costUsd,
+    }, { transaction });
+    await AiAgentLog.create(usageLog, { transaction });
+    return current;
   });
+  const aiUsage = getLoggedAiUsage(usageLog);
 
   return {
     agentCode: AGENT_CODE,
     agentName: 'Lucas · Redactor de Campañas',
-    aiUsage: {
-      model: providerModel,
-      tokensIn,
-      tokensOut,
-      totalTokens: tokensIn + tokensOut,
-      costUsd: Number(costUsd.toFixed(6)),
-    },
-    campaign: formatCampaign(campaign),
+    aiUsage,
+    campaign: formatCampaign(updated, undefined, aiUsage),
   };
 }
 

@@ -1,7 +1,9 @@
 const { AppError } = require('../utils/errors');
-const { WorkshopSetting } = require('../models');
+const { AiAgentLog, WorkshopSetting } = require('../models');
+const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
+const { notifyQuoteReady } = require('../services/quoteNotificationService');
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
 const communityService = require('../services/communityService');
@@ -266,22 +268,28 @@ async function sendQuote(req, res, next) {
       req.body,
       actorCtx(req)
     );
-    n8nWebhookService.dispatchN8nEventAsync({
-      workflowCode: 'WF-01',
-      eventName: 'QUOTE_SENT',
-      payload: {
-        quoteRequestId: req.params.id,
-        quoteId: quote.id,
-        quoteCode: quote.quoteCode || null,
-        versionNum: quote.versionNum,
-        totalCrc: quote.totalCrc,
-        validUntil: quote.validUntil,
-        clientNote: quote.clientNote || '',
-        customerEmail: quote.customerEmail || null,
-        customerName: quote.customerName || null,
-      },
+    const notification = await notifyQuoteReady(req.params.id, quote);
+    res.status(200).json({ quote, notification });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resendQuoteEmail(req, res, next) {
+  try {
+    const request = await quoteService.getQuoteRequestDetail(req.params.id, { isStaff: true });
+    const quote = request.latestQuote;
+    if (request.status !== 'COTIZADA' || quote?.status !== 'ENVIADA' ||
+      !quote.validUntil || String(quote.validUntil) < new Date().toISOString().slice(0, 10)) {
+      throw new AppError('La cotización debe estar vigente para reenviar el correo', 400, 'QUOTE_NOT_PAYABLE');
+    }
+    const notification = await notifyQuoteReady(request.id, {
+      ...quote,
+      quoteCode: request.code,
+      customerEmail: request.customer?.email,
+      customerName: request.customer?.fullName,
     });
-    res.status(200).json({ quote });
+    res.status(200).json({ notification });
   } catch (err) {
     next(err);
   }
@@ -383,6 +391,7 @@ async function uploadCatalogImage(req, res, next) {
 
 async function generateProductAiDraft(req, res, next) {
   try {
+    const startedAt = Date.now();
     const { name, notes = '' } = req.body;
     const env = require('../config/env');
     const { safeExternalFetch } = require('../utils/ssrfGuard');
@@ -427,7 +436,7 @@ async function generateProductAiDraft(req, res, next) {
       .toUpperCase()
       .slice(0, 14);
 
-    let draft = {
+    const draft = {
       sku: `P3D-${skuBase || 'PIEZA'}-${Date.now().toString().slice(-3)}`,
       category: fallbackCategory,
       defaultPolymer: fallbackPolymer,
@@ -435,6 +444,12 @@ async function generateProductAiDraft(req, res, next) {
       estHours: 2.5,
       unitCostCrc: 4200,
       basePriceCrc: 9500,
+    };
+    let usageLog = {
+      provider_model: 'deterministic-catalog-draft',
+      tokens_in: 0,
+      tokens_out: 0,
+      cost_usd: 0,
     };
 
     const {
@@ -448,7 +463,7 @@ async function generateProductAiDraft(req, res, next) {
 
     if (env.geminiApiKey && aiActive && budgetOk) {
       try {
-        const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+        const modelName = env.geminiModel;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           modelName
         )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -473,6 +488,14 @@ Devolvé EXCLUSIVAMENTE JSON válido:
         );
         if (aiRes.ok) {
           const data = await aiRes.json();
+          const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
+          usageLog = {
+            provider_model: data.modelVersion || modelName,
+            tokens_in: tokensIn,
+            tokens_out: tokensOut,
+            cost_usd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
+            metadata: { usageAvailable },
+          };
           const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
           const m = raw.match(/\{[\s\S]*\}/);
           if (m) {
@@ -500,7 +523,21 @@ Devolvé EXCLUSIVAMENTE JSON válido:
       }
     }
 
-    res.status(200).json({ draft });
+    if (usageLog.metadata) {
+      const { actorId, actorRole } = actorCtx(req);
+      await AiAgentLog.create({
+        ...usageLog,
+        agent_code: 'CATALOG-DRAFT',
+        user_id: actorId,
+        user_role: actorRole,
+        input_summary: 'Solicitud de borrador de ficha de catálogo',
+        output_summary: 'Respuesta del asistente de catálogo',
+        latency_ms: Date.now() - startedAt,
+        status: 'OK',
+      });
+    }
+
+    res.status(200).json({ draft, aiUsage: getLoggedAiUsage(usageLog) });
   } catch (err) {
     next(err);
   }
@@ -1023,6 +1060,7 @@ module.exports = {
   downloadQuoteAttachment,
   saveQuoteDraft,
   sendQuote,
+  resendQuoteEmail,
   newQuoteVersion,
   rejectQuote,
   listSupplies,

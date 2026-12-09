@@ -15,6 +15,7 @@ const {
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getDeepseekTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 
 const AGENT_CODE = 'AG-06';
 
@@ -288,6 +289,7 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let usageAvailable = true;
 
   const {
     assertCommercialAiActive,
@@ -332,13 +334,12 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
       );
       if (res.ok) {
         const data = await res.json();
+        providerModel = data.model || env.deepseekModel;
+        ({ tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data));
+        costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
         const text = data?.choices?.[0]?.message?.content?.trim();
         if (text && text.length > 20) {
           summaryText = text;
-          providerModel = env.deepseekModel;
-          tokensIn = Number(data?.usage?.prompt_tokens || 0);
-          tokensOut = Number(data?.usage?.completion_tokens || 0);
-          costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
         }
       }
     } catch {
@@ -346,7 +347,7 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
     }
   }
 
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
     provider_model: providerModel,
     user_id: actorId || null,
@@ -360,19 +361,14 @@ async function runValeriaBrief({ range = '30d', actorId, actorRole }) {
     steps_count: 1,
     latency_ms: Math.max(1, Date.now() - startedAt),
     status: 'OK',
-    metadata: { range },
-  });
+    metadata: { range, usageAvailable },
+  };
+  await AiAgentLog.create(usageLog);
 
   return {
     agentCode: AGENT_CODE,
     agentName: 'Valeria · Analista de Márgenes',
-    aiUsage: {
-      model: providerModel,
-      tokensIn,
-      tokensOut,
-      totalTokens: tokensIn + tokensOut,
-      costUsd: Number(costUsd.toFixed(6)),
-    },
+    aiUsage: getLoggedAiUsage(usageLog),
     summary: summaryText,
     bestCategory: bestCat || null,
     suggestedRateChange: {

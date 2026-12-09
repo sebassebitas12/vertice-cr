@@ -439,11 +439,11 @@ export default function AdminCampaignsPage() {
 
           {selected ? (
             <>
-              <AiUsageBadge
-                fallbackModel="deepseek-chat"
-                fallbackTokens={selected.tokensUsed ?? 0}
-                fallbackCostUsd={selected.costUsd ?? 0}
-              />
+              {selected.aiUsage ? (
+                <AiUsageBadge usage={selected.aiUsage} />
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">Consumo de esta versión sin registro</p>
+              )}
               {(
                 [
                   ['url', '1. URL con rastreo UTM (pegala en Destino)', selected.metaKit.utmUrl],

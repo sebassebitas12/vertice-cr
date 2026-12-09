@@ -7,6 +7,7 @@ const {
   Supply,
 } = require('../models');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
+const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 
 const AGENT_CODE = 'AG-05';
 const PROVIDER_TIMEOUT_MS = 18000;
@@ -54,19 +55,19 @@ async function callDeepseek(userPrompt) {
   if (!res.ok) throw new Error(`DeepSeek HTTP ${res.status}`);
   const data = await res.json();
   const content = data?.choices?.[0]?.message?.content || '';
-  const tokensIn = Number(data?.usage?.prompt_tokens || 0);
-  const tokensOut = Number(data?.usage?.completion_tokens || 0);
+  const { tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data);
   return {
-    providerModel: env.deepseekModel,
+    providerModel: data.model || env.deepseekModel,
     text: String(content).trim(),
     tokensIn,
     tokensOut,
+    usageAvailable,
     costUsd: (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000,
   };
 }
 
 async function callGemini(userPrompt) {
-  const modelName = env.geminiModel || 'gemini-2.5-flash-lite';
+  const modelName = env.geminiModel;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
   )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -86,13 +87,13 @@ async function callGemini(userPrompt) {
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const content = parts.map((p) => p.text || '').join('\n').trim();
-  const tokensIn = Number(data?.usageMetadata?.promptTokenCount || 0);
-  const tokensOut = Number(data?.usageMetadata?.candidatesTokenCount || 0);
+  const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
   return {
-    providerModel: modelName,
+    providerModel: data.modelVersion || modelName,
     text: content,
     tokensIn,
     tokensOut,
+    usageAvailable,
     costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
   };
 }
@@ -191,6 +192,7 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd = 0;
+  let usageAvailable = true;
   let usedLlm = false;
 
   const {
@@ -232,12 +234,9 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
       const llmRes = env.deepseekApiKey
         ? await callDeepseek(userPrompt)
         : await callGemini(userPrompt);
+      ({ providerModel, tokensIn, tokensOut, costUsd, usageAvailable } = llmRes);
       if (llmRes.text && llmRes.text.length >= 12) {
         answer = llmRes.text;
-        providerModel = llmRes.providerModel;
-        tokensIn = llmRes.tokensIn;
-        tokensOut = llmRes.tokensOut;
-        costUsd = llmRes.costUsd;
         usedLlm = true;
       }
     } catch {
@@ -245,7 +244,7 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
     }
   }
 
-  await AiAgentLog.create({
+  const usageLog = {
     agent_code: AGENT_CODE,
     provider_model: providerModel,
     user_id: actorId || null,
@@ -261,22 +260,18 @@ async function runInventoryAssistant({ question = '', actorId, actorRole }) {
     status: 'OK',
     metadata: {
       usedLlm,
+      usageAvailable,
       lowOrCriticalCount: reorderPlan.length,
       investedTotalCrc: Math.round(investedTotalCrc),
     },
-  });
+  };
+  await AiAgentLog.create(usageLog);
 
   return {
     agentCode: AGENT_CODE,
     agentName: 'Bruno · Analista de Bodega',
     usedLlm,
-    aiUsage: {
-      model: providerModel,
-      tokensIn,
-      tokensOut,
-      totalTokens: tokensIn + tokensOut,
-      costUsd: Number(costUsd.toFixed(6)),
-    },
+    aiUsage: getLoggedAiUsage(usageLog),
     answer,
     metrics: {
       totalUnits,

@@ -591,10 +591,11 @@ export default function AdminSuppliersPage() {
                       Tasa Hacienda: ₡{selected.exchangeRateUsed.toFixed(2)} / $1
                     </span>
                   )}
-                  <AiUsageBadge
-                    usage={selected.aiUsage}
-                    fallbackModel={selected.aiUsage ? undefined : 'AG-04 · Parser XML/PDF/IA'}
-                  />
+                  {selected.aiUsage ? (
+                    <AiUsageBadge usage={selected.aiUsage} />
+                  ) : (
+                    <span className="text-xs text-[var(--text-muted)]">Consumo sin registro</span>
+                  )}
                 </div>
               </div>
 

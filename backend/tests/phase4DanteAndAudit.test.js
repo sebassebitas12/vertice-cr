@@ -1,7 +1,12 @@
-const { ROSTER_DEFINITIONS } = require('../src/services/aiDanteSecurityService');
+const { getAiAndSecurityOverview, ROSTER_DEFINITIONS } = require('../src/services/aiDanteSecurityService');
 const { maskIp, sanitizeAuditPayload } = require('../src/services/auditQueryService');
+const { AiAgentLog, WorkshopSetting } = require('../src/models');
+const { getLatestAiUsageByEntity } = require('../src/services/aiUsageHistoryService');
+const { getGeminiTokens } = require('../src/utils/aiUsage');
 
 describe('Fase 4 · Dante (AG-08) y Auditoría Inmutable OWASP A09', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   test('la plantilla de agentes IA incluye exactamente los 8 asistentes y Dante siempre activo', () => {
     expect(ROSTER_DEFINITIONS).toHaveLength(8);
     const dante = ROSTER_DEFINITIONS.find((a) => a.code === 'AG-08');
@@ -20,5 +25,42 @@ describe('Fase 4 · Dante (AG-08) y Auditoría Inmutable OWASP A09', () => {
     expect(sanitized.passwordHash).toBe('[OCULTO]');
     expect(sanitized.nested.apiKey).toBe('[OCULTO]');
     expect(sanitized.nested.ok).toBe(true);
+  });
+
+  test('el gráfico conserva el último modelo real al recibir ejecuciones automáticas', async () => {
+    const now = new Date();
+    jest.spyOn(WorkshopSetting, 'findByPk').mockResolvedValue(null);
+    jest.spyOn(AiAgentLog, 'findAll').mockResolvedValue([
+      { agent_code: 'AG-02', provider_model: 'vertice-tools-engine', created_at: now },
+      { agent_code: 'AG-02', provider_model: 'gemini:gemini-prueba', tokens_in: 40, tokens_out: 8, created_at: now },
+      { agent_code: 'AG-02', provider_model: 'otro-modelo', tokens_in: 30, tokens_out: 2, created_at: now },
+      { agent_code: 'AG-03', provider_model: 'deterministic-fdm-estimator', created_at: now },
+    ]);
+
+    const report = await getAiAndSecurityOverview();
+    expect(report.roster.find((agent) => agent.code === 'AG-02')).toMatchObject({
+      lastModel: 'gemini-prueba',
+      totalTokens30d: 80,
+    });
+    expect(report.roster.find((agent) => agent.code === 'AG-03').lastModel).toBeNull();
+  });
+
+  test('asigna el consumo vigente a cada versión guardada y conserva los valores históricos', async () => {
+    jest.spyOn(AiAgentLog, 'findAll').mockResolvedValue([
+      { provider_model: 'modelo-prueba', tokens_in: 20, tokens_out: 7, metadata: { campaignId: 'primera' } },
+      { provider_model: 'modelo-anterior', tokens_in: 90, tokens_out: 30, metadata: { campaignId: 'primera' } },
+      { provider_model: 'deterministic-meta-copywriter', metadata: { campaignId: 'segunda' } },
+    ]);
+
+    const usage = await getLatestAiUsageByEntity('AG-07', 'campaignId', ['primera', 'segunda']);
+    expect(usage.get('primera')).toMatchObject({ model: 'modelo-prueba', totalTokens: 27 });
+    expect(usage.get('segunda')).toMatchObject({ model: null, totalTokens: 0 });
+  });
+
+  test('incluye los tokens adicionales del proveedor y distingue consumo no informado', () => {
+    expect(getGeminiTokens({
+      usageMetadata: { promptTokenCount: 25, candidatesTokenCount: 10, thoughtsTokenCount: 5, totalTokenCount: 40 },
+    })).toEqual({ tokensIn: 25, tokensOut: 15, usageAvailable: true });
+    expect(getGeminiTokens({}).usageAvailable).toBe(false);
   });
 });
