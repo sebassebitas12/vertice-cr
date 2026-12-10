@@ -388,6 +388,49 @@ export function getAdminQuoteAttachmentUrl(requestId: string, attachmentId: stri
   return `/api/v1/admin/quotes/${requestId}/attachments/${attachmentId}`;
 }
 
+export type QuoteModelProvider = 'trellis2' | 'trellis';
+
+export interface QuoteModelChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface QuoteModelPreviewResponse {
+  attachment: AdminQuoteAttachment & {
+    generationUsage: {
+      providerModel: string;
+      tokensIn: number;
+      tokensOut: number;
+      totalTokens: number;
+      gpuQuotaMaxSeconds: number;
+    };
+  };
+}
+
+export function generateAdminQuoteModelPreview(
+  requestId: string,
+  payload: {
+    sourceAttachmentId: string;
+    provider: QuoteModelProvider;
+    customerAuthorizationConfirmed: true;
+  }
+) {
+  return apiRequest<QuoteModelPreviewResponse>(`/admin/quotes/${requestId}/3d-preview`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function askAdminQuoteModelAssistant(
+  requestId: string,
+  payload: { message: string; conversation: QuoteModelChatTurn[] }
+) {
+  return apiRequest<{ reply: string; aiUsage?: AiUsageInfo }>(`/admin/quotes/${requestId}/3d-assistant`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function fetchAdminSupplies(params?: { stockFilter?: string; q?: string }) {
   const sp = new URLSearchParams();
   if (params?.stockFilter) sp.set('stockFilter', params.stockFilter);

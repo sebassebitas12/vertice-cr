@@ -1,0 +1,433 @@
+﻿const crypto = require('crypto');
+const env = require('../config/env');
+const { AiAgentLog, RequestAttachment } = require('../models');
+const { AppError } = require('../utils/errors');
+const { safeExternalFetch } = require('../utils/ssrfGuard');
+const storageService = require('./storageService');
+
+const quoteService = require('./quoteService');
+const { MAX_QUOTE_PREVIEW_BYTES } = require('../utils/quotePreviewGlb');
+
+const MAX_REFERENCE_BYTES = 12 * 1024 * 1024;
+const REFERENCE_EXTENSIONS = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+const activeGenerations = new Set();
+const PROVIDERS = {
+  trellis2: {
+    code: 'trellis2',
+    model: 'microsoft/TRELLIS.2',
+    baseUrl: 'https://microsoft-trellis-2.hf.space',
+    preprocessEndpoint: 'preprocess_image',
+    generationEndpoint: 'generate_glb',
+    quotaSeconds: 240,
+  },
+  trellis: {
+    code: 'trellis',
+    model: 'trellis-community/TRELLIS',
+    baseUrl: 'https://trellis-community-trellis.hf.space',
+    preprocessEndpoint: 'preprocess_image',
+    generationEndpoint: 'generate_and_extract_glb',
+    quotaSeconds: 120,
+  },
+};
+
+function authHeaders() {
+  if (!env.huggingFaceToken) {
+    throw new AppError(
+      'Falta HUGGINGFACE_TOKEN en el backend para usar el servicio de modelos 3D.',
+      503,
+      'HUGGINGFACE_TOKEN_MISSING'
+    );
+  }
+  return {
+    'X-HF-Authorization': `Bearer ${env.huggingFaceToken}`,
+  };
+}
+
+function makeMultipartFile(buffer, filename, mimeType) {
+  const boundary = `----Vertice3D${crypto.randomUUID().replace(/-/g, '')}`;
+  const safeFilename = String(filename || 'referencia.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="files"; filename="${safeFilename}"\r\nContent-Type: ${mimeType}\r\n\r\n`
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return {
+    boundary,
+    body: Buffer.concat([head, buffer, tail]),
+  };
+}
+
+async function uploadImage(provider, buffer, mimeType, filename) {
+  const multipart = makeMultipartFile(buffer, filename, mimeType);
+  const response = await safeExternalFetch(
+    `${provider.baseUrl}/gradio_api/upload`,
+    {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': `multipart/form-data; boundary=${multipart.boundary}`,
+        'Content-Length': String(multipart.body.length),
+      },
+      body: multipart.body,
+    },
+    45000
+  );
+  if (!response.ok) {
+    throw new AppError(`Hugging Face no aceptó la imagen (HTTP ${response.status}).`, 502, '3D_UPLOAD_FAILED');
+  }
+  const result = await response.json();
+  const path = Array.isArray(result) ? result[0] : result?.path;
+  if (typeof path !== 'string' || !path.startsWith('/')) {
+    throw new AppError('Hugging Face devolvió una referencia de imagen inválida.', 502, '3D_UPLOAD_FAILED');
+  }
+  return { path, orig_name: filename, meta: { _type: 'gradio.FileData' } };
+}
+
+function buildGenerationInputs(provider, imageFile) {
+  if (provider.code === 'trellis2') {
+    return [
+      imageFile,
+      17,
+      '512',
+      7.5,
+      0.7,
+      12,
+      5.0,
+      7.5,
+      0.5,
+      12,
+      3.0,
+      1.0,
+      0.0,
+      12,
+      3.0,
+      100000,
+      1024,
+    ];
+  }
+  return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', 0.95, 1024];
+}
+
+async function getGradioFunctionId(provider, endpoint) {
+  const response = await safeExternalFetch(
+    provider.baseUrl + "/config",
+    { headers: authHeaders() },
+    20000
+  );
+  if (!response.ok) {
+    throw new AppError("No se pudo leer la API del proveedor 3D (HTTP " + response.status + ").", 502, '3D_API_SCHEMA_FAILED');
+  }
+  const config = await response.json();
+  const dependency = (config.dependencies || []).find(
+    (item) => item.api_name === endpoint || item.api_name === "/" + endpoint
+  );
+  if (!Number.isInteger(dependency?.id)) {
+    throw new AppError('El proveedor 3D no publica la operación ' + endpoint + '.', 502, '3D_API_SCHEMA_FAILED');
+  }
+  return dependency.id;
+}
+
+async function postGradioJob(provider, endpoint, data) {
+  const functionId = await getGradioFunctionId(provider, endpoint);
+  const sessionHash = crypto.randomUUID().replace(/-/g, '');
+  const response = await safeExternalFetch(
+    provider.baseUrl + "/gradio_api/queue/join",
+    {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data, fn_index: functionId, session_hash: sessionHash }),
+    },
+    30000
+  );
+  if (!response.ok) {
+    throw new AppError('El servicio 3D rechazó la tarea (HTTP ' + response.status + ').', 502, '3D_JOB_FAILED');
+  }
+  return sessionHash;
+}
+
+function parseEventStream(raw) {
+  const events = String(raw || '').split(/\r?\n\r?\n/).filter(Boolean);
+  for (const event of events) {
+    const eventName = event.match(/^event:\s*(.+)$/m)?.[1]?.trim();
+    const dataLine = event.match(/^data:\s*(.+)$/m)?.[1]?.trim();
+    if (!dataLine) continue;
+    let payload;
+    try {
+      payload = JSON.parse(dataLine);
+    } catch {
+      if (eventName === 'error') {
+        throw new AppError('La generación 3D falló en el proveedor.', 502, '3D_PROVIDER_FAILED');
+      }
+      continue;
+    }
+    if (eventName === 'error' || payload?.msg === 'process_failed' ||
+        (payload?.msg === 'process_completed' && payload.success === false)) {
+      const detail = String(payload?.output?.error || payload?.message || '');
+      if (/quota|zerogpu.*limit|maximum allowed/i.test(detail)) {
+        throw new AppError('Hugging Face agotó el cupo de GPU o esta tarea supera el tiempo permitido. Probá con el otro modelo o esperá a que se renueve el cupo.', 429, '3D_GPU_QUOTA_LIMIT');
+      }
+      throw new AppError('La generación 3D falló en el proveedor.', 502, '3D_PROVIDER_FAILED');
+    }
+    if (payload?.msg === 'process_completed') {
+      const result = payload.output?.data;
+      if (!Array.isArray(result)) {
+        throw new AppError('El proveedor completó la tarea sin archivos de salida.', 502, '3D_PROVIDER_FAILED');
+      }
+      return result;
+    }
+    if (eventName === 'complete' || eventName === 'data') {
+      if (Array.isArray(payload?.data)) return payload.data;
+      if (Array.isArray(payload)) return payload;
+    }
+  }
+  throw new AppError('La cola 3D excedio el tiempo maximo permitido.', 504, '3D_PROVIDER_TIMEOUT');
+}
+
+async function awaitGradioJob(provider, sessionHash, options = {}) {
+  const timeoutMs = Number(options.timeoutMs || provider.quotaSeconds * 1000 + 90000);
+  const deadline = Date.now() + timeoutMs;
+  const response = await safeExternalFetch(
+    provider.baseUrl + "/gradio_api/queue/data?session_hash=" + encodeURIComponent(sessionHash),
+    { headers: authHeaders() },
+    timeoutMs
+  );
+  if (!response.ok) {
+    throw new AppError("No se pudo obtener el resultado 3D (HTTP " + response.status + ").", 502, '3D_RESULT_FAILED');
+  }
+  if (!response.body) {
+    return parseEventStream(await response.text());
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        throw new AppError('La cola 3D excedio el tiempo maximo permitido.', 504, '3D_PROVIDER_TIMEOUT');
+      }
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new AppError('La cola 3D excedio el tiempo maximo permitido.', 504, '3D_PROVIDER_TIMEOUT')),
+          remainingMs
+        );
+      });
+      let readResult;
+      try {
+        readResult = await Promise.race([reader.read(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+      const { done, value } = readResult;
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      try {
+        return parseEventStream(buffer);
+      } catch (error) {
+        if (error.code !== '3D_PROVIDER_TIMEOUT') throw error;
+        if (done) throw error;
+      }
+      if (buffer.length > 128 * 1024) buffer = buffer.slice(-64 * 1024);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+function findFileResult(value) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findFileResult(item);
+      if (found) return found;
+    }
+  }
+  if (value && typeof value === 'object') {
+    if (typeof value.url === 'string' || typeof value.path === 'string') return value;
+    for (const child of Object.values(value)) {
+      const found = findFileResult(child);
+      if (found) return found;
+    }
+  }
+  if (typeof value === 'string' && (value.startsWith('/') || /^https:\/\//i.test(value))) return value;
+  return null;
+}
+
+function getOutputUrl(provider, result) {
+  const file = findFileResult(result);
+  if (!file) throw new AppError('La respuesta del proveedor no incluye archivo GLB.', 502, '3D_OUTPUT_MISSING');
+  const rawUrl = typeof file === 'string' ? file : file.url;
+  if (rawUrl && (/^https:\/\//i.test(rawUrl) || rawUrl.startsWith('/gradio_api/file='))) {
+    const url = new URL(rawUrl, provider.baseUrl);
+    if (url.protocol !== 'https:' || url.hostname !== new URL(provider.baseUrl).hostname) {
+      throw new AppError('El proveedor devolvió un enlace de descarga no permitido.', 502, '3D_OUTPUT_INVALID_URL');
+    }
+    return url.toString();
+  }
+  const path = typeof file === 'string' ? file : file.path;
+  if (typeof path !== 'string' || !path.startsWith('/')) throw new AppError('El proveedor devolvió una ruta inválida.', 502, '3D_OUTPUT_INVALID_URL');
+  return provider.baseUrl + '/gradio_api/file=' + encodeURI(path);
+}
+async function downloadGlb(provider, result) {
+  const selectedResult = provider.code === 'trellis' && Array.isArray(result)
+    ? result[3] || result[2]
+    : result;
+  const response = await safeExternalFetch(
+    getOutputUrl(provider, selectedResult),
+    { headers: authHeaders() },
+    60000
+  );
+  if (!response.ok) throw new AppError('No se pudo descargar la previsualización 3D.', 502, '3D_DOWNLOAD_FAILED');
+  const reader = response.body?.getReader();
+  if (!reader) throw new AppError('El proveedor devolvió un modelo vacío.', 502, '3D_DOWNLOAD_FAILED');
+  const chunks = [];
+  let size = 0;
+  const timeout = AbortSignal.timeout(60000);
+  const stop = () => { void reader.cancel().catch(() => {}); };
+  timeout.addEventListener('abort', stop, { once: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (timeout.aborted) throw new AppError('La descarga del modelo tardó demasiado.', 504, '3D_DOWNLOAD_TIMEOUT');
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_QUOTE_PREVIEW_BYTES) {
+        throw new AppError('La vista generada supera los 15 MB permitidos.', 502, '3D_OUTPUT_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    timeout.removeEventListener('abort', stop);
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+async function generateQuotePreview(params) {
+  if (activeGenerations.has(params.requestId)) {
+    throw new AppError('Ya se está generando una vista para esta cotización.', 409, '3D_GENERATION_IN_PROGRESS');
+  }
+  activeGenerations.add(params.requestId);
+  try {
+    return await generateAndSavePreview(params);
+  } finally {
+    activeGenerations.delete(params.requestId);
+  }
+}
+
+async function generateAndSavePreview({ requestId, sourceAttachmentId, providerCode, customerAuthorizationConfirmed, actorId, actorRole, ip }) {
+  const startedAt = Date.now();
+  const provider = PROVIDERS[providerCode];
+  if (!provider) throw new AppError('Seleccioná un proveedor 3D disponible.', 400, '3D_PROVIDER_INVALID');
+  if (customerAuthorizationConfirmed !== true) {
+    throw new AppError('Confirmá que el cliente autorizó compartir esta imagen con el proveedor 3D.', 400, '3D_CUSTOMER_AUTHORIZATION_REQUIRED');
+  }
+  const request = await quoteService.getEditableQuotePreviewRequest(requestId);
+  const sourceAttachment = await RequestAttachment.findOne({
+    where: { id: sourceAttachmentId, request_id: requestId, file_kind: 'PHOTO' },
+  });
+  if (!sourceAttachment) throw new AppError('Seleccioná una fotografía de esta solicitud.', 400, '3D_SOURCE_INVALID');
+
+  const extension = REFERENCE_EXTENSIONS[sourceAttachment.mime_type];
+  if (!extension) throw new AppError('Usá una referencia JPG, PNG o WebP.', 400, '3D_SOURCE_INVALID');
+  if (Number(sourceAttachment.size_bytes) > MAX_REFERENCE_BYTES) {
+    throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
+  }
+  authHeaders();
+  const { assertCommercialAiActive } = require('./aiGuardService');
+  if (!(await assertCommercialAiActive())) {
+    throw new AppError('El uso comercial de IA está pausado.', 503, 'AI_COMMERCIAL_PAUSED');
+  }
+
+  const usageBase = {
+    agent_code: 'AG-03',
+    provider_model: provider.model,
+    user_id: actorId || null,
+    user_role: actorRole || 'admin',
+    session_id: request.code,
+    input_summary: `Previsualización 3D para ${request.code}`,
+    tokens_in: 0,
+    tokens_out: 0,
+    cost_usd: 0,
+    steps_count: 1,
+    metadata: {
+      quoteRequestId: request.id,
+      sourceAttachmentId: sourceAttachment.id,
+      provider: provider.code,
+      estimatedGpuQuotaSeconds: provider.quotaSeconds,
+      externalImageProcessing: true,
+      customerAuthorizationConfirmed: true,
+      estimatedChargeUsd: null,
+    },
+  };
+  try {
+    const imageBuffer = await storageService.readPrivateFile(sourceAttachment.storage_path);
+    if (imageBuffer.length > MAX_REFERENCE_BYTES) {
+      throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
+    }
+    const imageFile = await uploadImage(
+      provider,
+      imageBuffer,
+      sourceAttachment.mime_type,
+      'referencia.' + extension
+    );
+    const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile]);
+    const processedResult = await awaitGradioJob(provider, preprocessedEvent);
+    const processedImage = findFileResult(processedResult);
+    if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
+    const generateEvent = await postGradioJob(
+      provider,
+      provider.generationEndpoint,
+      buildGenerationInputs(provider, processedImage)
+    );
+    const modelResult = await awaitGradioJob(provider, generateEvent);
+    const glbBuffer = await downloadGlb(provider, modelResult);
+    const preview = await quoteService.saveQuotePreview(
+      request.id, { buffer: glbBuffer, originalname: 'vista-previa.glb' }, { actorId, actorRole, ip }
+    );
+    await AiAgentLog.create({
+      ...usageBase,
+      output_summary: `Previsualización GLB guardada en ${request.code}`,
+      latency_ms: Math.max(1, Date.now() - startedAt),
+      status: 'OK',
+      metadata: { ...usageBase.metadata, outputAttachmentId: preview.id, outputBytes: glbBuffer.length },
+    }).catch((error) => {
+      console.error('No se pudo registrar el uso de generación 3D', error.name);
+    });
+    return {
+      ...preview,
+      generationUsage: {
+        providerModel: provider.model,
+        tokensIn: 0,
+        tokensOut: 0,
+        totalTokens: 0,
+        gpuQuotaMaxSeconds: provider.quotaSeconds,
+      },
+    };
+  } catch (error) {
+    try {
+      await AiAgentLog.create({
+        ...usageBase,
+        output_summary: `Falló la generación 3D de ${request.code}`,
+        latency_ms: Math.max(1, Date.now() - startedAt),
+        status: 'ERROR',
+        metadata: { ...usageBase.metadata, errorCode: error.code || '3D_PROVIDER_FAILED' },
+      });
+    } catch {
+      // El fallo de auditoría no oculta el error principal.
+    }
+    throw error;
+  }
+}
+
+module.exports = {
+  PROVIDERS,
+  awaitGradioJob,
+  buildGenerationInputs,
+  getOutputUrl,
+  parseEventStream,
+  generateQuotePreview,
+};
