@@ -994,6 +994,18 @@ export default function MyOrdersPage() {
                           </div>
                         </div>
 
+                        {qr.preview3d && publishedQuote && (
+                          <section className="space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
+                            <h3 className="text-sm font-semibold">Vista 3D de tu pieza</h3>
+                            <p className="text-xs text-[var(--text-secondary)]">Referencia visual incluida por el taller.</p>
+                            <Suspense fallback={<p className="text-xs">Cargando visor 3D…</p>}>
+                              <QuoteModelPreview key={qr.preview3d.id}
+                                fileUrl={'/api/v1/me/quotes/' + qr.id + '/attachments/' + qr.preview3d.id}
+                                fileName={qr.preview3d.originalFilename} fileSize={qr.preview3d.sizeBytes} compact />
+                            </Suspense>
+                          </section>
+                        )}
+
                         {/* Fotos y archivos 3D adjuntos */}
                         {(photos.length > 0 || models.length > 0) && (
                           <div className="space-y-2.5">

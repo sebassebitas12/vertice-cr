@@ -2,6 +2,8 @@ const express = require('express');
 const multer = require('multer');
 const { z } = require('zod');
 const adminController = require('../controllers/adminController');
+const { MAX_QUOTE_PREVIEW_BYTES } = require('../utils/quotePreviewGlb');
+const quotePreviewUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: MAX_QUOTE_PREVIEW_BYTES } });
 
 const invoiceUpload = multer({
   storage: multer.memoryStorage(),
@@ -369,6 +371,13 @@ router.get(
   validateUuidParam('id'),
   validateUuidParam('attachmentId'),
   adminController.downloadQuoteAttachment
+);
+router.put(
+  '/quotes/:id/preview-3d',
+  csrfProtection,
+  validateUuidParam('id'),
+  quotePreviewUpload.single('file'),
+  adminController.saveQuotePreview
 );
 router.post(
   '/quotes/:id/draft',

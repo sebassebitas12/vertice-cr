@@ -121,6 +121,7 @@ export interface ClientQuoteRequestDto {
   rejectionReason: string | null;
   status: string;
   attachments?: QuoteAttachmentDto[];
+  preview3d?: QuoteAttachmentDto | null;
   quotes: QuoteVersionDto[];
   latestQuote: QuoteVersionDto | null;
   createdAt: string;

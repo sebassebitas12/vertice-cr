@@ -18,6 +18,7 @@ const {
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
 const storageService = require('./storageService');
+const { validateQuotePreviewGlb } = require('../utils/quotePreviewGlb');
 const haciendaService = require('./haciendaService');
 const { calculateQuoteTotals } = require('./quoteFormula');
 const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('./quoteModerationService');
@@ -87,12 +88,20 @@ function formatQuoteForClient(q) {
   };
 }
 
+function canViewQuotePreview(status) {
+  return status === "COTIZADA" || status === "APROBADA";
+}
+
 function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
   const quotes = (reqRow.quotes || [])
     .slice()
     .sort((a, b) => b.version_num - a.version_num);
 
   const mapQuote = includeInternal ? formatQuote : formatQuoteForClient;
+  const attachments = reqRow.attachments || [];
+  const preview = includeInternal || canViewQuotePreview(reqRow.status)
+    ? attachments.find((attachment) => attachment.file_kind === "PREVIEW_3D")
+    : null;
 
   return {
     id: reqRow.id,
@@ -114,7 +123,8 @@ function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
     aiNotes: includeInternal ? reqRow.ai_notes || {} : undefined,
     rejectionReason: reqRow.rejection_reason || null,
     status: reqRow.status,
-    attachments: (reqRow.attachments || []).map(formatAttachment),
+    attachments: attachments.filter((attachment) => attachment.file_kind !== "PREVIEW_3D").map(formatAttachment),
+    preview3d: preview ? formatAttachment(preview) : null,
     quotes: quotes.map(mapQuote),
     latestQuote: quotes[0] ? mapQuote(quotes[0]) : null,
     createdAt: reqRow.created_at,
@@ -365,12 +375,13 @@ async function getAttachmentDownload({
 }) {
   const attachment = await RequestAttachment.findOne({
     where: { id: attachmentId, request_id: requestId },
-    include: [{ model: QuoteRequest, as: 'quoteRequest', attributes: ['user_id'] }],
+    include: [{ model: QuoteRequest, as: 'quoteRequest', attributes: ['user_id', 'status'] }],
   });
 
   if (
     !attachment ||
-    (!isStaff && attachment.quoteRequest?.user_id !== userId)
+    (!isStaff && (attachment.quoteRequest?.user_id !== userId ||
+      (attachment.file_kind === "PREVIEW_3D" && !canViewQuotePreview(attachment.quoteRequest?.status))))
   ) {
     throw new AppError('Adjunto no encontrado', 404, 'ATTACHMENT_NOT_FOUND');
   }
@@ -580,6 +591,50 @@ function assertQuoteEditable(request, versions) {
       versions.some((version) => version.approved_by || ['ENVIADA', 'ACEPTADA', 'VENCIDA'].includes(version.status))) {
     throw new AppError('Esta solicitud permite publicar un solo presupuesto. Consultá el presupuesto ya publicado.', 409, 'QUOTE_ALREADY_PUBLISHED');
   }
+}
+
+async function saveQuotePreview(requestId, file, { actorId, actorRole, ip }) {
+  validateQuotePreviewGlb(file);
+  const storagePath = await storageService.uploadPrivateFile({
+    folder: 'quote-previews', buffer: file.buffer, contentType: 'model/gltf-binary', ext: 'glb',
+  });
+  let previousPath;
+  let preview;
+  try {
+    preview = await sequelize.transaction(async (transaction) => {
+      const request = await QuoteRequest.findByPk(requestId, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!request) throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+      const versions = await Quote.findAll({ where: { request_id: request.id }, transaction });
+      assertQuoteEditable(request, versions);
+      const original = await RequestAttachment.findOne({
+        where: { request_id: requestId, file_kind: 'MODEL_3D' }, transaction,
+      });
+      if (original) throw new AppError('Esta solicitud ya tiene un modelo 3D del cliente.', 409, 'QUOTE_HAS_ORIGINAL_MODEL');
+      const current = await RequestAttachment.findOne({
+        where: { request_id: requestId, file_kind: 'PREVIEW_3D' }, transaction,
+      });
+      previousPath = current?.storage_path;
+      if (current) await current.destroy({ transaction });
+      const created = await RequestAttachment.create({
+        request_id: requestId,
+        file_kind: 'PREVIEW_3D',
+        original_filename: 'vista-previa.glb',
+        mime_type: 'model/gltf-binary',
+        size_bytes: file.buffer.length,
+        storage_path: storagePath,
+      }, { transaction });
+      await recordAudit({
+        eventCode: 'QUOTE_PREVIEW_SAVED', entityType: 'quote_requests', entityId: requestId,
+        actorId, actorRole, ip, transaction, afterData: { previewId: created.id },
+      });
+      return formatAttachment(created);
+    });
+  } catch (error) {
+    await storageService.removePrivateFileQuietly(storagePath);
+    throw error;
+  }
+  if (previousPath) await storageService.removePrivateFileQuietly(previousPath);
+  return preview;
 }
 
 async function saveQuoteDraft(requestId, payload, { actorId, actorRole, ip }) {
@@ -957,6 +1012,7 @@ module.exports = {
   getAttachmentDownload,
   rejectQuoteByClient,
   listAdminQuoteRequests,
+  saveQuotePreview,
   saveQuoteDraft,
   approveAndSendQuote,
   createNewQuoteVersion,

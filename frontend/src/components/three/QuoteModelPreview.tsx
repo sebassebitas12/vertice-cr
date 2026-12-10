@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
 import { Box, Move3d, RotateCcw, RotateCw } from 'lucide-react';
@@ -58,6 +59,9 @@ function disposeObject3D(root: THREE.Object3D | null) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
         if (m && typeof m.dispose === 'function') {
+          for (const value of Object.values(m)) {
+            if (value instanceof THREE.Texture) value.dispose();
+          }
           m.dispose();
         }
       }
@@ -105,6 +109,8 @@ export default function QuoteModelPreview({
     [resolvedSize]
   );
   const is3mf = useMemo(() => /\.3mf$/i.test(resolvedName), [resolvedName]);
+
+  const isGlb = /\.glb$/i.test(resolvedName);
 
   useEffect(() => {
     let cancelled = false;
@@ -185,7 +191,13 @@ export default function QuoteModelPreview({
         if (cancelled) return;
 
         let group: THREE.Object3D;
-        if (is3mf) {
+        if (isGlb) {
+          group = (await new GLTFLoader().parseAsync(buffer, '')).scene;
+          if (cancelled) {
+            disposeObject3D(group);
+            return;
+          }
+        } else if (is3mf) {
           const loader = new ThreeMFLoader();
           group = loader.parse(buffer);
         } else {
@@ -229,7 +241,7 @@ export default function QuoteModelPreview({
         // Giramos -90° en X por defecto para que la pieza aparezca recta y apoyada sobre la cama.
         const orientGroup = new THREE.Group();
         orientGroup.add(group);
-        orientGroup.rotation.x = -Math.PI / 2;
+        orientGroup.rotation.x = isGlb ? 0 : -Math.PI / 2;
 
         const wrapper = new THREE.Group();
         wrapper.add(orientGroup);
@@ -419,7 +431,7 @@ export default function QuoteModelPreview({
         }
       }
     };
-  }, [file, fileUrl, resolvedSize, is3mf, isLight]);
+  }, [file, fileUrl, resolvedSize, is3mf, isGlb, isLight]);
 
   if (status === 'fallback_heavy' || status === 'fallback_no_webgl') {
     return (
@@ -433,8 +445,8 @@ export default function QuoteModelPreview({
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
           {status === 'fallback_heavy'
-            ? 'Este archivo pesa bastante para mostrarlo aquí, pero podés enviarlo sin problema y el taller lo revisa.'
-            : 'Tu navegador no tiene vista previa 3D activada. Igual podés enviar el archivo y el taller lo revisa.'}
+            ? (isGlb ? 'El modelo supera el tamaño permitido por el visor.' : 'Este archivo pesa bastante para mostrarlo aquí, pero podés enviarlo sin problema y el taller lo revisa.')
+            : (isGlb ? 'Tu navegador no pudo habilitar el visor 3D.' : 'Tu navegador no tiene vista previa 3D activada. Igual podés enviar el archivo y el taller lo revisa.')}
         </p>
       </div>
     );
@@ -451,8 +463,7 @@ export default function QuoteModelPreview({
           )}
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
-          No pudimos mostrar la vista previa de este archivo. Igual podés enviarlo, el taller lo
-          revisa.
+          {isGlb ? 'No pudimos mostrar la vista 3D.' : 'No pudimos mostrar la vista previa de este archivo. Igual podés enviarlo, el taller lo revisa.'}
         </p>
       </div>
     );
@@ -503,7 +514,7 @@ export default function QuoteModelPreview({
         )}
       </div>
 
-      {metrics && (
+      {metrics && !isGlb && (
         <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs sm:grid-cols-4">
           <div>
             <p className="text-[11px] text-[var(--text-muted)]">Ancho aprox.</p>

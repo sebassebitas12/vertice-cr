@@ -198,6 +198,15 @@ async function downloadQuoteAttachment(req, res, next) {
   }
 }
 
+async function saveQuotePreview(req, res, next) {
+  try {
+    const preview3d = await quoteService.saveQuotePreview(req.params.id, req.file, actorCtx(req));
+    res.status(200).json({ preview3d });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function saveQuoteDraft(req, res, next) {
   try {
     const quote = await quoteService.saveQuoteDraft(
@@ -1043,6 +1052,7 @@ module.exports = {
   listQuotes,
   getQuote,
   downloadQuoteAttachment,
+  saveQuotePreview,
   saveQuoteDraft,
   sendQuote,
   resendQuoteEmail,

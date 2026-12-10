@@ -1287,7 +1287,7 @@ async function attachOrderMedia(orders, transaction = null) {
   const quoteAttachMap = new Map();
   for (const q of quotes) {
     const reqObj = q.quoteRequest;
-    const atts = (reqObj?.attachments || []).map((a) => ({
+    const atts = (reqObj?.attachments || []).filter((attachment) => attachment.file_kind !== "PREVIEW_3D").map((a) => ({
       id: a.id,
       requestId: reqObj.id,
       quoteCode: reqObj.code,

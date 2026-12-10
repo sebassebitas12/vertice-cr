@@ -26,6 +26,7 @@ import {
   resendAdminQuoteEmail,
   saveAdminQuoteDraft,
   sendAdminQuote,
+  uploadAdminQuotePreview,
   type AdminOrder,
   type AdminQuoteRequest,
   type AdminSupply,
@@ -131,9 +132,24 @@ export default function AdminQuotesPage() {
   const [aiEstimate, setAiEstimate] = useState<QuoteAiEstimateResponse | null>(null);
   const [estimating, setEstimating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingPreview, setUploadingPreview] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  async function handlePreviewUpload(requestId: string, file: File) {
+    setUploadingPreview(true);
+    setFeedback(null);
+    try {
+      const { preview3d } = await uploadAdminQuotePreview(requestId, file);
+      setQuotes((rows) => rows.map((row) => row.id === requestId ? { ...row, preview3d } : row));
+      setFeedback({ type: 'ok', text: 'Vista 3D guardada para revisión del taller.' });
+    } catch (error) {
+      setFeedback({ type: 'err', text: error instanceof Error ? error.message : 'No pudimos guardar la vista 3D.' });
+    } finally {
+      setUploadingPreview(false);
+    }
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 250);
@@ -766,6 +782,36 @@ export default function AdminQuotesPage() {
               )}
             </div>
 
+            {(selected.preview3d || (canEdit && !selected.attachments.some((file) => file.fileKind === 'MODEL_3D'))) && (
+              <section className="space-y-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Vista 3D del taller</h3>
+                  {selected.preview3d && canEdit && <span className="badge-warn">Solo taller</span>}
+                </div>
+                {selected.preview3d && (
+                  <Suspense fallback={<p className="text-sm">Cargando visor 3D…</p>}>
+                    <QuoteModelPreview key={selected.preview3d.id}
+                      fileUrl={getAdminQuoteAttachmentUrl(selected.id, selected.preview3d.id)}
+                      fileName={selected.preview3d.originalFilename} fileSize={selected.preview3d.sizeBytes} compact />
+                  </Suspense>
+                )}
+                {canEdit && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-[var(--text-secondary)]">Revisá la forma antes de enviar el presupuesto. El cliente verá el modelo en esta misma cotización.</p>
+                    <label className="block text-xs font-semibold">
+                      {selected.preview3d ? 'Reemplazar modelo GLB' : 'Adjuntar modelo GLB'}
+                      <input type="file" accept=".glb,model/gltf-binary" disabled={saving || uploadingPreview} onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (file) void handlePreviewUpload(selected.id, file);
+                      }} className="input-matte mt-1 block w-full rounded-lg px-2 py-2 text-xs" />
+                    </label>
+                    {uploadingPreview && <p role="status" className="text-xs">Guardando vista previa…</p>}
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Sugerencia del asistente IA (AG-03 Tomás) */}
             {aiEstimate && (
               <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/25 p-3.5">
@@ -1211,7 +1257,7 @@ export default function AdminQuotesPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={saving || isTerminal}
+                  disabled={saving || uploadingPreview || isTerminal}
                   onClick={handleSaveDraft}
                   className="btn-ghost flex-1 rounded-xl border border-[var(--hairline)] py-2.5 text-xs font-semibold disabled:opacity-50"
                 >
@@ -1219,7 +1265,7 @@ export default function AdminQuotesPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={saving || isTerminal}
+                  disabled={saving || uploadingPreview || isTerminal}
                   onClick={() => handleSendQuote(false)}
                   className="btn-accent flex-[1.5] rounded-xl py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
