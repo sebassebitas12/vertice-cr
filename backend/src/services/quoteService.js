@@ -25,12 +25,12 @@ const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
 const MAX_ACTIVE_REQUESTS_PER_USER = 3;
 
 const QUOTE_REJECTION_REASONS = [
-  'Supera volumen 25×25×25 cm',
-  'Fotos insuficientes o sin medidas',
-  'Pieza no viable en FDM',
-  'Artículo fuera del alcance del taller',
-  'Requiere CAD complejo fuera de alcance',
-  'Uso de riesgo estructural/médico/alimentario',
+  'La pieza no cabe en nuestras impresoras',
+  'Necesitamos fotos más claras o medidas',
+  'No podemos imprimir esta pieza con el acabado o la precisión que requiere',
+  'El artículo no forma parte de los servicios del taller',
+  'La pieza requiere un diseño que el taller no puede ofrecer',
+  'No podemos garantizar la seguridad para el uso indicado',
 ];
 
 function generateQuoteCode() {
@@ -453,6 +453,8 @@ async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
     where[Op.or] = [
       { code: { [Op.iLike]: pattern } },
       { description: { [Op.iLike]: pattern } },
+      { '$user.full_name$': { [Op.iLike]: pattern } },
+      { '$user.email$': { [Op.iLike]: pattern } },
     ];
   }
 
@@ -823,6 +825,15 @@ async function rejectQuoteRequest(requestId, reason, { actorId, actorRole, ip })
       throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
     }
 
+    if (!ACTIVE_QUOTE_STATUSES.includes(reqRow.status)) {
+      throw new AppError('La solicitud ya está cerrada', 409, 'QUOTE_ALREADY_CLOSED');
+    }
+
+    const customer = await User.findByPk(reqRow.user_id, {
+      attributes: ['full_name', 'email'],
+      transaction,
+    });
+
     await reqRow.update(
       { status: 'RECHAZADA', rejection_reason: reason },
       { transaction }
@@ -850,7 +861,14 @@ async function rejectQuoteRequest(requestId, reason, { actorId, actorRole, ip })
       transaction,
     });
 
-    return { ok: true, status: 'RECHAZADA', rejectionReason: reason };
+    return {
+      ok: true,
+      status: 'RECHAZADA',
+      rejectionReason: reason,
+      quoteCode: reqRow.code,
+      customerEmail: customer?.email ?? null,
+      customerName: customer?.full_name ?? null,
+    };
   });
 }
 

@@ -94,6 +94,14 @@ body {
   background-color: var(--bg-surface-hover);
 }
 
+.admin-shell .matte-card:hover {
+  background-color: var(--bg-surface);
+}
+
+.admin-shell .matte-card:is(a, button):hover {
+  background-color: var(--bg-surface-hover);
+}
+
 .matte-btn {
   background-color: var(--bg-surface);
   color: var(--text-primary);

@@ -9,12 +9,12 @@ export const SINPE_REJECTION_REASONS = [
 ] as const;
 
 export const QUOTE_REJECTION_REASONS = [
-  'Supera volumen 25×25×25 cm',
-  'Fotos insuficientes o sin medidas',
-  'Pieza no viable en FDM',
-  'Artículo fuera del alcance del taller',
-  'Requiere CAD complejo fuera de alcance',
-  'Uso de riesgo estructural/médico/alimentario',
+  'La pieza no cabe en nuestras impresoras',
+  'Necesitamos fotos más claras o medidas',
+  'No podemos imprimir esta pieza con el acabado o la precisión que requiere',
+  'El artículo no forma parte de los servicios del taller',
+  'La pieza requiere un diseño que el taller no puede ofrecer',
+  'No podemos garantizar la seguridad para el uso indicado',
 ] as const;
 
 export const KARDEX_REASONS = [
@@ -123,6 +123,8 @@ export interface AdminOrder {
     phoneCr: string | null;
   };
   quoteId?: string | null;
+  quoteCode?: string | null;
+  quoteDescription?: string | null;
   quoteAttachments?: AdminOrderQuoteAttachment[];
   deliveryMethod: string;
   shippingAddress: Record<string, string | undefined>;
@@ -361,7 +363,7 @@ export function createAdminQuoteNewVersion(requestId: string) {
 }
 
 export function rejectAdminQuote(requestId: string, reason: string) {
-  return apiRequest<{ ok: boolean; status: string }>(`/admin/quotes/${requestId}/reject`, {
+  return apiRequest<{ ok: boolean; status: string; notification: { sent: boolean } }>(`/admin/quotes/${requestId}/reject`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
   });

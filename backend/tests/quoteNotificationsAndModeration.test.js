@@ -7,9 +7,12 @@ const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('../src/ser
 const { createQuoteRequest } = require('../src/services/quoteService');
 const { runQuoteGuide } = require('../src/services/aiQuoteGuideService');
 const { dispatchN8nEvent } = require('../src/services/n8nWebhookService');
-const { notifyQuoteReady } = require('../src/services/quoteNotificationService');
+const { notifyQuoteReady, notifyQuoteRejected } = require('../src/services/quoteNotificationService');
 const storage = require('../src/services/storageService');
-const workflow = require('../../n8n/WF-01-notificaciones-pedidos-y-resumen.json');
+const workflow = JSON.parse(require('node:fs').readFileSync(
+  require('node:path').join(__dirname, '../../n8n/WF-01-notificaciones-pedidos-y-resumen.json'),
+  'utf8'
+));
 
 const photo = {
   originalname: 'referencia.png',
@@ -97,8 +100,8 @@ test('solo confirma el correo cuando WF-01 confirma Gmail y el identificador coi
   });
   expect(notice).toEqual({ sent: true });
   const { data } = JSON.parse(fetch.mock.calls[2][1].body);
-  expect(new URL(data.checkoutUrl).pathname).toBe('/checkout');
-  expect(new URL(data.checkoutUrl).searchParams.get('quote')).toBe('COT-2026-A12F');
+  expect(new URL(data.quoteUrl).pathname).toBe('/mis-pedidos');
+  expect(new URL(data.quoteUrl).searchParams.get('quote')).toBe('COT-2026-A12F');
 });
 
 test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de confirmar Gmail', () => {
@@ -122,7 +125,7 @@ test('WF-01 enruta el evento que llega de Railway y permite reintentar antes de 
   const ready = new Function('$json', lookup('wf01-tpl-quote').parameters.jsCode);
   const mail = ready({ data: { quoteCode: 'COT-2026-A12F', customerEmail: 'test@example.invalid' } })[0].json;
   expect(mail.to).toBe('test@example.invalid');
-  expect(mail.html).toContain('/checkout?quote=COT-2026-A12F');
+  expect(mail.html).toContain('/mis-pedidos?quote=COT-2026-A12F');
 });
 
 test('WF-01 usa el correo del cliente y el del taller para recibos y solicitudes', () => {
@@ -165,4 +168,35 @@ test('WF-01 usa el correo del cliente y el del taller para recibos y solicitudes
 
   expect(JSON.stringify(workflow)).not.toContain('sebasseb2109@gmail.com');
   expect(workflow.nodes.every((node) => !node.parameters?.options?.bccList)).toBe(true);
+});
+
+test('el aviso de rechazo sale para el cliente con el motivo y el enlace a su solicitud', async () => {
+  jest.replaceProperty(env, 'isTest', false);
+  jest.replaceProperty(env, 'n8nWf01Url', 'https://n8n.example.test/webhook/vertice-wf01');
+  jest.spyOn(N8nWebhookLog, 'create').mockResolvedValue({ id: 'log-fixture' });
+  const send = jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ accepted: true, delivered: true, eventId: JSON.parse(init.body).eventId }),
+  }));
+  await expect(notifyQuoteRejected('request-fixture', {
+    quoteCode: 'COT-2026-A12F',
+    customerEmail: 'cliente@example.invalid',
+    rejectionReason: 'Faltan medidas <10 cm',
+  })).resolves.toEqual({ sent: true });
+
+  const body = JSON.parse(send.mock.calls.at(-1)[1].body);
+  expect(body.eventName).toBe('QUOTE_REJECTED');
+  const route = workflow.nodes.find((node) => node.name === 'Enrutar por Tipo de Evento');
+  const index = route.parameters.rules.values.findIndex((rule) =>
+    rule.conditions.conditions[0].rightValue === body.eventName
+  );
+  expect(index).toBeGreaterThanOrEqual(0);
+  const target = workflow.connections[route.name].main[index][0].node;
+  const template = workflow.nodes.find((node) => node.name === target);
+  const mail = new Function('$json', template.parameters.jsCode)(body)[0].json;
+  expect(mail.to).toBe('cliente@example.invalid');
+  expect(mail.html).toContain('Faltan medidas &lt;10 cm');
+  expect(mail.html).toContain('/mis-pedidos?quote=COT-2026-A12F');
+  expect(mail.html).not.toContain('/checkout');
 });

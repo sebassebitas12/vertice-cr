@@ -66,6 +66,7 @@ export interface OrderDto {
   orderCode: string;
   userId: string;
   quoteId: string | null;
+  quoteRequestId?: string | null;
   deliveryMethod: 'RETIRO_TALLER' | 'CORREOS_CR';
   shippingAddress: Record<string, string | null | undefined>;
   trackingCode: string | null;

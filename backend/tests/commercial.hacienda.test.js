@@ -298,7 +298,7 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
     const rejectRes = await tallerSession.agent
       .post(`/api/v1/admin/quotes/${req3.id}/reject`)
       .set('X-CSRF-Token', tallerSession.csrfToken)
-      .send({ reason: 'Supera volumen 25×25×25 cm' });
+      .send({ reason: 'La pieza no cabe en nuestras impresoras' });
     expect(rejectRes.status).toBe(200);
     expect(rejectRes.body.status).toBe('RECHAZADA');
 
