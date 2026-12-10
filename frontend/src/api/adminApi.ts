@@ -191,6 +191,7 @@ export interface AdminQuoteRequest {
   rejectionReason: string | null;
   status: string;
   attachments: AdminQuoteAttachment[];
+  preview3d?: AdminQuoteAttachment | null;
   quotes: AdminQuoteVersion[];
   latestQuote: AdminQuoteVersion | null;
   fulfillmentStatus?: string | null;
@@ -371,6 +372,15 @@ export function rejectAdminQuote(requestId: string, reason: string) {
   return apiRequest<{ ok: boolean; status: string; notification: { sent: boolean } }>(`/admin/quotes/${requestId}/reject`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
+  });
+}
+
+export function uploadAdminQuotePreview(requestId: string, file: File) {
+  const body = new FormData();
+  body.set('file', file);
+  return apiRequest<{ preview3d: AdminQuoteAttachment }>('/admin/quotes/' + encodeURIComponent(requestId) + '/preview-3d', {
+    method: 'PUT',
+    body,
   });
 }
 
