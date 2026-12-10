@@ -31,3 +31,29 @@ El PDF requiere una ampliación del formulario y de la validación del backend. 
 - Evaluar fidelidad de la forma, calidad de las caras ocultas, tiempo, costo por intento y facilidad de recuperar trabajos fallidos. Comparar el modelo con una pieza medida en el taller.
 - Verificar que con STL o 3MF se abra el visor actual, que una falla de la API permita continuar cotizando y que cada cliente solo pueda ver la vista previa aprobada de su propia solicitud.
 - Empezar con **Meshy v2** como candidato del piloto. Sus rutas de [varias imágenes a 3D](https://docs.meshy.ai/en/api/v2/multi-image-to-3d) y [texto a 3D](https://docs.meshy.ai/en/api/v2/text-to-3d) son asíncronas y permiten obtener GLB. El campo de texto para textura en la ruta multivista tiene un alcance distinto al de las cotas o la geometría. [Tripo](https://developers.tripo3d.ai/en) es el segundo candidato si el piloto requiere comparar fidelidad o costo.
+
+## Piloto del HTML con foto y texto
+
+El formulario tendrá una foto, un campo de texto, un botón **Generar vista previa** y un visor que abre el GLB recibido. Un backend local envía la solicitud a la API remota, consulta el estado y copia el resultado. La clave vive en el proceso local. La generación ocurre en la nube durante este piloto, así que la PC solo aloja el formulario y muestra el archivo.
+
+### Qué proveedor probar
+
+- Para la prueba combinada, usar un endpoint que documente que acepta `images` y `prompt` en la misma petición. [Rodin Agentic](https://docs.hyper3d.ai/en/api-specification/rodin-agentic) cumple ese contrato y devuelve GLB. Es beta y cobra por generación. Confirmar acceso y costo antes de enviar el primer trabajo.
+- Con [Tencent HY 3D](https://indonesia.tencentcloud.com/ind/document/api/1284/75540), usar foto sola y texto solo como pruebas de control. El modo normal separa esas dos entradas. El modo Sketch admite texto junto con un dibujo, por lo que sirve como caso distinto si se quiere probar una vista de un plano.
+- Si no hay acceso a una API que acepte ambos insumos, documentar el bloqueo de la prueba combinada. Una vista generada solo desde la foto sigue siendo una prueba de imagen a 3D.
+
+### Cómo saber si funcionó
+
+Usar una foto propia de una pieza simple con rasgos fáciles de reconocer. Sugerencia: una tapa con cuatro agujeros y una esquina recortada. Hacer una generación con la foto sola y otra con la misma foto y un texto que pida un cambio visible, por ejemplo agregar una ranura central. Usar el mismo modelo, configuración y semilla cuando el proveedor lo permita. Conservar la foto, el texto y los dos GLB para comparar.
+
+| Comprobación | Evidencia |
+| --- | --- |
+| La API recibió los insumos previstos | Registrar qué campos se enviaron y el ID del trabajo. |
+| Se generó un archivo utilizable | Descargar el GLB, abrirlo en el visor y girarlo para ver ambas caras. |
+| Conservó la referencia | Revisar silueta, esquina y número de agujeros. |
+| El texto tuvo efecto | La variante guiada muestra la ranura y mantiene los rasgos de la foto. |
+| Queda pendiente la precisión | Registrar las medidas originales y las que requieren comprobación en el taller. |
+
+Registrar el tiempo y costo por trabajo. Si la forma de referencia se pierde o el cambio pedido no aparece, marcar el caso como fallido aunque el visor abra el archivo. Las tandas con modelos locales quedan para el fin de semana.
+
+La rutina de revisión y entrega se describe en el [borrador de la skill de vista previa 3D](./borradores-skills/vista-previa-3d-cotizaciones/SKILL.md).
