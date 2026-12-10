@@ -814,6 +814,12 @@ export interface CampaignBrief {
   message: string;
 }
 
+export interface CampaignPhotoReference {
+  kind: 'product' | 'supply';
+  itemId: string;
+  photoIndex: number;
+}
+
 export type CampaignImageRatio = '1:1' | '4:5' | '9:16';
 export type CampaignImageStyle = 'workshop' | 'closeup' | 'context';
 
@@ -823,6 +829,7 @@ export interface CampaignCreativeStudio {
   images: Array<{
     id: string;
     aspectRatio: CampaignImageRatio;
+    referenceNames?: string[];
     style: CampaignImageStyle;
     createdAt: string;
     usage: AiUsageInfo & { costEstimated: boolean };
@@ -906,7 +913,7 @@ export function campaignImageUrl(campaignId: string, imageId: string, download =
 
 export function generateCampaignImage(
   campaignId: string,
-  brief: CampaignBrief & { aspectRatio: CampaignImageRatio; style: CampaignImageStyle }
+  brief: CampaignBrief & { aspectRatio: CampaignImageRatio; style: CampaignImageStyle; references?: CampaignPhotoReference[] }
 ) {
   return apiRequest<{ studio: CampaignCreativeStudio; generatedId: string }>(
     '/admin/campaigns/' + encodeURIComponent(campaignId) + '/images',

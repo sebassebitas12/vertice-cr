@@ -13,6 +13,7 @@ import {
 import AiMarkdownText from '../ui/AiMarkdownText';
 import AiUsageBadge from '../ui/AiUsageBadge';
 import CustomSelect from '../ui/CustomSelect';
+import CampaignReferencePicker, { type ReferencePhoto } from './CampaignReferencePicker';
 
 const FORMATS: Array<{ value: CampaignImageRatio; label: string }> = [
   { value: '4:5', label: 'Feed vertical · 4:5' },
@@ -39,6 +40,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const [message, setMessage] = useState(campaign.creativeStudio.brief.message);
   const [aspectRatio, setAspectRatio] = useState<CampaignImageRatio>('4:5');
   const [style, setStyle] = useState<CampaignImageStyle>('workshop');
+  const [references, setReferences] = useState<ReferencePhoto[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -55,7 +57,9 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     setFeedback(null);
     setWorking('generate');
     try {
-      const result = await generateCampaignImage(campaign.id, { ...brief, style, aspectRatio });
+      const result = await generateCampaignImage(campaign.id, { ...brief, style, aspectRatio,
+        references: references.map(({ kind, itemId, photoIndex }) => ({ kind, itemId, photoIndex })),
+      });
       onStudioChange(result.studio);
       setPreviewId(result.generatedId);
       setConfirmDiscard(false);
@@ -153,6 +157,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
 
           {current && (
             <div className="space-y-2">
+              {current.referenceNames?.length ? <p className="break-words text-xs text-[var(--text-secondary)]">Fotos de {current.referenceNames.join(", ")}</p> : null}
               <AiUsageBadge usage={current.usage} />
               <div className="flex flex-wrap items-center gap-2">
                 {!chosen && !archived && (
@@ -198,6 +203,9 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             <span className="text-xs font-semibold">Estilo visual</span>
             <CustomSelect value={style} options={STYLES} onChange={(value) => setStyle(value as CampaignImageStyle)} ariaLabel="Estilo visual" />
           </div>
+          {!archived && imageGenerationEnabled && (
+            <CampaignReferencePicker selected={references} onChange={setReferences} disabled={Boolean(working)} />
+          )}
           <div className="grid gap-2">
             <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">
               <ImagePlus className="h-4 w-4" /> {working === 'generate' ? 'Generando imagen…' : current ? 'Generar otra imagen' : 'Generar imagen'}
