@@ -1,6 +1,6 @@
 jest.mock('../src/services/auditService', () => ({ recordAudit: jest.fn() }));
 
-const { sequelize, QuoteRequest, RequestAttachment } = require('../src/models');
+const { sequelize, QuoteRequest, RequestAttachment, User } = require('../src/models');
 const { createQuoteRequest } = require('../src/services/quoteService');
 const storage = require('../src/services/storageService');
 
@@ -52,7 +52,8 @@ test('guarda hasta tres modelos 3D en una solicitud y sus adjuntos', async () =>
     attachments,
     quotes: [],
   }));
-  jest.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback({}));
+  jest.spyOn(User, 'findByPk').mockResolvedValue({ id: 'user-fixture' });
+  jest.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback({ LOCK: { UPDATE: 'UPDATE' } }));
   jest.spyOn(storage, 'uploadPrivateFile').mockImplementation(async ({ folder, ext }) => {
     uploadCount += 1;
     return `${folder}/fixture-${uploadCount}.${ext}`;
@@ -89,5 +90,26 @@ test('rechaza más de tres modelos 3D antes de guardarlos', async () => {
     })),
   })).rejects.toMatchObject({ code: 'TOO_MANY_3D_MODELS' });
 
+  expect(upload).not.toHaveBeenCalled();
+});
+
+test('recupera un envío confirmado aunque el navegador haya perdido la respuesta', async () => {
+  const submissionKey = 'f57e4ad4-be39-469a-8749-cc1dff94a467';
+  const find = jest.spyOn(QuoteRequest, 'findOne').mockResolvedValue({
+    id: 'request-fixture',
+    code: 'COT-2026-ABCD',
+    user_id: 'user-fixture',
+    description: 'Necesito esta pieza para revisar medidas',
+    status: 'RECIBIDA',
+    quantity: 1,
+    attachments: [],
+    quotes: [],
+  });
+  const upload = jest.spyOn(storage, 'uploadPrivateFile');
+  const result = await createQuoteRequest({ userId: 'user-fixture', description: 'La misma pieza', submissionKey });
+  expect(find).toHaveBeenCalledWith(expect.objectContaining({
+    where: { user_id: 'user-fixture', submission_key: submissionKey },
+  }));
+  expect(result).toMatchObject({ code: 'COT-2026-ABCD', replayed: true });
   expect(upload).not.toHaveBeenCalled();
 });

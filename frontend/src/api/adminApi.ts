@@ -331,7 +331,27 @@ export interface QuoteWorkshopRates {
   polymerRatesCrc: Record<string, number>;
 }
 
-export function fetchAdminQuotes(params?: { tab?: 'pending' | 'sent' | 'accepted' | 'all'; q?: string }) {
+export const QUOTE_QUEUE_FILTERS = [
+  ["all", "Todas"],
+  ["pending", "Pendientes"],
+  ["received", "Recibidas"],
+  ["review", "En revisión"],
+  ["sent", "Presupuesto publicado"],
+  ["accepted", "Aceptadas"],
+  ["pending-payment", "Pago pendiente"],
+  ["paid", "Pagadas"],
+  ["production", "En producción"],
+  ["ready", "Listas"],
+  ["shipped", "Enviadas"],
+  ["delivered", "Entregadas"],
+  ["rejected", "Rechazadas por el taller"],
+  ["customer-cancelled", "Canceladas por el cliente"],
+  ["order-cancelled", "Trabajo cancelado"]
+] as const;
+
+export type QuoteQueueTab = (typeof QUOTE_QUEUE_FILTERS)[number][0];
+
+export function fetchAdminQuotes(params?: { tab?: QuoteQueueTab; q?: string }) {
   const sp = new URLSearchParams();
   if (params?.tab) sp.set('tab', params.tab);
   if (params?.q) sp.set('q', params.q);
@@ -389,6 +409,8 @@ export function getAdminQuoteAttachmentUrl(requestId: string, attachmentId: stri
 }
 
 export type QuoteModelProvider = 'trellis2' | 'trellis';
+export type QuoteModelDetail = 'fast' | 'detailed';
+export type QuoteModelPlan = { provider: QuoteModelProvider; detail: QuoteModelDetail };
 
 export interface QuoteModelChatTurn {
   role: 'user' | 'assistant';
@@ -412,11 +434,13 @@ export function generateAdminQuoteModelPreview(
   payload: {
     sourceAttachmentId: string;
     provider: QuoteModelProvider;
+    detail?: QuoteModelDetail;
     customerAuthorizationConfirmed: true;
   }
 ) {
   return apiRequest<QuoteModelPreviewResponse>(`/admin/quotes/${requestId}/3d-preview`, {
     method: 'POST',
+    timeoutMs: 540000,
     body: JSON.stringify(payload),
   });
 }
@@ -425,8 +449,9 @@ export function askAdminQuoteModelAssistant(
   requestId: string,
   payload: { message: string; conversation: QuoteModelChatTurn[] }
 ) {
-  return apiRequest<{ reply: string; aiUsage?: AiUsageInfo }>(`/admin/quotes/${requestId}/3d-assistant`, {
+  return apiRequest<{ reply: string; generationPlan?: QuoteModelPlan | null; aiUsage?: AiUsageInfo }>(`/admin/quotes/${requestId}/3d-assistant`, {
     method: 'POST',
+    timeoutMs: 30000,
     body: JSON.stringify(payload),
   });
 }

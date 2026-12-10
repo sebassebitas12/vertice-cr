@@ -1,3 +1,12 @@
+const DEFAULT_POLYMER_RATES = { PLA: 14, 'PLA+': 14, PETG: 18, ABS: 22, ASA: 24, TPU: 28 };
+
+function resolveQuoteRates(settings, polymer) {
+  return {
+    polymerRateCrcG: Number(settings?.polymer_rates_crc?.[polymer]) || DEFAULT_POLYMER_RATES[polymer] || 20,
+    machineRateCrcHour: Number(settings?.machine_rate_crc_hour) || 1800,
+  };
+}
+
 function ceilTo100(amount) {
   return Math.ceil(Number(amount) / 100) * 100;
 }
@@ -59,4 +68,5 @@ module.exports = {
   ceilTo100,
   round2,
   calculateQuoteTotals,
+  resolveQuoteRates,
 };

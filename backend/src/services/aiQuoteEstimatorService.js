@@ -11,16 +11,7 @@ const {
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
-const { calculateQuoteTotals } = require('./quoteFormula');
-
-const DEFAULT_POLYMER_RATES = {
-  PLA: 14,
-  'PLA+': 14,
-  PETG: 18,
-  ABS: 22,
-  ASA: 24,
-  TPU: 28,
-};
+const { calculateQuoteTotals, resolveQuoteRates } = require('./quoteFormula');
 
 const AGENT_CODE = 'AG-03';
 const PROVIDER_TIMEOUT_MS = 18000;
@@ -164,6 +155,7 @@ function buildDeterministicEstimate(quoteRequest, settings) {
   const marginPct = Number(settings?.default_margin_pct ?? 55);
   const validityDays = Number(settings?.quote_validity_days ?? 7);
   const cadFixedCrc = hasModel3d ? 0 : 4500;
+  const usesModelGeometry = volumeCm3 > 0.5 || ['x', 'y', 'z'].every((axis) => Number(bbox?.[axis]) > 0);
 
   const polymerReason =
     polymer === 'PETG'
@@ -187,9 +179,11 @@ function buildDeterministicEstimate(quoteRequest, settings) {
     rationale: `Se sugiere ${polymer} (${polymerReason}). Estimación base con ${sourceDetail}: ${weightGrams} g · ${printHours} h · ${wastePct} % merma${
       cadFixedCrc > 0 ? ' + ajuste CAD por lote' : ' (sin cargo CAD, trae archivo 3D)'
     }.`,
-    clientNoteDraft: `Incluye impresión en ${polymer}${
-      cadFixedCrc > 0 ? ' y modelado CAD a medida' : ' sobre tu archivo 3D'
-    }. Producción estimada de 2 a 3 días hábiles tras aprobar.`,
+    usesModelGeometry,
+    clientNoteDraft: `Presupuesto para ${quoteRequest.quantity || 1} unidad(es) en ${polymer}. ${
+      hasModel3d ? 'Revisaremos el archivo 3D para confirmar su preparación.' :
+        'Incluye modelado a partir de la referencia. Confirmaremos las medidas y el acabado antes de fabricar.'
+    }`,
   };
 }
 
@@ -322,7 +316,19 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       const parsed = tryParseJson(llmRes.raw);
       const checked = estimatorOutputSchema.safeParse(parsed);
       if (checked.success) {
-        estimate = checked.data;
+        estimate = {
+          ...checked.data,
+          wastePct: fallback.wastePct,
+          marginPct: fallback.marginPct,
+          validityDays: fallback.validityDays,
+          ...(fallback.usesModelGeometry ? {
+            weightGrams: fallback.weightGrams,
+            printHours: fallback.printHours,
+          } : {}),
+          clientNoteDraft: checked.data.clientNoteDraft || fallback.clientNoteDraft.replace(
+            fallback.suggestedPolymer, checked.data.suggestedPolymer
+          ),
+        };
         usedLlm = true;
       }
     } catch {
@@ -330,23 +336,12 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     }
   }
 
-  const matchingSupply =
-    supplies.find(
-      (s) =>
-        String(s.polymer || '').toUpperCase() === estimate.suggestedPolymer.toUpperCase() &&
-        Number(s.stock_qty) > 0
-    ) ||
-    supplies.find((s) => Number(s.stock_qty) > 0) ||
-    null;
-
-  const polymerRates =
-    (settings?.polymer_rates_crc && typeof settings.polymer_rates_crc === 'object'
-      ? settings.polymer_rates_crc
-      : null) || DEFAULT_POLYMER_RATES;
-  const polymerRateCrcG = Number(
-    polymerRates[estimate.suggestedPolymer] || DEFAULT_POLYMER_RATES[estimate.suggestedPolymer] || 18
+  const matchingSupplies = supplies.filter((supply) =>
+    String(supply.polymer || '').toUpperCase() === estimate.suggestedPolymer && Number(supply.stock_qty) > 0
   );
-  const machineRateCrcHour = Number(settings?.machine_rate_crc_hour || 1800);
+  const specialty = /carbono|\bCF\b|silk|metali|madera|compuesto/i;
+  const matchingSupply = matchingSupplies.find((supply) => !specialty.test(supply.name)) || matchingSupplies[0] || null;
+  const { polymerRateCrcG, machineRateCrcHour } = resolveQuoteRates(settings, matchingSupply?.polymer || estimate.suggestedPolymer);
 
   const previewTotals = calculateQuoteTotals({
     polymer: estimate.suggestedPolymer,

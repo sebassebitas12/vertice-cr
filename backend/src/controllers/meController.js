@@ -83,7 +83,7 @@ async function downloadInvoicePdf(req, res, next) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="Comprobante-${order.order_code}.pdf"`
+      `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="Comprobante-${order.order_code}.pdf"`
     );
     res.status(200).send(pdfBuffer);
   } catch (err) {

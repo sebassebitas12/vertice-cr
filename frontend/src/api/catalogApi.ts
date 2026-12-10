@@ -189,10 +189,13 @@ export async function createSupplyQuestion(
 }
 
 export async function createQuoteRequest(
-  formData: FormData
+  formData: FormData,
+  submissionKey: string
 ): Promise<{ quoteRequest: QuoteRequestSummary }> {
   return apiRequest<{ quoteRequest: QuoteRequestSummary }>('/quotes', {
     method: 'POST',
+    headers: { 'Idempotency-Key': submissionKey },
+    timeoutMs: 90000,
     body: formData,
   });
 }

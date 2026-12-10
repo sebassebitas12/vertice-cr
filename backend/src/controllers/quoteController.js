@@ -48,7 +48,11 @@ async function createQuote(req, res, next) {
     const photoFiles = (req.files && req.files.photos) || [];
     const model3dFiles = (req.files && req.files.model3d) || [];
 
-    const quoteRequest = await quoteService.createQuoteRequest({
+    const submissionKey = req.get('Idempotency-Key') || null;
+    if (submissionKey && !z.string().uuid().safeParse(submissionKey).success) {
+      throw new AppError('El identificador del envío es inválido.', 400, 'INVALID_SUBMISSION_KEY');
+    }
+    const { replayed, ...quoteRequest } = await quoteService.createQuoteRequest({
       userId: req.user.id,
       description: parsed.data.description,
       desiredPolymer: parsed.data.desiredPolymer || null,
@@ -57,10 +61,11 @@ async function createQuote(req, res, next) {
       dimensionsCm,
       photoFiles,
       model3dFiles,
+      submissionKey,
       ip: req.ip,
     });
 
-    n8nWebhookService.dispatchN8nEventAsync({
+    if (!replayed) n8nWebhookService.dispatchN8nEventAsync({
       workflowCode: 'WF-01',
       eventName: 'QUOTE_REQUEST_CREATED',
       eventId: `WF-01-QUOTE-REQUEST-${quoteRequest.id}`,
@@ -78,7 +83,7 @@ async function createQuote(req, res, next) {
       },
     });
 
-    return res.status(201).json({ quoteRequest });
+    return res.status(replayed ? 200 : 201).json({ quoteRequest });
   } catch (err) {
     if (err && ['INVALID_IMAGE_TYPE', 'INVALID_3D_MODEL'].includes(err.code)) {
       const { dispatchDanteSecurityAlertAsync } = require('../services/aiGuardService');

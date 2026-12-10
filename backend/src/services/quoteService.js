@@ -20,7 +20,7 @@ const { recordAudit } = require('./auditService');
 const storageService = require('./storageService');
 const { validateQuotePreviewGlb } = require('../utils/quotePreviewGlb');
 const haciendaService = require('./haciendaService');
-const { calculateQuoteTotals } = require('./quoteFormula');
+const { calculateQuoteTotals, resolveQuoteRates } = require('./quoteFormula');
 const { assertQuoteTextAllowed, assertQuotePhotosAllowed } = require('./quoteModerationService');
 
 const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
@@ -142,8 +142,17 @@ async function createQuoteRequest({
   photoFiles = [],
   model3dFiles = [],
   model3dFile = null,
+  submissionKey = null,
   ip = null,
 }) {
+  const findSubmission = (transaction) => submissionKey && QuoteRequest.findOne({
+    where: { user_id: userId, submission_key: submissionKey },
+    include: [{ model: RequestAttachment, as: 'attachments' }],
+    transaction,
+  });
+  const previous = await findSubmission();
+  if (previous) return { ...formatQuoteRequest(previous, { includeInternal: false }), replayed: true };
+
   const submittedModels = model3dFiles.length > 0
     ? model3dFiles
     : model3dFile
@@ -154,21 +163,6 @@ async function createQuoteRequest({
     ...photoFiles.map((file) => file.originalname),
     ...submittedModels.map((file) => file.originalname),
   ]);
-  const activeCount = await QuoteRequest.count({
-    where: {
-      user_id: userId,
-      status: { [Op.in]: ACTIVE_QUOTE_STATUSES },
-    },
-  });
-
-  if (activeCount >= MAX_ACTIVE_REQUESTS_PER_USER) {
-    throw new AppError(
-      'Ya tenés 3 solicitudes activas en curso. Aceptá o rechazá una antes de enviar otra.',
-      400,
-      'ACTIVE_QUOTES_LIMIT_REACHED'
-    );
-  }
-
   if (photoFiles.length > 4) {
     throw new AppError(
       'Podés subir máximo 4 fotografías por solicitud',
@@ -279,11 +273,34 @@ async function createQuoteRequest({
       : dimensionsCm;
 
     // 3. Persistir solicitud y adjuntos en transacción Sequelize
+    let replayed = false;
     const created = await sequelize.transaction(async (transaction) => {
+      await User.findByPk(userId, { attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE });
+      const existing = await findSubmission(transaction);
+      if (existing) {
+        replayed = true;
+        return existing;
+      }
+      const activeCount = await QuoteRequest.count({
+        transaction,
+        where: {
+          user_id: userId,
+          status: { [Op.in]: ACTIVE_QUOTE_STATUSES },
+        },
+      });
+
+      if (activeCount >= MAX_ACTIVE_REQUESTS_PER_USER) {
+        throw new AppError(
+          'Ya tenés 3 solicitudes activas en curso. Aceptá o rechazá una antes de enviar otra.',
+          400,
+          'ACTIVE_QUOTES_LIMIT_REACHED'
+        );
+      }
       const reqRow = await QuoteRequest.create(
         {
           code: generateQuoteCode(),
           user_id: userId,
+          submission_key: submissionKey,
           base_product_id: baseProductId || null,
           description: String(description).trim(),
           desired_polymer: desiredPolymer || null,
@@ -325,7 +342,10 @@ async function createQuoteRequest({
       });
     });
 
-    return formatQuoteRequest(created, { includeInternal: false });
+    if (replayed) {
+      for (const path of uploadedPaths) await storageService.removePrivateFileQuietly(path);
+    }
+    return { ...formatQuoteRequest(created, { includeInternal: false }), replayed };
   } catch (err) {
     for (const p of uploadedPaths) {
       await storageService.removePrivateFileQuietly(p);
@@ -458,6 +478,9 @@ async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
     where.status = 'COTIZADA';
   } else if (tab === 'accepted') {
     where.status = 'APROBADA';
+  } else {
+    const requestStates = { received: 'RECIBIDA', review: 'EN_REVISION', rejected: 'RECHAZADA', 'customer-cancelled': 'CANCELADA' };
+    if (Object.hasOwn(requestStates, tab)) where.status = requestStates[tab];
   }
 
   if (q && String(q).trim()) {
@@ -495,6 +518,11 @@ async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
     const existingStatus = statusByVersion.get(order.quote_id);
     if (!existingStatus || existingStatus === 'CANCELADO') statusByVersion.set(order.quote_id, order.status);
   }
+  const fulfillmentStates = {
+    'pending-payment': 'PENDIENTE_PAGO', paid: 'PAGADO', production: 'EN_PRODUCCION',
+    ready: 'LISTO', shipped: 'ENVIADO', delivered: 'ENTREGADO', 'order-cancelled': 'CANCELADO',
+  };
+  const fulfillmentFilter = Object.hasOwn(fulfillmentStates, tab) ? fulfillmentStates[tab] : null;
   return rows.map((row) => {
     const result = formatQuoteRequest(row, { includeInternal: true });
     return {
@@ -502,7 +530,7 @@ async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
       fulfillmentStatus: result.quotes.map((version) => statusByVersion.get(version.id))
         .find((status) => status && (status !== 'CANCELADO' || result.status === 'APROBADA')) || null,
     };
-  });
+  }).filter((row) => !fulfillmentFilter || row.fulfillmentStatus === fulfillmentFilter);
 }
 
 async function computeParamsAndTotals(payload, reqRow) {
@@ -512,7 +540,6 @@ async function computeParamsAndTotals(payload, reqRow) {
   });
   const rateInfo = await haciendaService.getExchangeRate();
 
-  const polymerRates = settings.polymer_rates_crc || {};
   let polymer = payload.polymer || reqRow.desired_polymer || 'PLA+';
 
   if (payload.supplyId) {
@@ -525,8 +552,7 @@ async function computeParamsAndTotals(payload, reqRow) {
     }
   }
 
-  const polymerRateCrcG = Number(polymerRates[polymer]) || 20;
-  const machineRateCrcHour = Number(settings.machine_rate_crc_hour || 1800);
+  const { polymerRateCrcG, machineRateCrcHour } = resolveQuoteRates(settings, polymer);
   const wastePct =
     payload.wastePct !== undefined
       ? Number(payload.wastePct)

@@ -86,12 +86,13 @@ async function uploadImage(provider, buffer, mimeType, filename) {
   return { path, orig_name: filename, meta: { _type: 'gradio.FileData' } };
 }
 
-function buildGenerationInputs(provider, imageFile) {
+function buildGenerationInputs(provider, imageFile, detail = 'fast') {
+  const highDetail = detail === 'detailed';
   if (provider.code === 'trellis2') {
     return [
       imageFile,
       17,
-      '512',
+      highDetail ? '1024' : '512',
       7.5,
       0.7,
       12,
@@ -104,11 +105,11 @@ function buildGenerationInputs(provider, imageFile) {
       0.0,
       12,
       3.0,
-      100000,
+      highDetail ? 180000 : 100000,
       1024,
     ];
   }
-  return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', 0.95, 1024];
+  return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
 }
 
 async function getGradioFunctionId(provider, endpoint) {
@@ -318,7 +319,7 @@ async function generateQuotePreview(params) {
   }
 }
 
-async function generateAndSavePreview({ requestId, sourceAttachmentId, providerCode, customerAuthorizationConfirmed, actorId, actorRole, ip }) {
+async function generateAndSavePreview({ requestId, sourceAttachmentId, providerCode, detail = 'fast', customerAuthorizationConfirmed, actorId, actorRole, ip }) {
   const startedAt = Date.now();
   const provider = PROVIDERS[providerCode];
   if (!provider) throw new AppError('Seleccioná un proveedor 3D disponible.', 400, '3D_PROVIDER_INVALID');
@@ -357,6 +358,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       quoteRequestId: request.id,
       sourceAttachmentId: sourceAttachment.id,
       provider: provider.code,
+      detail,
       estimatedGpuQuotaSeconds: provider.quotaSeconds,
       externalImageProcessing: true,
       customerAuthorizationConfirmed: true,
@@ -381,7 +383,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
     const generateEvent = await postGradioJob(
       provider,
       provider.generationEndpoint,
-      buildGenerationInputs(provider, processedImage)
+      buildGenerationInputs(provider, processedImage, detail)
     );
     const modelResult = await awaitGradioJob(provider, generateEvent);
     const glbBuffer = await downloadGlb(provider, modelResult);

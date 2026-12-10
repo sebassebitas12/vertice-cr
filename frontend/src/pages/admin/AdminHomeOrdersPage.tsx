@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import CustomSelect from '../../components/ui/CustomSelect';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -33,6 +34,11 @@ interface AdminHomeOrdersPageProps {
   mode: 'overview' | 'orders';
 }
 
+const SHOP_ORDER_FILTERS = [
+  { value: 'all', label: 'Todos los estados' },
+  { value: 'sinpe', label: 'SINPE por validar' },
+  ...Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
+];
 type OrderStage = 'sinpe' | 'production' | 'ready' | 'all';
 
 function formatShortDate(iso: string): string {
@@ -55,7 +61,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const initialStage = (searchParams.get('stage') as OrderStage) || (mode === 'overview' ? 'sinpe' : 'all');
 
   const [range, setRange] = useState<'1d' | '7d' | '30d'>('7d');
-  const [stage, setStage] = useState<OrderStage>(initialStage);
+  const [stage, setStage] = useState<string>(initialStage);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('q') || '');
 
@@ -82,7 +88,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         mode === 'overview' ? fetchDashboardSummary(range) : Promise.resolve(null),
         fetchAdminOrders({
           origin: mode === 'orders' ? 'shop' : undefined,
-          stage: stage === 'all' ? undefined : stage,
+          stage: stage !== 'all' && !Object.hasOwn(ORDER_STATUS_LABELS, stage) ? stage : undefined,
+          status: Object.hasOwn(ORDER_STATUS_LABELS, stage) ? stage : undefined,
           q: debouncedSearch.trim() || undefined,
         }),
         quotePromise,
@@ -114,7 +121,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedOrder]);
 
-  const handleStageChange = (next: OrderStage) => {
+  const handleStageChange = (next: string) => {
     setStage(next);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('stage', next);
@@ -375,7 +382,12 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            {mode === 'orders' ? (
+              <div className="w-full sm:w-52">
+                <CustomSelect value={stage} options={SHOP_ORDER_FILTERS} onChange={handleStageChange}
+                  ariaLabel="Estado de la compra" />
+              </div>
+            ) : <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   ['sinpe', 'SINPE por validar', summary?.kpis.sinpePendingCount ?? null],
@@ -409,7 +421,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   )}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
 
           {mode === 'orders' && (

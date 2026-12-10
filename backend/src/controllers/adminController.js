@@ -66,7 +66,7 @@ async function downloadOrderInvoicePdf(req, res, next) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="Comprobante-${order.order_code}.pdf"`
+      `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="Comprobante-${order.order_code}.pdf"`
     );
     res.status(200).send(pdfBuffer);
   } catch (err) {
@@ -653,6 +653,7 @@ async function generateQuoteModelPreview(req, res, next) {
       requestId: req.params.id,
       sourceAttachmentId: req.body.sourceAttachmentId,
       providerCode: req.body.provider,
+      detail: req.body.detail,
       customerAuthorizationConfirmed: req.body.customerAuthorizationConfirmed,
       ...actorCtx(req),
     });
