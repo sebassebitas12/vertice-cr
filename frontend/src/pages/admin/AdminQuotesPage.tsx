@@ -1,3 +1,4 @@
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
@@ -57,7 +58,7 @@ const POLYMER_META: Array<{ key: PolymerKey; dotClass: string }> = [
 
 const QUOTE_VERSION_STATUS_LABELS: Record<string, string> = {
   BORRADOR: 'Borrador',
-  ENVIADA: 'Enviada',
+  ENVIADA: 'Publicada',
   ACEPTADA: 'Aceptada',
   RECHAZADA: 'Rechazada',
   VENCIDA: 'Vencida',
@@ -93,6 +94,9 @@ function ceilTo100(n: number): number {
 }
 
 export default function AdminQuotesPage() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const directCode = params.get('quote');
   const [tab, setTab] = useState<QuoteTab>('pending');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -120,7 +124,7 @@ export default function AdminQuotesPage() {
   const [estimating, setEstimating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showReject, setShowReject] = useState(false);
-  const [rejectReason, setRejectReason] = useState<string>(QUOTE_REJECTION_REASONS[0]);
+  const [rejectReason, setRejectReason] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -132,18 +136,19 @@ export default function AdminQuotesPage() {
     setLoading(true);
     try {
       const [qRes, sRes] = await Promise.all([
-        fetchAdminQuotes({ tab, q: debouncedSearch.trim() || undefined }),
+        fetchAdminQuotes({ tab: directCode ? 'all' : tab, q: directCode || debouncedSearch.trim() || undefined }),
         fetchAdminSupplies(),
       ]);
-      setQuotes(qRes.items);
+      const items = directCode ? qRes.items.filter((q) => q.code === directCode) : qRes.items;
+      setQuotes(items);
       if (qRes.workshopRates) {
         setWorkshopRates(qRes.workshopRates);
       }
       setSupplies(sRes.items.filter((s) => s.supplyType === 'FILAMENTO' && s.isActive));
       setSelectedId((prev) => {
-        if (qRes.items.length === 0) return null;
-        if (prev && qRes.items.some((q) => q.id === prev)) return prev;
-        return qRes.items[0].id;
+        if (items.length === 0) return null;
+        if (prev && items.some((q) => q.id === prev)) return prev;
+        return items[0].id;
       });
     } catch (err) {
       setFeedback({
@@ -153,7 +158,7 @@ export default function AdminQuotesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, debouncedSearch]);
+  }, [tab, debouncedSearch, directCode]);
 
   useEffect(() => {
     loadData();
@@ -179,6 +184,7 @@ export default function AdminQuotesPage() {
     if (!selected) return;
     setAiEstimate(null);
     setShowReject(false);
+    setRejectReason('');
     setConfirmLossOpen(false);
 
     const latest = selected.latestQuote;
@@ -358,7 +364,7 @@ export default function AdminQuotesPage() {
         type: res.notification.sent ? 'ok' : 'err',
         text: res.notification.sent
           ? `Cotización ${selected.code} por ${formatCrc(res.quote.totalCrc)}. Gmail confirmó el envío al cliente.`
-          : `Cotización ${selected.code} lista para pagar. No se confirmó el correo. Podés reenviarlo desde Enviadas.`,
+          : `Cotización ${selected.code} lista para pagar. No se confirmó el correo. Podés reenviarlo desde Cotizadas.`,
       });
       await loadData();
     } catch (err) {
@@ -409,15 +415,17 @@ export default function AdminQuotesPage() {
   };
 
   const handleRejectQuote = async () => {
-    if (!selected) return;
+    if (!selected || !rejectReason || isTerminal) return;
     setSaving(true);
     setFeedback(null);
     try {
-      await rejectAdminQuote(selected.id, rejectReason);
+      const { notification } = await rejectAdminQuote(selected.id, rejectReason);
       setShowReject(false);
       setFeedback({
-        type: 'ok',
-        text: `Solicitud ${selected.code} rechazada con motivo claro. Se liberó el cupo del cliente.`,
+        type: notification.sent ? 'ok' : 'err',
+        text: notification.sent
+          ? `${selected.code} rechazada. Gmail confirmó el envío al cliente.`
+          : `${selected.code} rechazada. El correo quedó sin confirmar. Revisá Auditoría → Correos y webhooks.`,
       });
       await loadData();
     } catch (err) {
@@ -459,7 +467,7 @@ export default function AdminQuotesPage() {
       {(
         [
           ['pending', 'Pendientes'],
-          ['sent', 'Enviadas'],
+          ['sent', 'Cotizadas'],
           ['accepted', 'Aceptadas'],
           ['all', 'Todas'],
         ] as const
@@ -501,7 +509,7 @@ export default function AdminQuotesPage() {
   );
 
   return (
-    <AdminLayout title="Cotizaciones" headerCenter={headerCenter} headerRight={headerRight}>
+    <AdminLayout title="Cotizaciones" headerCenter={directCode ? undefined : headerCenter} headerRight={headerRight}>
       {feedback && (
         <div
           role="status"
@@ -523,10 +531,11 @@ export default function AdminQuotesPage() {
         </div>
       )}
 
+      {directCode && <Link to='/panel/cotizaciones' className='btn-ghost mb-4 inline-flex px-4 py-2'>Volver a cotizaciones</Link>}
       {/* Mesa de trabajo 3 columnas (Mockup 11) */}
-      <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_390px]">
+      <div className={directCode ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]" : "grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_390px]"}>
         {/* Columna 1: Cola de solicitudes */}
-        <section className="matte-card flex flex-col rounded-2xl p-3.5">
+        <section className={directCode ? "hidden" : "matte-card flex flex-col rounded-2xl p-3.5"}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
@@ -560,7 +569,14 @@ export default function AdminQuotesPage() {
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => setSelectedId(q.id)}
+                    onClick={() => {
+                      if (window.matchMedia('(max-width: 1279px)').matches) {
+                        navigate('/panel/cotizaciones?quote=' + encodeURIComponent(q.code));
+                      } else {
+                        setSelectedId(q.id);
+                      }
+                    }}
+                    aria-pressed={isSelected}
                     className={`w-full rounded-xl border p-3 text-left transition ${
                       isSelected
                         ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/30'
@@ -595,13 +611,19 @@ export default function AdminQuotesPage() {
 
         {/* Columna 2: Referencia y contexto del cliente */}
         {selected ? (
-          <section className="matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
+          <section className={`matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5 ${directCode ? '' : 'max-xl:hidden'}`}>
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] pb-3.5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-mono text-base font-bold text-[var(--text-primary)]">
                     {selected.code}
                   </h2>
+                  {selected.status === 'APROBADA' && (
+                    <Link to={`/panel/pedidos?q=${encodeURIComponent(selected.code)}`} className="btn-ghost rounded-lg px-2 py-1 text-xs">Ver pedido</Link>
+                  )}
+                  {!directCode && (
+                    <Link to={`/panel/cotizaciones?quote=${encodeURIComponent(selected.code)}`} className="btn-ghost rounded-lg px-2 py-1 text-xs">Abrir detalle</Link>
+                  )}
                   {selected.latestQuote && (
                     <span className="rounded-full border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                       v{selected.latestQuote.versionNum} ·{' '}
@@ -656,13 +678,16 @@ export default function AdminQuotesPage() {
             {showReject && (
               <div className="rounded-xl border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/5 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  Rechazar solicitud con motivo claro al cliente
+                  Motivo que verá el cliente
                 </p>
                 <CustomSelect
                   value={rejectReason}
                   onChange={setRejectReason}
+                  placeholder="Seleccioná un motivo"
+                  ariaLabel="Motivo de rechazo"
                   options={QUOTE_REJECTION_REASONS.map((r) => ({ value: r, label: r }))}
                 />
+                {rejectReason && <p className="rounded-lg bg-[var(--bg-surface)] p-3 text-sm">El correo incluirá este motivo: {rejectReason}.</p>}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -673,13 +698,20 @@ export default function AdminQuotesPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || !rejectReason}
                     onClick={handleRejectQuote}
                     className="rounded-lg bg-[var(--status-danger)] px-3.5 py-1.5 text-xs font-semibold text-white"
                   >
-                    Confirmar rechazo
+                    Rechazar y avisar
                   </button>
                 </div>
+              </div>
+            )}
+
+            {selected.status === 'RECHAZADA' && selected.rejectionReason && (
+              <div className="rounded-xl border border-[var(--status-danger)]/35 bg-[var(--bg-canvas)] p-3.5">
+                <p className="text-xs font-semibold">Motivo del rechazo</p>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">{selected.rejectionReason}</p>
               </div>
             )}
 
@@ -845,14 +877,14 @@ export default function AdminQuotesPage() {
             )}
           </section>
         ) : (
-          <section className="matte-card flex items-center justify-center rounded-2xl p-10 text-center text-sm text-[var(--text-muted)] xl:col-span-2">
-            Seleccioná una solicitud de la cola para abrir la mesa de cotización.
+          <section className={directCode ? 'matte-card rounded-2xl p-6 text-center' : 'matte-card hidden items-center justify-center rounded-2xl p-10 text-center text-sm text-[var(--text-muted)] xl:col-span-2 xl:flex'}>
+            {directCode ? (loading ? 'Cargando solicitud…' : 'No encontramos esta solicitud.') : 'Seleccioná una solicitud de la cola.'}
           </section>
         )}
 
         {/* Columna 3: Calculadora de producción */}
         {selected && (
-          <section className="matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
+          <section className={`matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5 ${directCode ? '' : 'max-xl:hidden'}`}>
             <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Cálculo de producción</h3>
               <span className="text-[11px] text-[var(--text-muted)]">

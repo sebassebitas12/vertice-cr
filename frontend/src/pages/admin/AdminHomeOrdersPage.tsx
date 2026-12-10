@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -479,12 +480,15 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
           </div>
           {recentQuotes.length > 0 ? (
             <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {recentQuotes.map((quote) => (
+              {recentQuotes.map((quote) => {
+                const photo = quote.attachments.find((file) => file.mimeType.startsWith('image/'));
+                return (
                 <Link
                   key={quote.id}
-                  to="/panel/cotizaciones"
-                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 transition hover:border-[var(--accent)]/50"
+                  to={`/panel/cotizaciones?quote=${encodeURIComponent(quote.code)}`}
+                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 transition hover:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
+                  {photo && <img src={getAdminQuoteAttachmentUrl(quote.id, photo.id)} alt="" loading="lazy" className="mb-2 aspect-video w-full rounded-lg bg-[var(--bg-elevated)] object-contain" />}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[var(--accent)]">{quote.code}</span>
                     <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
@@ -498,7 +502,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     {quote.customer?.fullName || 'Cliente'} · {quote.attachments.length} adjunto(s)
                   </p>
                 </Link>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="py-4 text-sm text-[var(--text-muted)]">
@@ -539,6 +544,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   key={key}
                   type="button"
                   onClick={() => handleStageChange(key)}
+                  aria-pressed={stage === key}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
                     stage === key
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--accent)]/40'
@@ -570,7 +576,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por código (VRT-...), cliente o guía..."
+                  placeholder="Buscar pedido, cotización, cliente o guía"
+                  aria-label="Buscar pedido, cotización, cliente o guía"
                   className="input-matte w-full rounded-xl py-2 pl-9 pr-3 text-sm"
                 />
               </div>
@@ -609,7 +616,10 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     ? 'Correos de Costa Rica'
                     : 'Retiro en Desamparados';
 
-                const firstImg = order.items.find((i) => i.imageUrl)?.imageUrl || null;
+                const quotePhoto = order.quoteAttachments?.find((file) => file.mimeType.startsWith('image/'));
+                const firstImg = quotePhoto
+                  ? getAdminQuoteAttachmentUrl(quotePhoto.requestId, quotePhoto.id)
+                  : order.items.find((i) => i.imageUrl)?.imageUrl;
                 const paymentMethod = order.latestPayment?.method;
                 const paymentStatus = order.latestPayment?.status;
                 const isPaidStatus =
@@ -669,6 +679,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                           {order.orderCode}
                         </span>
                         <span className="text-[var(--text-muted)]">
+                          {order.quoteCode && <span className="mr-2 font-mono">{order.quoteCode}</span>}
                           {formatShortDate(order.createdAt)}
                         </span>
                         <span className={statusBadgeClass(order.status)}>
@@ -676,7 +687,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                         </span>
                       </div>
                       <p className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]">
-                        {itemsSummary}
+                        {order.quoteDescription || itemsSummary}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                         {order.customer?.fullName || 'Cliente'} · {deliveryLabel}
@@ -912,16 +923,16 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
       </div>
 
       {/* Ventana emergente centrada: Verificación SINPE + Avance de producción */}
-      {selectedOrder && (
+      {selectedOrder && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4"
           onClick={() => setSelectedOrder(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label={`Detalle del pedido ${selectedOrder.orderCode}`}
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] pb-4">
@@ -934,6 +945,11 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
                     {ORDER_STATUS_LABELS[selectedOrder.status] || selectedOrder.status}
                   </span>
                 </div>
+                {selectedOrder.quoteCode && (
+                  <Link to={`/panel/cotizaciones?quote=${encodeURIComponent(selectedOrder.quoteCode)}`} className="mt-1 inline-flex text-xs font-semibold text-[var(--accent)] hover:underline">
+                    Ver cotización {selectedOrder.quoteCode}
+                  </Link>
+                )}
                 <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
                   {selectedOrder.customer?.fullName || 'Cliente'}
                 </p>
@@ -1391,7 +1407,8 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </AdminLayout>
   );

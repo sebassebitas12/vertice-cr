@@ -189,9 +189,9 @@ export default function AdminLayout({
         end={item.end}
         title={collapsed ? item.label : undefined}
         className={({ isActive }) =>
-          `group flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
+          `group flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
             isActive
-              ? 'border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--text-primary)]'
+              ? 'border border-[var(--accent)]/40 bg-[var(--accent-soft)] font-semibold text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
           }`
         }
@@ -204,7 +204,7 @@ export default function AdminLayout({
                   className={`h-4 w-4 ${
                     isActive
                       ? 'text-[var(--accent)]'
-                      : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
                   }`}
                 />
                 {collapsed && badgeCount > 0 && (
@@ -234,7 +234,7 @@ export default function AdminLayout({
   };
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="admin-shell isolate flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Sidebar escritorio (estándar Shopify Admin / MedusaJS · 244px <-> 68px, siempre fijo a 100vh) */}
       <aside
         aria-label="Menú del panel interno"
@@ -276,7 +276,7 @@ export default function AdminLayout({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+        <nav aria-label="Secciones del panel" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
           {workshopNav.length > 0 && (
             <div className="space-y-1">
               {!collapsed && (
@@ -540,7 +540,7 @@ export default function AdminLayout({
         )}
 
         {/* Encabezado contextual de pantalla */}
-        <header className="sticky top-0 z-20 border-b border-[var(--hairline)] bg-[color:var(--bg-canvas)]/92 backdrop-blur-md">
+        <header className="sticky top-0 z-20 border-b border-[var(--hairline)] bg-[var(--bg-canvas)]">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
@@ -553,7 +553,7 @@ export default function AdminLayout({
         </header>
 
         {/* Contenido principal */}
-        <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+        <main className="relative mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
           {children}
         </main>
       </div>
@@ -562,7 +562,7 @@ export default function AdminLayout({
       {mobileNav.length > 0 && (
         <nav
           aria-label="Navegación rápida móvil"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--hairline)] bg-[var(--bg-surface)] lg:hidden"
         >
           <div className="grid grid-cols-4 px-2 py-1.5">
             {mobileNav.map((item) => {
@@ -580,7 +580,7 @@ export default function AdminLayout({
                   end={item.end}
                   className={({ isActive }) =>
                     `relative flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
-                      isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                      isActive ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text-secondary)]'
                     }`
                   }
                 >

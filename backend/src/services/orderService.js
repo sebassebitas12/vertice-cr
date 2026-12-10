@@ -120,6 +120,9 @@ function formatOrder(order, { includeInternal = false } = {}) {
           }
         : undefined,
     quoteId: order.quote_id,
+    quoteRequestId: order.quote?.request_id ?? null,
+    quoteCode: includeInternal ? order.quote?.quoteRequest?.code : undefined,
+    quoteDescription: includeInternal ? order.quote?.quoteRequest?.description : undefined,
     quoteAttachments: includeInternal ? order._quoteAttachments || [] : undefined,
     deliveryMethod: order.delivery_method,
     shippingAddress: order.shipping_address || {},
@@ -928,6 +931,7 @@ async function listMyOrders(userId) {
     include: [
       { model: OrderItem, as: 'items' },
       { model: Payment, as: 'payments' },
+      { model: Quote, as: 'quote', attributes: ['request_id'] },
     ],
     order: [['created_at', 'DESC']],
   });
@@ -1317,12 +1321,26 @@ async function listAdminOrders({ stage, status, q } = {}) {
   }
 
   if (q && String(q).trim()) {
-    where.order_code = { [Op.iLike]: `%${String(q).trim()}%` };
+    const match = { [Op.iLike]: `%${String(q).trim()}%` };
+    where[Op.or] = [
+      { order_code: match },
+      { tracking_code: match },
+      { '$user.full_name$': match },
+      { '$user.email$': match },
+      { '$quote.quoteRequest.code$': match },
+      { '$quote.quoteRequest.description$': match },
+    ];
   }
 
   const rows = await Order.findAll({
     where,
     include: [
+      {
+        model: Quote,
+        as: 'quote',
+        attributes: ['id', 'request_id'],
+        include: [{ model: QuoteRequest, as: 'quoteRequest', attributes: ['id', 'code', 'description'] }],
+      },
       { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone_cr'] },
       { model: OrderItem, as: 'items' },
       { model: Payment, as: 'payments' },

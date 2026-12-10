@@ -4,7 +4,7 @@ const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const orderService = require('../services/orderService');
 const { notifyOrderPaid, notifyOrderReady } = require('../services/orderNotificationService');
 const quoteService = require('../services/quoteService');
-const { notifyQuoteReady } = require('../services/quoteNotificationService');
+const { notifyQuoteReady, notifyQuoteRejected } = require('../services/quoteNotificationService');
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
 const communityService = require('../services/communityService');
@@ -263,7 +263,9 @@ async function rejectQuote(req, res, next) {
       req.body.reason,
       actorCtx(req)
     );
-    res.status(200).json(result);
+    const notification = await notifyQuoteRejected(req.params.id, result);
+    const { ok, status, rejectionReason } = result;
+    res.status(200).json({ ok, status, rejectionReason, notification });
   } catch (err) {
     next(err);
   }

@@ -1265,7 +1265,7 @@ export default function AdminCatalogPage() {
       {/* Modal Ajustar stock (Kardex controlado) */}
       {adjustSupply && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={() => setAdjustSupply(null)}
         >
           <div
@@ -1401,7 +1401,7 @@ export default function AdminCatalogPage() {
       {/* Modal Editar Insumo (bloquea stock_qty directo) */}
       {editSupply && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={() => setEditSupply(null)}
         >
           <div
@@ -1591,7 +1591,7 @@ export default function AdminCatalogPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Editar pieza 3D"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={() => setEditProduct(null)}
         >
           <div
@@ -1770,7 +1770,7 @@ export default function AdminCatalogPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Crear nuevo artículo de catálogo"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={closeCreateModal}
         >
           <form

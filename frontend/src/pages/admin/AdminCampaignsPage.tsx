@@ -527,7 +527,7 @@ export default function AdminCampaignsPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Nueva campaña web"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={closeCreateModal}
         >
           <form

@@ -592,7 +592,7 @@ export default function AdminSettingsPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Resumen antes de guardar cambios"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={() => setConfirmSaveOpen(false)}
         >
           <div
@@ -677,7 +677,7 @@ export default function AdminSettingsPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Invitar miembro al equipo"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
           onClick={() => setInviteOpen(false)}
         >
           <form

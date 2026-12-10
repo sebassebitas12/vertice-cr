@@ -1,12 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
   Box,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Download,
   Eye,
@@ -54,7 +52,7 @@ type StatusFilter =
   | 'closed';
 
 type UnifiedRecord =
-  | { kind: 'order'; id: string; createdAt: string; data: OrderDto }
+  | { kind: 'order'; id: string; createdAt: string; data: OrderDto; quote?: ClientQuoteRequestDto }
   | { kind: 'quote'; id: string; createdAt: string; data: ClientQuoteRequestDto };
 
 const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
@@ -280,7 +278,10 @@ export default function MyOrdersPage() {
   const { user, loading: authLoading } = useAuth();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [detailParams, setDetailParams] = useSearchParams();
+  const detailQuote = detailParams.get('quote');
+  const detailOrder = detailParams.get('pedido');
+  const isDetail = Boolean(detailQuote || detailOrder);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
   const [previewModelIds, setPreviewModelIds] = useState<Record<string, boolean>>({});
@@ -353,27 +354,55 @@ export default function MyOrdersPage() {
   }, [authLoading, user]);
 
   const unifiedList = useMemo<UnifiedRecord[]>(() => {
-    const combined: UnifiedRecord[] = [
-      ...orders.map((o) => ({ kind: 'order' as const, id: `order:${o.id}`, createdAt: o.createdAt, data: o })),
-      ...quotes.map((q) => ({ kind: 'quote' as const, id: `quote:${q.id}`, createdAt: q.createdAt, data: q })),
-    ];
+    const activeOrderByQuote = new Map<string, OrderDto>();
+    const quotesById = new Map(quotes.map((quote) => [quote.id, quote]));
+    const quotesByVersion = new Map(quotes.map((quote) => [quote.latestQuote?.id, quote]));
+    const combined: UnifiedRecord[] = [];
+
+    // Los pedidos llegan del más reciente al más antiguo.
+    for (const order of orders) {
+      const quote = (order.quoteRequestId && quotesById.get(order.quoteRequestId)) ||
+        (order.quoteId && quotesByVersion.get(order.quoteId)) || undefined;
+      if (quote) {
+        if (order.status !== 'CANCELADO' && !activeOrderByQuote.has(quote.id)) {
+          activeOrderByQuote.set(quote.id, order);
+        }
+        continue;
+      }
+      combined.push({ kind: 'order', id: `order:${order.id}`, createdAt: order.createdAt, data: order });
+    }
+    for (const quote of quotes) {
+      const order = activeOrderByQuote.get(quote.id);
+      const identity = { id: `quote:${quote.id}`, createdAt: quote.createdAt };
+      combined.push(order
+        ? { ...identity, kind: 'order', data: order, quote }
+        : { ...identity, kind: 'quote', data: quote });
+    }
     return combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [orders, quotes]);
 
   const filteredList = useMemo(() => {
     return unifiedList.filter((item) => {
-      if (typeFilter !== 'all' && item.kind !== typeFilter) return false;
+      if (detailQuote) {
+        return (item.kind === 'quote' ? item.data.code : item.quote?.code) === detailQuote;
+      }
+      if (detailOrder) return item.kind === 'order' && item.data.orderCode === detailOrder;
+      const type = item.kind === 'order' && item.quote ? 'quote' : item.kind;
+      if (typeFilter !== 'all' && type !== typeFilter) return false;
       return matchesStatusFilter(item, statusFilter);
     });
-  }, [unifiedList, typeFilter, statusFilter]);
+  }, [unifiedList, detailQuote, detailOrder, typeFilter, statusFilter]);
 
   const activeQuotesCount = useMemo(
     () => quotes.filter((q) => ACTIVE_QUOTE_STATUSES.includes(q.status)).length,
     [quotes]
   );
 
-  const toggleExpanded = (key: string) => {
-    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  const openDetail = (record: UnifiedRecord) => {
+    const code = record.kind === 'quote' ? record.data.code : record.quote?.code;
+    if (code) setDetailParams({ quote: code });
+    else if (record.kind === 'order') setDetailParams({ pedido: record.data.orderCode });
+    window.scrollTo(0, 0);
   };
 
   const handleSelectResubmitFile = (file: File | null) => {
@@ -488,7 +517,7 @@ export default function MyOrdersPage() {
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link
-              to="/acceso?next=/mis-pedidos"
+              to={`/acceso?next=${encodeURIComponent(`/mis-pedidos${isDetail ? `?${detailParams}` : ''}`)}`}
               className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)]"
             >
               <span>Iniciar sesión</span>
@@ -525,7 +554,7 @@ export default function MyOrdersPage() {
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">
-              Mis pedidos y cotizaciones
+              {isDetail ? (detailQuote || detailOrder) : 'Mis pedidos y cotizaciones'}
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Seguimiento en vivo de compras de tienda y piezas a medida.
@@ -547,7 +576,8 @@ export default function MyOrdersPage() {
           </div>
         </header>
 
-        {/* Barra de filtros por tipo y estado */}
+        {isDetail && <Link to='/mis-pedidos' className='btn-ghost mb-5 inline-flex px-3 py-2'>Volver a mis pedidos</Link>}
+        {!isDetail && (
         <section
           aria-label="Filtros de pedidos y cotizaciones"
           className="mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
@@ -598,6 +628,7 @@ export default function MyOrdersPage() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Mensajes de error y confirmación */}
         {error && (
@@ -647,6 +678,8 @@ export default function MyOrdersPage() {
             <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
             <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
           </div>
+        ) : isDetail && filteredList.length === 0 ? (
+          <p role="status" className="matte-card rounded-xl p-5">No encontramos este detalle en tu cuenta.</p>
         ) : filteredList.length === 0 ? (
           /* Estado vacío amigable */
           <section className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-3">
@@ -696,7 +729,7 @@ export default function MyOrdersPage() {
           /* Lista unificada cronológica */
           <div className="space-y-4">
             {filteredList.map((entry) => {
-              const isExpanded = Boolean(expandedKeys[entry.id]);
+              const isExpanded = isDetail;
 
               if (entry.kind === 'quote') {
                 const qr = entry.data;
@@ -741,8 +774,7 @@ export default function MyOrdersPage() {
                   >
                     {/* Cabecera compacta de tarjeta */}
                     <div
-                      onClick={() => toggleExpanded(entry.id)}
-                      className="flex cursor-pointer flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                      className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -819,18 +851,7 @@ export default function MyOrdersPage() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => {
-                                const recordId = `order:${existingOrder.id}`;
-                                setTypeFilter('all');
-                                setStatusFilter('all');
-                                setExpandedKeys((prev) => ({ ...prev, [recordId]: true }));
-                                window.requestAnimationFrame(() => {
-                                  document.getElementById(`record-${recordId}`)?.scrollIntoView({
-                                    behavior: 'smooth',
-                                    block: 'center',
-                                  });
-                                });
-                              }}
+                              onClick={() => setDetailParams({ pedido: existingOrder.orderCode })}
                               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)]/20 px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] cursor-pointer"
                             >
                               <span>
@@ -913,20 +934,11 @@ export default function MyOrdersPage() {
                             </button>
                           ))}
 
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          aria-controls={detailId}
-                          onClick={() => toggleExpanded(entry.id)}
-                          className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
-                        >
-                          <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
-                          {isExpanded ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                        {!isDetail && (
+                          <button type="button" onClick={() => openDetail(entry)} className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold">
+                            Ver detalle <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1136,6 +1148,7 @@ export default function MyOrdersPage() {
               // Tarjeta de PEDIDO
               const order = entry.data;
               const badge = getOrderStatusMeta(order);
+              const referencePhoto = entry.quote?.attachments?.find((file) => file.fileKind === 'PHOTO');
               const sinpeRejected = order.latestPayment?.status === 'RECHAZADO';
               const timeline = getOrderTimeline(order);
               const firstItem = order.items[0];
@@ -1150,26 +1163,25 @@ export default function MyOrdersPage() {
                 >
                   {/* Cabecera compacta de pedido */}
                   <div
-                    onClick={() => toggleExpanded(entry.id)}
-                    className="flex cursor-pointer flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                    className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
                           <Package className="h-3 w-3 text-[var(--accent)]" />
-                          <span>{order.quoteId ? 'Pedido a medida' : 'Pedido'}</span>
+                          <span>{entry.quote ? 'Pieza a medida' : 'Pedido'}</span>
                         </span>
                         <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-                          {order.orderCode}
+                          {entry.quote?.code || order.orderCode}
                         </h2>
                         <span className="text-xs text-[var(--text-muted)]">
                           {formatDateCr(order.createdAt)}
                         </span>
                       </div>
                       <p className="truncate text-sm text-[var(--text-secondary)]">
-                        {firstItem
+                        {entry.quote?.description || (firstItem
                           ? `${firstItem.itemLabel}${extraCount > 0 ? ` y ${extraCount} más` : ''}`
-                          : 'Pedido registrado en tienda'}
+                          : 'Pedido registrado en tienda')}
                       </p>
                     </div>
 
@@ -1187,6 +1199,23 @@ export default function MyOrdersPage() {
                       </div>
                     </div>
                   </div>
+
+                  {isDetail && entry.quote && (
+                    <section className="mt-4 grid gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 sm:grid-cols-[10rem_1fr]">
+                      {referencePhoto && (
+                        <img
+                          src={`/api/v1/me/quotes/${entry.quote.id}/attachments/${referencePhoto.id}`}
+                          alt="Referencia de la pieza"
+                          className="max-h-44 w-full rounded-lg object-contain"
+                        />
+                      )}
+                      <div className={referencePhoto ? undefined : 'sm:col-span-2'}>
+                        <h3 className="text-sm font-semibold">Solicitud original</h3>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{entry.quote.description}</p>
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">Pedido {order.orderCode}</p>
+                      </div>
+                    </section>
+                  )}
 
                   {/* Aviso inmediato si el comprobante SINPE requiere re-subida */}
                   {sinpeRejected && (
@@ -1316,20 +1345,11 @@ export default function MyOrdersPage() {
                           <span>Comprobante PDF</span>
                         </a>
                       )}
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        aria-controls={detailId}
-                        onClick={() => toggleExpanded(entry.id)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
-                      >
-                        <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" />
+                      {!isDetail && (
+                          <button type="button" onClick={() => openDetail(entry)} className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold">
+                            Ver detalle <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
                         )}
-                      </button>
                     </div>
                   </div>
 

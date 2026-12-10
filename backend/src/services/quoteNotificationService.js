@@ -1,15 +1,15 @@
 const env = require('../config/env');
 const { dispatchN8nEvent } = require('./n8nWebhookService');
 
-async function notifyQuoteReady(requestId, quote) {
+async function notifyQuote(requestId, quote, rejectionReason) {
   if (!quote.customerEmail) return { sent: false };
   try {
     const railwayOrigin = process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
-    const checkoutUrl = new URL('/checkout', process.env.PUBLIC_APP_URL || railwayOrigin || env.frontendOrigins[0]);
-    checkoutUrl.searchParams.set('quote', quote.quoteCode);
+    const quoteUrl = new URL('/mis-pedidos', process.env.PUBLIC_APP_URL || railwayOrigin || env.frontendOrigins[0]);
+    quoteUrl.searchParams.set('quote', quote.quoteCode);
     const delivery = await dispatchN8nEvent({
       workflowCode: 'WF-01',
-      eventName: 'QUOTE_SENT',
+      eventName: rejectionReason ? 'QUOTE_REJECTED' : 'QUOTE_SENT',
       payload: {
         quoteRequestId: requestId,
         quoteId: quote.id,
@@ -20,7 +20,8 @@ async function notifyQuoteReady(requestId, quote) {
         clientNote: quote.clientNote || '',
         customerEmail: quote.customerEmail,
         customerName: quote.customerName || '',
-        checkoutUrl: checkoutUrl.href,
+        quoteUrl: quoteUrl.href,
+        ...(rejectionReason ? { rejectionReason } : {}),
       },
     });
     return { sent: delivery.deliveryState === 'SENT' };
@@ -29,4 +30,12 @@ async function notifyQuoteReady(requestId, quote) {
   }
 }
 
-module.exports = { notifyQuoteReady };
+function notifyQuoteReady(requestId, quote) {
+  return notifyQuote(requestId, quote);
+}
+
+function notifyQuoteRejected(requestId, result) {
+  return notifyQuote(requestId, result, result.rejectionReason);
+}
+
+module.exports = { notifyQuoteReady, notifyQuoteRejected };

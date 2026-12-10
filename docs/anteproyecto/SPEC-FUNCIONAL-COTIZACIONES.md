@@ -9,7 +9,7 @@
 
 - `03 /cotizar` → crea `quote_requests` con `status = 'RECIBIDA'` (aparece en Pantalla 11 pestaña **Pendientes**).
 - Operador abre/edita o guarda borrador → `quote_requests.status = 'EN_REVISION'` y `quotes.status = 'BORRADOR'`.
-- Operador pulsa **`Aprobar y enviar cotización →`** → `quotes.status = 'ENVIADA'`, `approved_by = operador.id`, `quote_requests.status = 'COTIZADA'` (pasa a pestaña **Enviadas**, notifica al cliente vía `WF-01`).
+- Operador pulsa **`Aprobar y enviar cotización →`** → `quotes.status = 'ENVIADA'`, `approved_by = operador.id`, `quote_requests.status = 'COTIZADA'` (pasa a pestaña **Cotizadas**, notifica al cliente vía `WF-01` con enlace al detalle de la cotización en Mis pedidos).
 - Cliente pulsa **`Aceptar y pagar`** en Pantalla 08 → `/checkout?quote=COT-...` → al completar pago, `orders.quote_id = quote.id`, `quotes.status = 'ACEPTADA'`, `quote_requests.status = 'APROBADA'` (pasa a **Aceptadas** y libera 1 cupo del límite de 3 solicitudes activas).
 - Si pasa `valid_until` sin pago → `quotes.status = 'VENCIDA'` (deshabilita pago y permite pedir actualización).
 - Si el operador pulsa **`Rechazar`** → `quote_requests.status = 'RECHAZADA'` + `rejection_reason` (notifica al cliente y libera 1 cupo).
@@ -17,7 +17,7 @@
 
 ### Regla de pestañas en Pantalla 11
 - **Pendientes:** solo `RECIBIDA` y `EN_REVISION`.
-- **Enviadas:** solo `COTIZADA` (`quotes` en `ENVIADA` o `VENCIDA`).
+- **Cotizadas:** solo `COTIZADA` (`quotes` en `ENVIADA` o `VENCIDA`).
 - **Aceptadas:** solo `APROBADA`.
 - **Todas:** incluye las anteriores + `RECHAZADA` y `CANCELADA`.
 
