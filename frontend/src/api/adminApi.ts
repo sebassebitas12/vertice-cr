@@ -44,6 +44,8 @@ export interface DashboardSummary {
     salesCrc: number;
     paidOrdersCount: number;
     sinpePendingCount: number;
+    shopSinpePendingCount: number;
+    quoteSinpePendingCount: number;
     sinpePendingTotalCrc?: number;
     quotesPendingCount: number;
     lowStockCount: number;
@@ -191,6 +193,7 @@ export interface AdminQuoteRequest {
   attachments: AdminQuoteAttachment[];
   quotes: AdminQuoteVersion[];
   latestQuote: AdminQuoteVersion | null;
+  fulfillmentStatus?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -273,9 +276,11 @@ export function fetchDashboardSummary(range: '1d' | '7d' | '30d' = '7d') {
   return apiRequest<DashboardSummary>(`/admin/dashboard/summary?range=${range}`);
 }
 
-export function fetchAdminOrders(params?: { stage?: string; status?: string; q?: string }) {
+export function fetchAdminOrders(params?: { stage?: string; status?: string; q?: string; origin?: 'shop'; quoteRequestId?: string }) {
   const sp = new URLSearchParams();
   if (params?.stage) sp.set('stage', params.stage);
+  if (params?.origin) sp.set('origin', params.origin);
+  if (params?.quoteRequestId) sp.set('quoteRequestId', params.quoteRequestId);
   if (params?.status) sp.set('status', params.status);
   if (params?.q) sp.set('q', params.q);
   const qs = sp.toString();
