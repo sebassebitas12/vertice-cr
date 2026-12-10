@@ -137,7 +137,7 @@
 | Pestañas `Activas N \| Cupones globales N \| Finalizadas N` | Filtran campañas de sitio completo, `/cotizar`, `/tienda` o cupones | `GET /api/admin/campaigns` |
 | `Cupón de tienda` / `+ Nueva campaña web` | Elige destino (`Toda la web verticecr.app`, `/tienda`, `/cotizar` o producto), registra presupuesto invertido en Meta Ads (`₡`) y genera URL con rastreo UTM | No exige API compleja de Meta: al entrar desde el anuncio con `?utm_campaign=...`, la sesión del visitante guarda la atribución y suma cualquier compra en `orders.campaign_id`. |
 | 4 KPIs (`Invertido en Meta Ads`, `Gente que entró a la web`, `Compras en el e-commerce`, `Ventas generadas / Retorno X×`) | Comparan cuánto invertiste en pauta (`₡45 000`) contra cuánto vendió toda la tienda gracias a esos anuncios (`₡348 900`, `7.8×`) | Calcula `costo_por_visita` y `retorno = ventas_crc / pauta_crc`. |
-| Panel derecho **`Ficha lista para pegar en Meta Ads Manager`** | Entrega los **4 campos exactos que pide Meta Ads**: `1. URL con rastreo UTM`, `2. Texto principal`, `3. Título corto en negrita` y `4. Descripción + Botón (Comprar)` | Asistente **`Lucas`** (`AG-07`) redacta sobre toda la tienda o el destino elegido; botones `Copiar`, `Pedir otra versión a la IA` y `Copiar todo el kit`. |
+| **Estudio de anuncios** | Definí público e idea, redactá con Lucas y revisá imagen y texto juntos. Se pueden comparar, elegir y descargar variantes de feed o historia | La imagen generada se guarda en Storage privado como material publicitario. Los campos y el enlace UTM se copian a Meta Ads para publicación manual. |
 
 ---
 

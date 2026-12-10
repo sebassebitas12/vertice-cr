@@ -430,6 +430,7 @@ export interface AiUsageInfo {
   totalTokens: number;
   costUsd: number;
   usageAvailable?: boolean;
+  costEstimated?: boolean;
 }
 
 export interface QuoteAiEstimateResponse {
@@ -808,6 +809,25 @@ export function getFinancialExportCsvUrl(range = '30d', mode: 'summary' | 'iva' 
 }
 
 // Pantalla 15 · Campañas y Meta Ads (AG-07 Lucas)
+export interface CampaignBrief {
+  audience: string;
+  message: string;
+}
+
+export type CampaignImageRatio = '1:1' | '4:5' | '9:16';
+export type CampaignImageStyle = 'workshop' | 'closeup' | 'context';
+
+export interface CampaignCreativeStudio {
+  brief: CampaignBrief;
+  selectedId: string | null;
+  images: Array<{
+    id: string;
+    aspectRatio: CampaignImageRatio;
+    style: CampaignImageStyle;
+    createdAt: string;
+    usage: AiUsageInfo & { costEstimated: boolean };
+  }>;
+}
 export interface AdminCampaign {
   id: string;
   name: string;
@@ -831,6 +851,7 @@ export interface AdminCampaign {
     headline: string;
     descriptionAndCta: string;
   };
+  creativeStudio: CampaignCreativeStudio;
   tokensUsed?: number;
   costUsd?: number;
   aiUsage?: AiUsageInfo | null;
@@ -838,6 +859,7 @@ export interface AdminCampaign {
 }
 
 export interface AdminCampaignsResponse {
+  imageGenerationEnabled: boolean;
   kpis: {
     totalBudgetCrc: number;
     totalClicks: number;
@@ -867,13 +889,35 @@ export function createAdminCampaign(payload: {
   });
 }
 
-export function regenerateCampaignWithLucas(campaignId: string) {
+export function regenerateCampaignWithLucas(campaignId: string, brief: CampaignBrief) {
   return apiRequest<{ agentCode: string; agentName: string; aiUsage: AiUsageInfo; campaign: AdminCampaign }>(
     `/admin/campaigns/${campaignId}/ai-kit`,
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(brief),
     }
+  );
+}
+
+export function campaignImageUrl(campaignId: string, imageId: string, download = false) {
+  const path = '/api/v1/admin/campaigns/' + encodeURIComponent(campaignId) + '/images/' + encodeURIComponent(imageId);
+  return download ? path + '?download=1' : path;
+}
+
+export function generateCampaignImage(
+  campaignId: string,
+  brief: CampaignBrief & { aspectRatio: CampaignImageRatio; style: CampaignImageStyle }
+) {
+  return apiRequest<{ studio: CampaignCreativeStudio; generatedId: string }>(
+    '/admin/campaigns/' + encodeURIComponent(campaignId) + '/images',
+    { method: 'POST', body: JSON.stringify(brief) }
+  );
+}
+
+export function changeCampaignImage(campaignId: string, imageId: string, action: 'select' | 'discard') {
+  return apiRequest<{ studio: CampaignCreativeStudio }>(
+    '/admin/campaigns/' + encodeURIComponent(campaignId) + '/images/' + encodeURIComponent(imageId),
+    { method: 'PATCH', body: JSON.stringify({ action }) }
   );
 }
 

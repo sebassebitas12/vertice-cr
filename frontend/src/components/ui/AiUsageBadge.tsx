@@ -20,10 +20,10 @@ export default function AiUsageBadge({
       </span>
       <span className="text-[var(--text-muted)]">·</span>
       <span>{tokensLabel}</span>
-      {hasCount && usage.model && (
+      {(hasCount || usage.costEstimated) && usage.model && (
         <>
           <span className="text-[var(--text-muted)]">·</span>
-          <span>${usage.costUsd.toFixed(4)} USD</span>
+          <span>{usage.costEstimated ? 'Aprox. ' : ''}${usage.costUsd.toFixed(4)} USD</span>
         </>
       )}
     </div>
