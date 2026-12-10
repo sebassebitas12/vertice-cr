@@ -1,24 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   Copy,
   Megaphone,
   Plus,
-  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
 import {
+  campaignImageUrl,
   createAdminCampaign,
   fetchAdminCampaigns,
   regenerateCampaignWithLucas,
   updateAdminCampaignStatus,
   type AdminCampaign,
   type AdminCampaignsResponse,
+  type CampaignBrief,
+  type CampaignCreativeStudio,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import CampaignStudio from '../../components/admin/CampaignStudio';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
-import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
@@ -49,6 +52,8 @@ export default function AdminCampaignsPage() {
   const [data, setData] = useState<AdminCampaignsResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -148,6 +153,7 @@ export default function AdminCampaignsPage() {
       });
       closeCreateModal();
       setSelectedId(res.campaign.id);
+      setStudioOpen(true);
       setFeedback({
         type: 'ok',
         text: `Campaña "${res.campaign.name}" creada con URL UTM y ficha lista para Meta Ads.`,
@@ -160,25 +166,44 @@ export default function AdminCampaignsPage() {
     }
   };
 
-  const handleRegenerateWithLucas = async () => {
+  const handleRegenerateWithLucas = async (brief: CampaignBrief) => {
     if (!selected) return;
-    setBusy(true);
+    setWriting(true);
     setFeedback(null);
     try {
-      await regenerateCampaignWithLucas(selected.id);
+      const result = await regenerateCampaignWithLucas(selected.id, brief);
+      setData((previous) => previous && ({
+        ...previous,
+        items: previous.items.map((campaign) => campaign.id === selected.id
+          ? {
+              ...campaign,
+              metaKit: result.campaign.metaKit,
+              aiUsage: result.aiUsage,
+              creativeStudio: result.campaign.creativeStudio,
+              tokensUsed: result.campaign.tokensUsed,
+              costUsd: result.campaign.costUsd,
+            }
+          : campaign),
+      }));
       setFeedback({
         type: 'ok',
-        text: 'Lucas (AG-07) generó una nueva versión de anuncio lista para Meta Ads Manager.',
+        text: result.aiUsage.model ? 'Lucas actualizó el texto. Revisalo en la vista previa.' : 'El texto base está listo. Lucas no generó una versión con IA.',
       });
-      await loadData();
     } catch (err) {
       setFeedback({
         type: 'err',
         text: err instanceof Error ? err.message : 'Lucas no pudo regenerar el anuncio',
       });
     } finally {
-      setBusy(false);
+      setWriting(false);
     }
+  };
+
+  const updateStudio = (campaignId: string, creativeStudio: CampaignCreativeStudio) => {
+    setData((previous) => previous && ({
+      ...previous,
+      items: previous.items.map((campaign) => campaign.id === campaignId ? { ...campaign, creativeStudio } : campaign),
+    }));
   };
 
   const handleStatusChange = async (
@@ -300,12 +325,12 @@ export default function AdminCampaignsPage() {
       </section>
 
       {/* Split 2 columnas: Campañas + Ficha Meta Ads Manager (Lucas AG-07) */}
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="matte-card rounded-2xl p-5 space-y-3">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(240px,.65fr)_minmax(0,1.35fr)]">
+        <section className={`matte-card min-w-0 space-y-3 rounded-2xl p-4 sm:p-5 ${studioOpen && selected ? 'hidden lg:block' : ''}`}>
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
               <Megaphone className="h-4 w-4 text-[var(--accent)]" />
-              Campañas trayendo clientes a tu sitio web
+              Tus campañas
             </h2>
             <span className="badge-success">Rastreo automático</span>
           </div>
@@ -322,11 +347,12 @@ export default function AdminCampaignsPage() {
                 key={c.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => setSelectedId(c.id)}
+                onClick={() => { setSelectedId(c.id); setStudioOpen(true); }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     setSelectedId(c.id);
+                    setStudioOpen(true);
                   }
                 }}
                 className={`cursor-pointer rounded-xl border p-4 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
@@ -336,9 +362,12 @@ export default function AdminCampaignsPage() {
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-bold text-[var(--text-primary)]">{c.name}</p>
+                      {c.creativeStudio.selectedId && (
+                        <img src={campaignImageUrl(c.id, c.creativeStudio.selectedId)} alt="" loading="lazy" className="h-11 w-11 rounded-lg object-cover" />
+                      )}
+                      <p className="min-w-0 break-words text-sm font-bold text-[var(--text-primary)]">{c.name}</p>
                       <span
                         className={
                           c.status === 'ACTIVA'
@@ -428,22 +457,27 @@ export default function AdminCampaignsPage() {
           )}
         </section>
 
-        {/* Panel derecho: Ficha lista para pegar en Meta Ads Manager (AG-07 Lucas) */}
-        <section className="matte-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Ficha lista para Meta Ads Manager
-            </h2>
-            <span className="badge-info">IG + Facebook</span>
-          </div>
+        <div className={studioOpen ? 'min-w-0 space-y-4' : 'hidden min-w-0 space-y-4 lg:block'}>
+          {selected && (
+            <>
+              <button type="button" onClick={() => setStudioOpen(false)} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm lg:hidden">
+                <ArrowLeft className="h-4 w-4" /> Volver a campañas
+              </button>
+              <CampaignStudio
+                key={selected.id}
+                campaign={selected}
+                imageGenerationEnabled={Boolean(data?.imageGenerationEnabled)}
+                writing={writing}
+                onWrite={handleRegenerateWithLucas}
+                onStudioChange={(studio) => updateStudio(selected.id, studio)}
+              />
+            </>
+          )}
+        <details className="matte-card min-w-0 space-y-4 rounded-2xl p-4 sm:p-5">
+          <summary className="cursor-pointer text-sm font-bold">Campos para copiar en Meta Ads</summary>
 
           {selected ? (
             <>
-              {selected.aiUsage ? (
-                <AiUsageBadge usage={selected.aiUsage} />
-              ) : (
-                <p className="text-xs text-[var(--text-muted)]">Consumo de esta versión sin registro</p>
-              )}
               {(
                 [
                   ['url', '1. URL con rastreo UTM (pegala en Destino)', selected.metaKit.utmUrl],
@@ -492,15 +526,6 @@ export default function AdminCampaignsPage() {
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={handleRegenerateWithLucas}
-                  className="btn-ghost flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent)]/40 py-2.5 text-xs font-semibold text-[var(--accent)]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {busy ? 'Redactando...' : 'Otra versión con Lucas'}
-                </button>
-                <button
-                  type="button"
                   onClick={() =>
                     copyText(
                       'all',
@@ -518,7 +543,8 @@ export default function AdminCampaignsPage() {
               Seleccioná o creá una campaña para generar los 4 campos de Meta Ads con Lucas (AG-07).
             </p>
           )}
-        </section>
+        </details>
+        </div>
       </div>
 
       {/* Modal crear campaña */}

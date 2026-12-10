@@ -91,6 +91,8 @@ module.exports = {
   deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
   deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
+  geminiCampaignImageModel: (process.env.GEMINI_CAMPAIGN_IMAGE_MODEL || '').trim(),
+  geminiCampaignImageEstimatedUsd: Number(process.env.GEMINI_CAMPAIGN_IMAGE_ESTIMATED_USD || 0),
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
   myMiniFactoryApiKey: process.env.MYMINIFACTORY_API_KEY || '',
   aiAdvisorMonthlyBudgetUsd: Number(

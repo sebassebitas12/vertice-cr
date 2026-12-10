@@ -86,6 +86,11 @@ const Campaign = sequelize.define(
       allowNull: false,
       defaultValue: '',
     },
+    creative_assets: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: { images: [], selectedId: null },
+    },
     tokens_used: {
       type: DataTypes.INTEGER,
       allowNull: false,

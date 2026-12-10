@@ -61,7 +61,18 @@ const couponRateLimiter = rateLimit({
   },
 });
 
+const campaignImageRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isTest ? 100 : 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: { code: 'CAMPAIGN_IMAGE_RATE_LIMIT', message: 'Alcanzaste el límite de imágenes. Esperá unos minutos.' },
+  },
+});
+
 module.exports = {
+  campaignImageRateLimiter,
   authRateLimiter,
   apiRateLimiter,
   aiAdvisorRateLimiter,

@@ -12,7 +12,7 @@ const {
   requierePermiso,
 } = require('../middlewares/authMiddleware');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
-const { aiAdvisorRateLimiter } = require('../middlewares/rateLimiters');
+const { aiAdvisorRateLimiter, campaignImageRateLimiter } = require('../middlewares/rateLimiters');
 const {
   validateBody,
   validateUuidParam,
@@ -167,6 +167,18 @@ const createCampaignSchema = z.object({
   discountPct: z.coerce.number().min(0).max(80).optional().default(0),
   maxUses: z.coerce.number().int().min(1).optional().nullable(),
 });
+
+const campaignBriefSchema = z.object({
+  audience: z.string().trim().max(140).optional().default(''),
+  message: z.string().trim().max(450).optional().default(''),
+});
+
+const campaignImageSchema = campaignBriefSchema.extend({
+  aspectRatio: z.enum(['1:1', '4:5', '9:16']),
+  style: z.enum(['workshop', 'closeup', 'context']),
+});
+
+const campaignImageActionSchema = z.object({ action: z.enum(['select', 'discard']) });
 
 const campaignStatusSchema = z.object({
   status: z.enum(['BORRADOR', 'ACTIVA', 'PAUSADA', 'FINALIZADA']),
@@ -560,7 +572,33 @@ router.post(
   csrfProtection,
   requierePermiso(['admin']),
   validateUuidParam('id'),
+  validateBody(campaignBriefSchema),
   adminController.regenerateCampaignCopy
+);
+router.post(
+  '/campaigns/:id/images',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  campaignImageRateLimiter,
+  validateBody(campaignImageSchema),
+  adminController.generateCampaignImage
+);
+router.get(
+  '/campaigns/:id/images/:imageId',
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  validateUuidParam('imageId'),
+  adminController.getCampaignImage
+);
+router.patch(
+  '/campaigns/:id/images/:imageId',
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  validateUuidParam('imageId'),
+  validateBody(campaignImageActionSchema),
+  adminController.changeCampaignImage
 );
 router.patch(
   '/campaigns/:id/status',

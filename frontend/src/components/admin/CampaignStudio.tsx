@@ -1,0 +1,222 @@
+import { useState } from 'react';
+import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
+import {
+  campaignImageUrl,
+  changeCampaignImage,
+  generateCampaignImage,
+  type AdminCampaign,
+  type CampaignBrief,
+  type CampaignCreativeStudio,
+  type CampaignImageRatio,
+  type CampaignImageStyle,
+} from '../../api/adminApi';
+import AiMarkdownText from '../ui/AiMarkdownText';
+import AiUsageBadge from '../ui/AiUsageBadge';
+import CustomSelect from '../ui/CustomSelect';
+
+const FORMATS: Array<{ value: CampaignImageRatio; label: string }> = [
+  { value: '4:5', label: 'Feed vertical · 4:5' },
+  { value: '1:1', label: 'Feed cuadrado · 1:1' },
+  { value: '9:16', label: 'Historia · 9:16' },
+];
+
+const STYLES: Array<{ value: CampaignImageStyle; label: string }> = [
+  { value: 'workshop', label: 'Taller en acción' },
+  { value: 'closeup', label: 'Detalle de fabricación' },
+  { value: 'context', label: 'Solución en contexto' },
+];
+
+interface Props {
+  campaign: AdminCampaign;
+  imageGenerationEnabled: boolean;
+  writing: boolean;
+  onWrite: (brief: CampaignBrief) => Promise<void>;
+  onStudioChange: (studio: CampaignCreativeStudio) => void;
+}
+
+export default function CampaignStudio({ campaign, imageGenerationEnabled, writing, onWrite, onStudioChange }: Props) {
+  const [audience, setAudience] = useState(campaign.creativeStudio.brief.audience);
+  const [message, setMessage] = useState(campaign.creativeStudio.brief.message);
+  const [aspectRatio, setAspectRatio] = useState<CampaignImageRatio>('4:5');
+  const [style, setStyle] = useState<CampaignImageStyle>('workshop');
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [working, setWorking] = useState<'generate' | 'select' | 'discard' | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const studio = campaign.creativeStudio;
+  const current = studio.images.find((image) => image.id === (previewId || studio.selectedId))
+    ?? studio.images[0];
+  const chosen = Boolean(current && current.id === studio.selectedId);
+  const archived = campaign.status === 'FINALIZADA';
+  const brief = { audience: audience.trim(), message: message.trim() };
+  const storeDestination = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá tu pieza' : 'Ver tienda';
+
+  async function handleGenerate() {
+    setFeedback(null);
+    setWorking('generate');
+    try {
+      const result = await generateCampaignImage(campaign.id, { ...brief, style, aspectRatio });
+      onStudioChange(result.studio);
+      setPreviewId(result.generatedId);
+      setConfirmDiscard(false);
+      setFeedback({ text: 'Variante guardada. Revisá la imagen antes de elegirla.' });
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : 'No pudimos generar la imagen.', error: true });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleImageAction(action: 'select' | 'discard') {
+    if (!current) return;
+    setFeedback(null);
+    setWorking(action);
+    try {
+      const result = await changeCampaignImage(campaign.id, current.id, action);
+      onStudioChange(result.studio);
+      setPreviewId(action === 'select' ? current.id : null);
+      setConfirmDiscard(false);
+      setFeedback({ text: action === 'select' ? 'Imagen elegida para esta campaña.' : 'Variante descartada.' });
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : 'No pudimos actualizar la imagen.', error: true });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  return (
+    <section className="matte-card min-w-0 space-y-5 rounded-2xl p-4 sm:p-5">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="font-display text-xl font-bold">Estudio de anuncios</h2>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">{campaign.name} · {campaign.objective}</p>
+        </div>
+        <span className="badge-info"><Sparkles className="mr-1 inline h-3.5 w-3.5" />Lucas</span>
+      </header>
+
+      {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-sm text-[var(--status-danger)]' : 'text-sm text-[var(--status-ok)]'}>{feedback.text}</p>}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold">Vista previa del anuncio</h3>
+            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : 'Variante'}</span>}
+          </div>
+          <article className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]">
+            <div className="flex items-center gap-2.5 p-3">
+              <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-8 w-8 rounded-full bg-[var(--bg-elevated)] p-1" />
+              <div><p className="text-sm font-bold">Vértice CR</p><p className="text-xs text-[var(--text-secondary)]">Anuncio · Vista previa</p></div>
+            </div>
+            <AiMarkdownText content={campaign.metaKit.primaryText} className="break-words px-3 pb-3 text-sm leading-relaxed" />
+            {current ? (
+              <img
+                src={campaignImageUrl(campaign.id, current.id)}
+                alt="Imagen publicitaria de la variante seleccionada"
+                className="max-h-96 w-full border-y border-[var(--hairline)] bg-[var(--bg-elevated)] object-contain"
+              />
+            ) : (
+              <div className="grid aspect-[4/3] place-items-center border-y border-[var(--hairline)] bg-[var(--bg-elevated)] p-5 text-center">
+                <div className="max-w-52">
+                  <Images className="mx-auto h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-semibold">La imagen aparecerá aquí</p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">Generá una variante para revisar el anuncio completo.</p>
+                </div>
+              </div>
+            )}
+            <footer className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <div className="min-w-0 flex-1 break-words">
+                <p className="text-sm font-bold">{campaign.metaKit.headline}</p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">{campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0]}</p>
+              </div>
+              <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold">{storeDestination}</span>
+            </footer>
+          </article>
+
+          {studio.images.length > 0 && (
+            <div role="group" aria-label="Variantes generadas" className="flex flex-wrap gap-2">
+              {studio.images.map((image, index) => (
+                <button
+                  key={image.id}
+                  type="button"
+                  aria-label={'Ver variante ' + (studio.images.length - index) + ' · ' + image.aspectRatio}
+                  aria-pressed={current?.id === image.id}
+                  onClick={() => { setPreviewId(image.id); setConfirmDiscard(false); }}
+                  className={'relative rounded-lg border p-1 transition focus-visible:ring-2 focus-visible:ring-[var(--accent)] ' +
+                    (current?.id === image.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--hairline)]')}
+                >
+                  <img src={campaignImageUrl(campaign.id, image.id)} alt="" loading="lazy" className="h-11 w-11 rounded object-cover" />
+                  {image.id === studio.selectedId && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {current && (
+            <div className="space-y-2">
+              <AiUsageBadge usage={current.usage} />
+              <div className="flex flex-wrap items-center gap-2">
+                {!chosen && !archived && (
+                  <button type="button" disabled={Boolean(working)} onClick={() => void handleImageAction('select')} className="btn-accent inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-bold">
+                    <Check className="h-4 w-4" /> Elegir esta imagen
+                  </button>
+                )}
+                <a href={campaignImageUrl(campaign.id, current.id, true)} download className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold">
+                  <Download className="h-4 w-4" /> Descargar imagen
+                </a>
+                {!chosen && !archived && (
+                  <button type="button" disabled={Boolean(working)} onClick={() => setConfirmDiscard(true)} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs">
+                    <Trash2 className="h-4 w-4" /> Descartar
+                  </button>
+                )}
+              </div>
+              {confirmDiscard && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--status-danger)]/40 p-2.5 text-xs">
+                  <span className="font-semibold">¿Descartar esta variante?</span>
+                  <button type="button" onClick={() => setConfirmDiscard(false)} className="btn-ghost rounded-lg px-2 py-1.5">Conservar</button>
+                  <button type="button" disabled={Boolean(working)} onClick={() => void handleImageAction('discard')} className="rounded-lg bg-[var(--status-danger)] px-2 py-1.5 text-white">Descartar</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
+          <h3 className="text-sm font-bold">Qué querés comunicar</h3>
+          <label className="block text-xs font-semibold">
+            Público <span className="font-normal text-[var(--text-muted)]">· Opcional</span>
+            <input value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={140} className="input-matte mt-1.5 block w-full rounded-lg px-3 py-2.5 font-normal" />
+          </label>
+          <label className="block text-xs font-semibold">
+            Idea principal <span className="font-normal text-[var(--text-muted)]">· Opcional</span>
+            <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={450} rows={3} className="input-matte mt-1.5 block w-full resize-y rounded-lg px-3 py-2.5 font-normal" />
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold">Formato de la imagen</span>
+            <CustomSelect value={aspectRatio} options={FORMATS} onChange={(value) => setAspectRatio(value as CampaignImageRatio)} ariaLabel="Formato de la imagen" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold">Estilo visual</span>
+            <CustomSelect value={style} options={STYLES} onChange={(value) => setStyle(value as CampaignImageStyle)} ariaLabel="Estilo visual" />
+          </div>
+          <div className="grid gap-2">
+            <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">
+              <ImagePlus className="h-4 w-4" /> {working === 'generate' ? 'Generando imagen…' : current ? 'Generar otra imagen' : 'Generar imagen'}
+            </button>
+            <button type="button" disabled={archived || Boolean(working) || writing} onClick={() => void onWrite(brief)} className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold">
+              <PenLine className="h-4 w-4" /> {writing ? 'Redactando…' : 'Redactar texto con Lucas'}
+            </button>
+          </div>
+          {campaign.aiUsage ? (
+            <div className="space-y-1">
+              <p className="text-xs text-[var(--text-secondary)]">Consumo de la redacción</p>
+              <AiUsageBadge usage={campaign.aiUsage} />
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-secondary)]">Consumo del texto sin registro.</p>
+          )}
+          {!imageGenerationEnabled && !archived && <p className="text-xs text-[var(--text-secondary)]">La generación de imágenes está pendiente de configuración.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}

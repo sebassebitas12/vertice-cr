@@ -14,6 +14,7 @@ const n8nWebhookService = require('../services/n8nWebhookService');
 const supplierInvoiceService = require('../services/supplierInvoiceService');
 const financialReportService = require('../services/financialReportService');
 const campaignService = require('../services/campaignService');
+const campaignCreativeService = require('../services/campaignCreativeService');
 const aiDanteSecurityService = require('../services/aiDanteSecurityService');
 const settingsAdminService = require('../services/settingsAdminService');
 const auditQueryService = require('../services/auditQueryService');
@@ -856,10 +857,43 @@ async function regenerateCampaignCopy(req, res, next) {
     const result = await campaignService.generateMetaAdKitWithLucas({
       campaignId: req.params.id,
       ...actorCtx(req),
+      audience: req.body.audience,
+      message: req.body.message,
     });
     res.status(200).json(result);
   } catch (err) {
     next(err);
+  }
+}
+
+async function generateCampaignImage(req, res, next) {
+  try {
+    const result = await campaignCreativeService.generateCampaignImage(req.params.id, req.body, actorCtx(req));
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getCampaignImage(req, res, next) {
+  try {
+    const { mime, filename, buffer } = await campaignCreativeService.getCampaignImage(req.params.id, req.params.imageId);
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.query.download === '1') res.attachment(filename);
+    res.type(mime).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function changeCampaignImage(req, res, next) {
+  try {
+    const result = await campaignCreativeService.changeCampaignImage(
+      req.params.id, req.params.imageId, req.body.action, actorCtx(req)
+    );
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
   }
 }
 
@@ -1048,6 +1082,9 @@ module.exports = {
   listCampaigns,
   createCampaign,
   regenerateCampaignCopy,
+  generateCampaignImage,
+  getCampaignImage,
+  changeCampaignImage,
   updateCampaignStatus,
   getAiSecurityOverview,
   pauseAllCommercialAi,
