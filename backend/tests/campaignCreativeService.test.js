@@ -1,4 +1,4 @@
-jest.mock('../src/utils/ssrfGuard', () => ({ safeExternalFetch: jest.fn() }));
+jest.mock('../src/utils/ssrfGuard', () => ({ safeExternalFetch: jest.fn(), assertAllowedExternalUrl: (url) => new URL(url) }));
 jest.mock('../src/services/aiGuardService', () => ({
   assertCommercialAiActive: jest.fn(async () => true),
   isMonthlyAiBudgetAvailable: jest.fn(async () => true),
@@ -11,7 +11,7 @@ jest.mock('../src/services/storageService', () => ({
 jest.mock('../src/services/auditService', () => ({ recordAudit: jest.fn() }));
 
 const env = require('../src/config/env');
-const { AiAgentLog, Campaign, sequelize } = require('../src/models');
+const { AiAgentLog, Campaign, Product3D, sequelize } = require('../src/models');
 const { safeExternalFetch } = require('../src/utils/ssrfGuard');
 const { assertCommercialAiActive } = require('../src/services/aiGuardService');
 const storage = require('../src/services/storageService');
@@ -100,4 +100,48 @@ test('permite seleccionar una imagen y descargar únicamente archivos de su camp
   await expect(getCampaignImage(campaign.id, image.id)).resolves.toMatchObject({ buffer: bytes, mime: 'image/png' });
   await expect(changeCampaignImage(campaign.id, image.id, 'discard', actor)).rejects.toMatchObject({ code: 'CAMPAIGN_IMAGE_SELECTED' });
   expect(toPublicStudio(campaign).images[0]).not.toHaveProperty('storagePath');
+});
+
+test('envía varias fotos del catálogo junto al texto y conserva sus nombres en la variante', async () => {
+  const campaign = mockCampaign();
+  const referenceBase = 'https://store-fixture.supabase.co/storage/v1/object/public/catalog-media/';
+  jest.replaceProperty(env, 'supabaseUrl', 'https://store-fixture.supabase.co');
+  const productLookup = jest.spyOn(Product3D, 'findOne').mockResolvedValue({
+    name: 'Pieza de referencia',
+    image_url: referenceBase + 'principal.png',
+    gallery_urls: [referenceBase + 'principal.png', referenceBase + 'lateral.png'],
+  });
+  const download = jest.spyOn(global, 'fetch').mockImplementation(async () => new Response(bytes));
+  safeExternalFetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { data: bytes.toString('base64') } }] } }] }),
+  });
+  const first = { kind: 'product', itemId: 'pieza', photoIndex: 0 };
+  const result = await generateCampaignImage(campaign.id, {
+    ...brief, references: [first, { ...first, photoIndex: 1 }, first],
+  }, actor);
+
+  expect(productLookup).toHaveBeenCalledWith({ where: { id: 'pieza', is_published: true } });
+  expect(download.mock.calls.map(([url]) => url.href)).toEqual([referenceBase + 'principal.png', referenceBase + 'lateral.png']);
+  const { contents } = JSON.parse(safeExternalFetch.mock.calls[0][1].body);
+  expect(contents[0].parts).toEqual([
+    { text: expect.stringContaining('referencia principal') },
+    { inlineData: { data: bytes.toString('base64'), mimeType: 'image/png' } },
+    { inlineData: { data: bytes.toString('base64'), mimeType: 'image/png' } },
+  ]);
+  expect(result.studio.images[0].referenceNames).toEqual(['Pieza de referencia']);
+});
+
+test('rechaza una referencia fuera del almacén del catálogo antes de llamar al proveedor', async () => {
+  const campaign = mockCampaign();
+  jest.replaceProperty(env, 'supabaseUrl', 'https://store-fixture.supabase.co');
+  jest.spyOn(Product3D, 'findOne').mockResolvedValue({
+    name: 'Foto externa', image_url: 'https://other-fixture.supabase.co/photo.png',
+  });
+  const download = jest.spyOn(global, 'fetch');
+  await expect(generateCampaignImage(campaign.id, {
+    ...brief, references: [{ kind: 'product', itemId: 'pieza', photoIndex: 0 }],
+  }, actor)).rejects.toMatchObject({ code: 'CAMPAIGN_REFERENCE_UNAVAILABLE' });
+  expect(download).not.toHaveBeenCalled();
+  expect(safeExternalFetch).not.toHaveBeenCalled();
 });

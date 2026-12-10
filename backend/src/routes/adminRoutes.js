@@ -176,6 +176,11 @@ const campaignBriefSchema = z.object({
 const campaignImageSchema = campaignBriefSchema.extend({
   aspectRatio: z.enum(['1:1', '4:5', '9:16']),
   style: z.enum(['workshop', 'closeup', 'context']),
+  references: z.array(z.object({
+    kind: z.enum(['product', 'supply']),
+    itemId: z.string().uuid(),
+    photoIndex: z.number().int().min(0).max(99),
+  })).max(3).optional().default([]),
 });
 
 const campaignImageActionSchema = z.object({ action: z.enum(['select', 'discard']) });

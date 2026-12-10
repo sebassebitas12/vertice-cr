@@ -1,0 +1,7 @@
+# Vista previa 3D en cotizaciones
+
+1. La solicitud se guarda primero. Si tiene al menos una foto y ningún STL o 3MF del cliente, queda habilitada para generar una vista previa. El taller inicia el primer piloto desde el detalle de Cotizaciones, donde ya se muestran las referencias. Una vez validado el piloto, el cotizador puede encolar el trabajo al recibir una solicitud elegible con autorizaci?n del cliente.
+2. Un trabajo en segundo plano usa una a cuatro vistas del mismo objeto. La descripción se conserva como guía de escala e intención. Si el proveedor no acepta texto junto con varias fotos, se usa para revisar el resultado y se registra por separado.
+3. El trabajo guarda estados pendiente, en proceso, listo y fallido. Se identifica la combinación de fotos y descripción para evitar cobros repetidos por el mismo envío. Se registra proveedor, modelo y créditos informados.
+4. La vista previa se guarda como un adjunto generado en almacenamiento privado. Se agrega soporte GLB al visor existente mediante el cargador de Three.js y se ofrece en el detalle al cliente después de que el taller la revise. El taller valida dimensiones y tolerancias antes de usar un modelo para producción o preparar un presupuesto.
+5. Para el piloto, comprobar con fotos del taller la fidelidad usando una foto y varias vistas. Evaluar [Meshy](https://docs.meshy.ai/en/api/multi-image-to-3d) y [Tripo](https://developers.tripo3d.ai/en). La integración de producción requiere decidir cómo se informa y autoriza el procesamiento de fotos del cliente por un proveedor externo.

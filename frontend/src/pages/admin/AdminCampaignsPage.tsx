@@ -56,6 +56,7 @@ export default function AdminCampaignsPage() {
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
@@ -96,12 +97,14 @@ export default function AdminCampaignsPage() {
     try {
       const res = await fetchAdminCampaigns(tab);
       setData(res);
+      setLoadFailed(false);
       setSelectedId((prev) => {
         if (res.items.length === 0) return null;
         if (prev && res.items.some((c) => c.id === prev)) return prev;
         return res.items[0].id;
       });
     } catch (err) {
+      setLoadFailed(true);
       setFeedback({
         type: 'err',
         text: err instanceof Error ? err.message : 'No pudimos cargar las campañas',
@@ -287,6 +290,13 @@ export default function AdminCampaignsPage() {
         </div>
       )}
 
+      {loadFailed && !data && (
+        <div className="matte-card rounded-xl p-4">
+          <p className="mb-3 text-sm">No pudimos cargar las campañas ni sus cifras.</p>
+          <button type="button" onClick={() => void loadData()} disabled={loading} className="btn-ghost rounded-lg px-3 py-2 text-sm font-semibold">Reintentar</button>
+        </div>
+      )}
+      {(!loadFailed || data) && <>
       {/* 4 KPIs ROAS (Mockup 15) */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="matte-card rounded-2xl p-4">
@@ -548,6 +558,8 @@ export default function AdminCampaignsPage() {
       </div>
 
       {/* Modal crear campaña */}
+      </>}
+
       {createOpen && (
         <div
           role="dialog"
