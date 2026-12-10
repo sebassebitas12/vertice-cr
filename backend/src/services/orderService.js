@@ -1087,7 +1087,7 @@ async function getDashboardSummary({ range = '7d' } = {}) {
         {
           model: Order,
           as: 'order',
-          attributes: ['total_crc', 'status'],
+          attributes: ['total_crc', 'status', 'quote_id'],
           where: { status: 'PENDIENTE_PAGO' },
         },
       ],
@@ -1193,6 +1193,8 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       salesCrc: Math.round(totalSalesCrc),
       paidOrdersCount: paidOrders.length,
       sinpePendingCount: pendingSinpeCount,
+      shopSinpePendingCount: pendingSinpePayments.filter((payment) => !payment.order.quote_id).length,
+      quoteSinpePendingCount: pendingSinpePayments.filter((payment) => Boolean(payment.order.quote_id)).length,
       sinpePendingTotalCrc,
       quotesPendingCount: pendingQuotesCount,
       lowStockCount: lowStockAlerts.length,
@@ -1308,8 +1310,15 @@ async function attachOrderMedia(orders, transaction = null) {
   }
 }
 
-async function listAdminOrders({ stage, status, q } = {}) {
+async function listAdminOrders({ stage, status, q, origin, quoteRequestId } = {}) {
   const where = {};
+  if (origin === 'shop') where.quote_id = null;
+  if (quoteRequestId) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(quoteRequestId)) {
+      throw new AppError('Solicitud de cotización inválida', 400, 'INVALID_QUOTE_REQUEST');
+    }
+    where['$quote.request_id$'] = quoteRequestId;
+  }
   if (status) {
     where.status = status;
   } else if (stage === 'sinpe') {

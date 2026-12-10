@@ -261,7 +261,7 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
     expect(fourthRes.status).toBe(400);
     expect(fourthRes.body.error.code).toBe('ACTIVE_QUOTES_LIMIT_REACHED');
 
-    // 6. Panel 11 (taller): borrador -> enviar v1 -> nueva versión v2 -> enviar v2 -> rechazar req3
+    // 6. Panel 11 (taller): borrador, publicación única y rechazo de otra solicitud
     const draftRes = await tallerSession.agent
       .post(`/api/v1/admin/quotes/${req1.id}/draft`)
       .set('X-CSRF-Token', tallerSession.csrfToken)
@@ -292,8 +292,8 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       .post(`/api/v1/admin/quotes/${req1.id}/new-version`)
       .set('X-CSRF-Token', tallerSession.csrfToken)
       .send({});
-    expect(newVer.status).toBe(201);
-    expect(newVer.body.quote.versionNum).toBe(2);
+    expect(newVer.status).toBe(409);
+    expect(newVer.body.error.code).toBe('QUOTE_ALREADY_PUBLISHED');
 
     const rejectRes = await tallerSession.agent
       .post(`/api/v1/admin/quotes/${req3.id}/reject`)

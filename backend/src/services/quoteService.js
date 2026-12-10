@@ -5,6 +5,7 @@ const {
   QuoteRequest,
   RequestAttachment,
   Quote,
+  Order,
   Product3D,
   Supply,
   User,
@@ -472,7 +473,25 @@ async function listAdminQuoteRequests({ tab = 'pending', q } = {}) {
     order: [['created_at', 'DESC']],
   });
 
-  return rows.map((r) => formatQuoteRequest(r, { includeInternal: true }));
+  const quoteVersionIds = rows.flatMap((row) => row.quotes.map((version) => version.id));
+  const linkedOrders = quoteVersionIds.length ? await Order.findAll({
+    where: { quote_id: { [Op.in]: quoteVersionIds } },
+    attributes: ['quote_id', 'status'],
+    order: [['created_at', 'DESC']],
+  }) : [];
+  const statusByVersion = new Map();
+  for (const order of linkedOrders) {
+    const existingStatus = statusByVersion.get(order.quote_id);
+    if (!existingStatus || existingStatus === 'CANCELADO') statusByVersion.set(order.quote_id, order.status);
+  }
+  return rows.map((row) => {
+    const result = formatQuoteRequest(row, { includeInternal: true });
+    return {
+      ...result,
+      fulfillmentStatus: result.quotes.map((version) => statusByVersion.get(version.id))
+        .find((status) => status && (status !== 'CANCELADO' || result.status === 'APROBADA')) || null,
+    };
+  });
 }
 
 async function computeParamsAndTotals(payload, reqRow) {
@@ -556,6 +575,13 @@ async function computeParamsAndTotals(payload, reqRow) {
   };
 }
 
+function assertQuoteEditable(request, versions) {
+  if (!['RECIBIDA', 'EN_REVISION'].includes(request.status) ||
+      versions.some((version) => version.approved_by || ['ENVIADA', 'ACEPTADA', 'VENCIDA'].includes(version.status))) {
+    throw new AppError('Esta solicitud permite publicar un solo presupuesto. Consultá el presupuesto ya publicado.', 409, 'QUOTE_ALREADY_PUBLISHED');
+  }
+}
+
 async function saveQuoteDraft(requestId, payload, { actorId, actorRole, ip }) {
   return sequelize.transaction(async (transaction) => {
     const reqRow = await QuoteRequest.findByPk(requestId, {
@@ -567,15 +593,17 @@ async function saveQuoteDraft(requestId, payload, { actorId, actorRole, ip }) {
       throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
     }
 
-    const { totals, rateSell, validUntilDate, calcParams } =
-      await computeParamsAndTotals(payload, reqRow);
-
     const existingQuotes = await Quote.findAll({
       where: { request_id: reqRow.id },
       order: [['version_num', 'DESC']],
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+    assertQuoteEditable(reqRow, existingQuotes);
+
+    const { totals, rateSell, validUntilDate, calcParams } =
+      await computeParamsAndTotals(payload, reqRow);
+
     let draft = existingQuotes.find((q) => q.status === 'BORRADOR');
 
     if (draft) {
@@ -661,23 +689,17 @@ async function approveAndSendQuote(requestId, payload, { actorId, actorRole, ip 
       );
     }
 
-    const { totals, rateSell, validUntilDate, calcParams } =
-      await computeParamsAndTotals(payload, reqRow);
-
-    await Quote.update(
-      { status: 'VENCIDA' },
-      {
-        where: { request_id: reqRow.id, status: 'ENVIADA' },
-        transaction,
-      }
-    );
-
     const existingQuotes = await Quote.findAll({
       where: { request_id: reqRow.id },
       order: [['version_num', 'DESC']],
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+    assertQuoteEditable(reqRow, existingQuotes);
+
+    const { totals, rateSell, validUntilDate, calcParams } =
+      await computeParamsAndTotals(payload, reqRow);
+
     let targetQuote = existingQuotes.find((q) => q.status === 'BORRADOR');
 
     const quoteFields = {
@@ -759,6 +781,7 @@ async function createNewQuoteVersion(requestId, { actorId, actorRole, ip }) {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+    assertQuoteEditable(reqRow, existingQuotes);
     const existingDraft = existingQuotes.find((q) => q.status === 'BORRADOR');
     if (existingDraft) {
       return formatQuote(existingDraft);
@@ -827,6 +850,16 @@ async function rejectQuoteRequest(requestId, reason, { actorId, actorRole, ip })
 
     if (!ACTIVE_QUOTE_STATUSES.includes(reqRow.status)) {
       throw new AppError('La solicitud ya está cerrada', 409, 'QUOTE_ALREADY_CLOSED');
+    }
+
+    const activeOrder = await Order.findOne({
+      where: { status: { [Op.ne]: 'CANCELADO' } },
+      include: [{ model: Quote, as: 'quote', attributes: [], required: true, where: { request_id: reqRow.id } }],
+      attributes: ['id'],
+      transaction,
+    });
+    if (activeOrder) {
+      throw new AppError('Esta cotización ya tiene un pago o pedido en trámite. Revisá su seguimiento.', 409, 'QUOTE_CHECKOUT_ACTIVE');
     }
 
     const customer = await User.findByPk(reqRow.user_id, {

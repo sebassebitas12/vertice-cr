@@ -9,11 +9,11 @@
 
 - `03 /cotizar` → crea `quote_requests` con `status = 'RECIBIDA'` (aparece en Pantalla 11 pestaña **Pendientes**).
 - Operador abre/edita o guarda borrador → `quote_requests.status = 'EN_REVISION'` y `quotes.status = 'BORRADOR'`.
-- Operador pulsa **`Aprobar y enviar cotización →`** → `quotes.status = 'ENVIADA'`, `approved_by = operador.id`, `quote_requests.status = 'COTIZADA'` (pasa a pestaña **Cotizadas**, notifica al cliente vía `WF-01` con enlace al detalle de la cotización en Mis pedidos).
+- Operador pulsa **`Enviar presupuesto`** → `quotes.status = 'ENVIADA'`, `approved_by = operador.id`, `quote_requests.status = 'COTIZADA'` (pasa a pestaña **Cotizadas**, notifica al cliente vía `WF-01` con enlace al detalle de la cotización en Mis pedidos).
 - Cliente pulsa **`Aceptar y pagar`** en Pantalla 08 → `/checkout?quote=COT-...` → al completar pago, `orders.quote_id = quote.id`, `quotes.status = 'ACEPTADA'`, `quote_requests.status = 'APROBADA'` (pasa a **Aceptadas** y libera 1 cupo del límite de 3 solicitudes activas).
-- Si pasa `valid_until` sin pago → `quotes.status = 'VENCIDA'` (deshabilita pago y permite pedir actualización).
+- Si pasa `valid_until` sin pago → `quotes.status = 'VENCIDA'` (deshabilita el pago. Si la pieza sigue siendo necesaria, se registra una nueva solicitud).
 - Si el operador pulsa **`Rechazar`** → `quote_requests.status = 'RECHAZADA'` + `rejection_reason` (notifica al cliente y libera 1 cupo).
-- Si el operador crea **`+ Nueva versión`** sobre una cotización enviada/vencida → crea `v(N+1)` en `BORRADOR`; al enviarla, `vN` pasa automáticamente a `VENCIDA` (solo la última versión puede aceptarse).
+- Cada solicitud permite publicar un solo presupuesto. Reenviar el mismo presupuesto conserva monto, versión y vigencia.
 
 ### Regla de pestañas en Pantalla 11
 - **Pendientes:** solo `RECIBIDA` y `EN_REVISION`.
@@ -62,8 +62,8 @@
 - **6 campos numéricos:** validación estricta (`peso > 0`, `horas > 0`, `vigencia 1–30 d`), recálculo inmediato en vivo.
 - **`Actualizar tasa`:** consulta `api.hacienda.go.cr` con lista blanca anti-SSRF; en fallo usa última tasa guardada (`is_fallback = true`).
 - **`Guardar borrador`:** persiste borrador sin notificar al cliente.
-- **`Aprobar y enviar cotización →`:** congela versión como inmutable, registra `approved_by`, cambia a `COTIZADA` y dispara `WF-01`.
-- **`+ Nueva versión`:** clona a `v(N+1)` borrador; al enviarse reemplaza `vN`.
+- **`Enviar presupuesto`:** congela versión como inmutable, registra `approved_by`, cambia a `COTIZADA` y dispara `WF-01`.
+- Una vez publicado, desaparece el editor. El comprobante, la preparación y la entrega se gestionan desde la cotización. Pedidos y pagos contiene solo compras directas.
 
 ---
 

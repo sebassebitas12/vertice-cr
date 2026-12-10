@@ -1,12 +1,12 @@
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
   Download,
   FileBox,
-  Image as ImageIcon,
-  Plus,
+  ArrowLeft,
+  ChevronRight,
   RefreshCw,
   Search,
   Send,
@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  createAdminQuoteNewVersion,
+  fetchAdminOrders,
   estimateAdminQuoteWithAi,
   fetchAdminQuotes,
   fetchAdminSupplies,
@@ -26,12 +26,14 @@ import {
   resendAdminQuoteEmail,
   saveAdminQuoteDraft,
   sendAdminQuote,
+  type AdminOrder,
   type AdminQuoteRequest,
   type AdminSupply,
   type QuoteAiEstimateResponse,
   type QuoteWorkshopRates,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import AdminOrderDetails, { ORDER_STATUS_LABELS, statusBadgeClass } from '../../components/admin/AdminOrderDetails';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
@@ -64,7 +66,10 @@ const QUOTE_VERSION_STATUS_LABELS: Record<string, string> = {
   VENCIDA: 'Vencida',
 };
 
-const TERMINAL_REQUEST_STATUSES = ['APROBADA', 'RECHAZADA', 'CANCELADA'];
+function canPublishQuote(quote: AdminQuoteRequest | null) {
+  return Boolean(quote && ['RECIBIDA', 'EN_REVISION'].includes(quote.status) &&
+    !quote.quotes.some((version) => ['ENVIADA', 'ACEPTADA', 'VENCIDA'].includes(version.status)));
+}
 
 const QUOTE_STATUS_LABELS: Record<string, string> = {
   RECIBIDA: 'Recibida',
@@ -94,17 +99,20 @@ function ceilTo100(n: number): number {
 }
 
 export default function AdminQuotesPage() {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const directCode = params.get('quote');
-  const [tab, setTab] = useState<QuoteTab>('pending');
+  const requestedTab = params.get('tab');
+  const tab: QuoteTab = requestedTab === 'sent' || requestedTab === 'accepted' || requestedTab === 'all' ? requestedTab : 'pending';
+  const queueUrl = '/panel/cotizaciones?tab=' + tab;
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [quotes, setQuotes] = useState<AdminQuoteRequest[]>([]);
   const [supplies, setSupplies] = useState<AdminSupply[]>([]);
   const [workshopRates, setWorkshopRates] = useState<QuoteWorkshopRates | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [trackingOrder, setTrackingOrder] = useState<AdminOrder | null>(null);
+  const [trackingError, setTrackingError] = useState(false);
+  const [attachmentId, setAttachmentId] = useState<string | null>(null);
 
   const [polymer, setPolymer] = useState<PolymerKey>('PETG');
   const [supplyId, setSupplyId] = useState<string>('');
@@ -137,7 +145,7 @@ export default function AdminQuotesPage() {
     try {
       const [qRes, sRes] = await Promise.all([
         fetchAdminQuotes({ tab: directCode ? 'all' : tab, q: directCode || debouncedSearch.trim() || undefined }),
-        fetchAdminSupplies(),
+        directCode ? fetchAdminSupplies() : Promise.resolve({ items: [] }),
       ]);
       const items = directCode ? qRes.items.filter((q) => q.code === directCode) : qRes.items;
       setQuotes(items);
@@ -145,11 +153,19 @@ export default function AdminQuotesPage() {
         setWorkshopRates(qRes.workshopRates);
       }
       setSupplies(sRes.items.filter((s) => s.supplyType === 'FILAMENTO' && s.isActive));
-      setSelectedId((prev) => {
-        if (items.length === 0) return null;
-        if (prev && items.some((q) => q.id === prev)) return prev;
-        return items[0].id;
-      });
+      setTrackingError(false);
+      const request = directCode ? items[0] : null;
+      if (request?.fulfillmentStatus) {
+        try {
+          const { items: linkedOrders } = await fetchAdminOrders({ quoteRequestId: request.id });
+          setTrackingOrder(linkedOrders.find((order) => order.status !== 'CANCELADO') || (request.status === 'APROBADA' ? linkedOrders[0] : null) || null);
+        } catch {
+          setTrackingOrder(null);
+          setTrackingError(true);
+        }
+      } else {
+        setTrackingOrder(null);
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -164,12 +180,15 @@ export default function AdminQuotesPage() {
     loadData();
   }, [loadData]);
 
-  const selected = useMemo(
-    () => quotes.find((q) => q.id === selectedId) || null,
-    [quotes, selectedId]
-  );
-
-  const isTerminal = Boolean(selected && TERMINAL_REQUEST_STATUSES.includes(selected.status));
+  const selected = directCode ? quotes.find((quote) => quote.code === directCode) || null : null;
+  const canEdit = canPublishQuote(selected);
+  const activeAttachment = selected?.attachments.find((file) => file.id === attachmentId) ?? selected?.attachments[0];
+  const isTerminal = Boolean(selected && ['APROBADA', 'RECHAZADA', 'CANCELADA'].includes(selected.status));
+  const published = selected?.quotes.find((version) => version.status === 'ACEPTADA')
+    ?? selected?.quotes.find((version) => ['ENVIADA', 'VENCIDA'].includes(version.status));
+  const selectedOrder = trackingOrder && selected?.quotes.some((version) => version.id === trackingOrder.quoteId)
+    ? trackingOrder
+    : null;
 
   const quantity = Math.max(1, Math.min(99, Math.round(Number(quantityDraft) || 1)));
   const weightGrams = Math.max(1, Number(weightDraft) || 1);
@@ -275,7 +294,7 @@ export default function AdminQuotesPage() {
   }, [polyRate, machineRate, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate, manualTotalInput]);
 
   const handleEstimateWithAi = async () => {
-    if (!selected || isTerminal) return;
+    if (!selected || !canEdit) return;
     setEstimating(true);
     setFeedback(null);
     try {
@@ -329,7 +348,7 @@ export default function AdminQuotesPage() {
   };
 
   const handleSaveDraft = async () => {
-    if (!selected) return;
+    if (!selected || !canEdit) return;
     setSaving(true);
     setFeedback(null);
     try {
@@ -350,7 +369,7 @@ export default function AdminQuotesPage() {
   };
 
   const handleSendQuote = async (forceLoss = false) => {
-    if (!selected || isTerminal) return;
+    if (!selected || !canEdit) return;
     if (calc.netProfit < 0 && !forceLoss) {
       setConfirmLossOpen(true);
       return;
@@ -396,26 +415,8 @@ export default function AdminQuotesPage() {
     }
   };
 
-  const handleNewVersion = async () => {
-    if (!selected) return;
-    setSaving(true);
-    setFeedback(null);
-    try {
-      await createAdminQuoteNewVersion(selected.id);
-      setFeedback({ type: 'ok', text: `Nueva versión creada para ${selected.code}.` });
-      await loadData();
-    } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No pudimos crear la nueva versión',
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleRejectQuote = async () => {
-    if (!selected || !rejectReason || isTerminal) return;
+    if (!selected || !rejectReason || isTerminal || selected.fulfillmentStatus) return;
     setSaving(true);
     setFeedback(null);
     try {
@@ -475,7 +476,8 @@ export default function AdminQuotesPage() {
         <button
           key={key}
           type="button"
-          onClick={() => setTab(key)}
+          onClick={() => setParams({ tab: key })}
+          aria-pressed={tab === key}
           className={`rounded-full px-3.5 py-1 font-semibold transition ${
             tab === key
               ? 'bg-[var(--accent)] text-white shadow-xs'
@@ -492,10 +494,11 @@ export default function AdminQuotesPage() {
     <button
       type="button"
       onClick={loadData}
-      className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+      aria-label={directCode ? 'Actualizar cotización' : 'Actualizar cola'}
+      className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium"
     >
-      <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-      Actualizar cola
+      <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+      <span className={directCode ? 'hidden sm:inline' : undefined}>{directCode ? 'Actualizar' : 'Actualizar cola'}</span>
     </button>
   );
 
@@ -509,7 +512,7 @@ export default function AdminQuotesPage() {
   );
 
   return (
-    <AdminLayout title="Cotizaciones" headerCenter={directCode ? undefined : headerCenter} headerRight={headerRight}>
+    <AdminLayout title={directCode ? 'Cotización ' + directCode : 'Cotizaciones'} headerCenter={directCode ? undefined : headerCenter} headerRight={headerRight}>
       {feedback && (
         <div
           role="status"
@@ -531,11 +534,16 @@ export default function AdminQuotesPage() {
         </div>
       )}
 
-      {directCode && <Link to='/panel/cotizaciones' className='btn-ghost mb-4 inline-flex px-4 py-2'>Volver a cotizaciones</Link>}
+      {directCode && (
+        <Link to={queueUrl} className="btn-ghost mb-4 inline-flex items-center gap-2 rounded-lg px-4 py-2">
+          <ArrowLeft className="h-4 w-4" /> Volver a cotizaciones
+        </Link>
+      )}
       {/* Mesa de trabajo 3 columnas (Mockup 11) */}
-      <div className={directCode ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]" : "grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_390px]"}>
+      <div className={directCode && selected ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "grid gap-4"}>
         {/* Columna 1: Cola de solicitudes */}
-        <section className={directCode ? "hidden" : "matte-card flex flex-col rounded-2xl p-3.5"}>
+        {!directCode && (
+        <section className="matte-card rounded-2xl p-4 sm:p-5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
@@ -547,7 +555,7 @@ export default function AdminQuotesPage() {
             />
           </div>
 
-          <div className="mt-3 max-h-[68vh] space-y-2 overflow-y-auto pr-0.5">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {loading && quotes.length === 0 ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((i) => (
@@ -560,34 +568,25 @@ export default function AdminQuotesPage() {
               </div>
             ) : (
               quotes.map((q) => {
-                const isSelected = q.id === selected?.id;
+                const preview = q.attachments.find((file) => file.mimeType.startsWith('image/'));
                 const photoCount = q.attachments.filter(
                   (a) => a.fileKind === 'PHOTO' || a.fileKind === 'IMAGE' || /^image\//i.test(a.mimeType)
                 ).length;
                 const has3d = q.attachments.some((a) => a.fileKind === 'MODEL_3D');
                 return (
-                  <button
+                  <Link
                     key={q.id}
-                    type="button"
-                    onClick={() => {
-                      if (window.matchMedia('(max-width: 1279px)').matches) {
-                        navigate('/panel/cotizaciones?quote=' + encodeURIComponent(q.code));
-                      } else {
-                        setSelectedId(q.id);
-                      }
-                    }}
-                    aria-pressed={isSelected}
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isSelected
-                        ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/30'
-                        : 'border-[var(--hairline)] bg-[var(--bg-elevated)]/60 hover:border-[var(--accent)]/30'
-                    }`}
+                    to={queueUrl + '&quote=' + encodeURIComponent(q.code)}
+                    className="group flex min-w-0 flex-col gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 transition hover:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                    {preview && (
+                      <img src={getAdminQuoteAttachmentUrl(q.id, preview.id)} alt="" loading="lazy" className="h-28 w-full rounded-lg bg-[var(--bg-elevated)] object-contain" />
+                    )}
+                    <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-mono font-bold text-[var(--accent)]">{q.code}</span>
                       <span className="text-[var(--text-muted)]">×{q.quantity || 1}</span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-xs font-semibold text-[var(--text-primary)]">
+                    <p className="line-clamp-2 text-sm font-semibold text-[var(--text-primary)]">
                       {q.description}
                     </p>
                     <p className="mt-1 truncate text-[11px] text-[var(--text-muted)]">
@@ -596,43 +595,29 @@ export default function AdminQuotesPage() {
                     </p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className={quoteStatusClass(q.status)}>
-                        {QUOTE_STATUS_LABELS[q.status] || q.status}
+                        {q.fulfillmentStatus ? ORDER_STATUS_LABELS[q.fulfillmentStatus] || q.fulfillmentStatus : QUOTE_STATUS_LABELS[q.status] || q.status}
                       </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {q.latestQuote ? `v${q.latestQuote.versionNum}` : 'Sin cotizar'}
-                      </span>
+                      <ChevronRight aria-hidden="true" className="h-4 w-4 text-[var(--text-muted)] group-hover:text-[var(--accent)]" />
                     </div>
-                  </button>
+                  </Link>
                 );
               })
             )}
           </div>
         </section>
+        )}
 
         {/* Columna 2: Referencia y contexto del cliente */}
-        {selected ? (
-          <section className={`matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5 ${directCode ? '' : 'max-xl:hidden'}`}>
+        {directCode && (selected ? (
+          <section className="matte-card flex min-w-0 flex-col gap-4 rounded-2xl p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] pb-3.5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-mono text-base font-bold text-[var(--text-primary)]">
-                    {selected.code}
+                  <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                    Solicitud del cliente
                   </h2>
-                  {selected.status === 'APROBADA' && (
-                    <Link to={`/panel/pedidos?q=${encodeURIComponent(selected.code)}`} className="btn-ghost rounded-lg px-2 py-1 text-xs">Ver pedido</Link>
-                  )}
-                  {!directCode && (
-                    <Link to={`/panel/cotizaciones?quote=${encodeURIComponent(selected.code)}`} className="btn-ghost rounded-lg px-2 py-1 text-xs">Abrir detalle</Link>
-                  )}
-                  {selected.latestQuote && (
-                    <span className="rounded-full border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                      v{selected.latestQuote.versionNum} ·{' '}
-                      {QUOTE_VERSION_STATUS_LABELS[selected.latestQuote.status] ||
-                        selected.latestQuote.status}
-                    </span>
-                  )}
-                  <span className={quoteStatusClass(selected.status)}>
-                    {QUOTE_STATUS_LABELS[selected.status] || selected.status}
+                  <span className={selected.fulfillmentStatus ? statusBadgeClass(selected.fulfillmentStatus) : quoteStatusClass(selected.status)}>
+                    {selected.fulfillmentStatus ? ORDER_STATUS_LABELS[selected.fulfillmentStatus] || selected.fulfillmentStatus : QUOTE_STATUS_LABELS[selected.status] || selected.status}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -641,7 +626,7 @@ export default function AdminQuotesPage() {
                 </p>
               </div>
 
-              {!isTerminal && (
+              {!isTerminal && !selected.fulfillmentStatus && (
                 <div className="flex flex-wrap items-center gap-2">
                   {selected.status === 'COTIZADA' && selected.latestQuote?.status === 'ENVIADA' && (
                     <button
@@ -651,7 +636,7 @@ export default function AdminQuotesPage() {
                       className="btn-ghost inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
                     >
                       <Send className="h-3.5 w-3.5" />
-                      Reenviar correo
+                      Reenviar el mismo presupuesto
                     </button>
                   )}
                   <button
@@ -662,7 +647,7 @@ export default function AdminQuotesPage() {
                     <XCircle className="h-3.5 w-3.5" />
                     Rechazar
                   </button>
-                  <button
+                  {canEdit && <button
                     type="button"
                     disabled={estimating}
                     onClick={handleEstimateWithAi}
@@ -670,7 +655,7 @@ export default function AdminQuotesPage() {
                   >
                     <Sparkles className={`h-3.5 w-3.5 ${estimating ? 'animate-spin' : ''}`} />
                     {estimating ? 'Calculando...' : 'Estimar con IA'}
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
@@ -715,89 +700,6 @@ export default function AdminQuotesPage() {
               </div>
             )}
 
-            {/* Adjuntos (fotos y modelos 3D) */}
-            <div>
-              <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                Referencia y adjuntos ({selected.attachments.length})
-              </p>
-              {selected.attachments.length === 0 ? (
-                <p className="mt-2 rounded-xl border border-dashed border-[var(--hairline)] p-4 text-xs text-[var(--text-muted)]">
-                  El cliente no adjuntó archivos en esta solicitud.
-                </p>
-              ) : (
-                <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
-                  {selected.attachments.map((att) => {
-                    const url = getAdminQuoteAttachmentUrl(selected.id, att.id);
-                    const isImage =
-                      att.fileKind === 'PHOTO' ||
-                      att.fileKind === 'IMAGE' ||
-                      /^image\//i.test(att.mimeType);
-                    const meta = att.parsedMeta || {};
-                    const vol = Number(meta.volumeCm3 || 0);
-                    return (
-                      <div
-                        key={att.id}
-                        className={`overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] ${
-                          isImage ? '' : 'sm:col-span-2'
-                        }`}
-                      >
-                        {isImage ? (
-                          <a href={url} target="_blank" rel="noreferrer" className="block">
-                            <img
-                              src={url}
-                              alt={att.originalFilename}
-                              className="h-36 w-full object-cover transition hover:opacity-90"
-                            />
-                          </a>
-                        ) : (
-                          <div className="p-2.5">
-                            <Suspense
-                              fallback={
-                                <div className="flex h-44 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
-                                  Cargando visor 3D...
-                                </div>
-                              }
-                            >
-                              <QuoteModelPreview
-                                fileUrl={url}
-                                fileName={att.originalFilename}
-                                fileSize={att.sizeBytes}
-                                compact
-                              />
-                            </Suspense>
-                            {vol > 0 && (
-                              <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                                Volumen calculado en servidor: <strong>{vol.toFixed(1)} cm³</strong>
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                          <span className="flex min-w-0 items-center gap-1.5 truncate text-[var(--text-secondary)]">
-                            {isImage ? (
-                              <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-                            ) : (
-                              <FileBox className="h-3.5 w-3.5 shrink-0" />
-                            )}
-                            <span className="truncate">{att.originalFilename}</span>
-                          </span>
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            Abrir
-                          </a>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             {/* Descripción enviada por el cliente */}
             <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -810,6 +712,58 @@ export default function AdminQuotesPage() {
                 <span>Cantidad: {selected.quantity || 1} ud.</span>
                 {selected.desiredPolymer && <span>· Material sugerido: {selected.desiredPolymer}</span>}
               </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold">Referencias ({selected.attachments.length})</h3>
+              {activeAttachment ? (
+                <>
+                  {selected.attachments.length > 1 && (
+                    <div className="my-3 flex flex-wrap gap-2" role="group" aria-label="Seleccionar referencia">
+                      {selected.attachments.map((file, index) => (
+                        <button
+                          key={file.id}
+                          type="button"
+                          aria-pressed={file.id === activeAttachment.id}
+                          onClick={() => setAttachmentId(file.id)}
+                          className={'flex min-h-11 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-[var(--accent)] ' +
+                            (file.id === activeAttachment.id
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold'
+                              : 'border-[var(--hairline)] bg-[var(--bg-canvas)]')}
+                        >
+                          {file.mimeType.startsWith('image/') ? (
+                            <img src={getAdminQuoteAttachmentUrl(selected.id, file.id)} alt="" className="h-8 w-8 rounded object-cover" />
+                          ) : <FileBox className="h-4 w-4" />}
+                          {file.mimeType.startsWith('image/') ? 'Foto' : 'Modelo'} {index + 1}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-2">
+                    {activeAttachment.mimeType.startsWith('image/') ? (
+                      <img src={getAdminQuoteAttachmentUrl(selected.id, activeAttachment.id)} alt="Referencia de la solicitud" className="h-56 w-full rounded-lg object-contain sm:h-64" />
+                    ) : (
+                      <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Cargando visor 3D…</p>}>
+                        <QuoteModelPreview
+                          key={activeAttachment.id}
+                          fileUrl={getAdminQuoteAttachmentUrl(selected.id, activeAttachment.id)}
+                          fileName={activeAttachment.originalFilename}
+                          fileSize={activeAttachment.sizeBytes}
+                          compact
+                        />
+                      </Suspense>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-xs">
+                      <span className="min-w-0 break-all text-[var(--text-secondary)]">{activeAttachment.originalFilename}</span>
+                      <a href={getAdminQuoteAttachmentUrl(selected.id, activeAttachment.id)} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--accent)] hover:underline">
+                        <Download className="h-4 w-4" /> Abrir archivo
+                      </a>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="mt-2 rounded-xl border border-dashed border-[var(--hairline)] p-4 text-sm text-[var(--text-secondary)]">El cliente no adjuntó archivos.</p>
+              )}
             </div>
 
             {/* Sugerencia del asistente IA (AG-03 Tomás) */}
@@ -845,17 +799,6 @@ export default function AdminQuotesPage() {
                   <p className="text-xs font-semibold text-[var(--text-secondary)]">
                     Historial de versiones ({selected.quotes.length})
                   </p>
-                  {!isTerminal && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleNewVersion}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Nueva versión
-                    </button>
-                  )}
                 </div>
                 <div className="mt-2 space-y-1.5">
                   {selected.quotes.map((v) => (
@@ -880,10 +823,43 @@ export default function AdminQuotesPage() {
           <section className={directCode ? 'matte-card rounded-2xl p-6 text-center' : 'matte-card hidden items-center justify-center rounded-2xl p-10 text-center text-sm text-[var(--text-muted)] xl:col-span-2 xl:flex'}>
             {directCode ? (loading ? 'Cargando solicitud…' : 'No encontramos esta solicitud.') : 'Seleccioná una solicitud de la cola.'}
           </section>
+        ))}
+
+        {directCode && selected && !canEdit && (
+          <section className="matte-card order-first min-w-0 rounded-2xl p-4 sm:p-5 lg:order-none">
+            <h2 className="text-lg font-bold">Presupuesto y seguimiento</h2>
+            {published && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
+                <div>
+                  <p className="text-xs text-[var(--text-secondary)]">Presupuesto publicado</p>
+                  <p className="font-display text-2xl font-bold">{formatCrc(published.totalCrc)}</p>
+                </div>
+                <p className="text-sm text-[var(--text-secondary)]">{published.quantity} ud. · IVA incluido</p>
+              </div>
+            )}
+            {published?.clientNote && <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{published.clientNote}</p>}
+            {selectedOrder ? (
+              <AdminOrderDetails
+                key={selectedOrder.id + ':' + selectedOrder.updatedAt}
+                order={selectedOrder}
+                onUpdated={loadData}
+                compact
+              />
+            ) : trackingError ? (
+              <p role="alert" className="mt-4 text-sm text-[var(--status-danger)]">No pudimos cargar el seguimiento. Actualizá la solicitud para reintentar.</p>
+            ) : (
+              <p className="mt-4 text-sm text-[var(--text-secondary)]">
+                {loading && selected.fulfillmentStatus ? 'Cargando seguimiento…' :
+                  selected.status === 'COTIZADA' ? 'El taller puede continuar cuando el cliente registre el pago.' :
+                  selected.status === 'APROBADA' ? 'No encontramos un movimiento de pago activo para esta solicitud.' :
+                  'Esta solicitud está cerrada.'}
+              </p>
+            )}
+          </section>
         )}
 
         {/* Columna 3: Calculadora de producción */}
-        {selected && (
+        {selected && canEdit && (
           <section className={`matte-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5 ${directCode ? '' : 'max-xl:hidden'}`}>
             <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Cálculo de producción</h3>
@@ -892,14 +868,6 @@ export default function AdminQuotesPage() {
               </span>
             </div>
 
-            {isTerminal && (
-              <div className="alert-info text-xs">
-                Esta solicitud ya se encuentra en estado{' '}
-                <strong>{QUOTE_STATUS_LABELS[selected.status] || selected.status}</strong> y es de solo lectura.
-              </div>
-            )}
-
-            {/* Selector visual de polímero */}
             <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
               {polymerOptions.map((p) => (
                 <button
@@ -1256,7 +1224,7 @@ export default function AdminQuotesPage() {
                   className="btn-accent flex-[1.5] rounded-xl py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  Aprobar y enviar →
+                  Enviar presupuesto
                 </button>
               </div>
             )}

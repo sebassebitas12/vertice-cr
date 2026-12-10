@@ -71,7 +71,22 @@ export default function AdminLayout({
   const { user, loading } = useAuth();
   const { resolvedTheme, setTheme } = usePreferences();
   const { pathname } = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('vertice.admin.sidebarCollapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem('vertice.admin.sidebarCollapsed', String(next));
+    } catch {
+      // La barra sigue respondiendo si el navegador bloquea el almacenamiento.
+    }
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [badges, setBadges] = useState<{ sinpe: number; quotes: number }>({
     sinpe: 0,
@@ -112,8 +127,8 @@ export default function AdminLayout({
       .then((res) => {
         if (!active) return;
         setBadges({
-          sinpe: res.kpis.sinpePendingCount || 0,
-          quotes: res.kpis.quotesPendingCount || 0,
+          sinpe: res.kpis.shopSinpePendingCount || 0,
+          quotes: (res.kpis.quotesPendingCount || 0) + (res.kpis.quoteSinpePendingCount || 0),
         });
       })
       .catch(() => {
@@ -187,6 +202,7 @@ export default function AdminLayout({
         key={item.to}
         to={item.to}
         end={item.end}
+        aria-label={item.label}
         title={collapsed ? item.label : undefined}
         className={({ isActive }) =>
           `group flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
@@ -264,7 +280,8 @@ export default function AdminLayout({
           </Link>
           <button
             type="button"
-            onClick={() => setCollapsed((v) => !v)}
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
             aria-label={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
           >
