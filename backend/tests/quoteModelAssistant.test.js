@@ -28,7 +28,7 @@ test('el chat guía al taller con texto, registra tokens y no transmite imágene
   safeExternalFetch.mockResolvedValue({
     ok: true,
     json: async () => ({
-      choices: [{ message: { content: 'Pedí una vista lateral y confirmá el ancho.' } }],
+      choices: [{ message: { content: 'Pedí una vista lateral y confirmá el ancho.\nPLAN: TRELLIS2_DETAILED' } }],
       usage: { prompt_tokens: 37, completion_tokens: 16 },
     }),
   });
@@ -45,7 +45,8 @@ test('el chat guía al taller con texto, registra tokens y no transmite imágene
   expect(JSON.stringify(requestBody.messages)).toContain('Cerdito decorativo de 12 cm');
   expect(requestBody.messages.every((item) => typeof item.content === 'string')).toBe(true);
   expect(JSON.stringify(requestBody.messages)).not.toContain('inlineData');
-  expect(result.reply).toContain('vista lateral');
+  expect(result.reply).toBe('Pedí una vista lateral y confirmá el ancho.');
+  expect(result.generationPlan).toEqual({ provider: 'trellis2', detail: 'detailed' });
   expect(result.aiUsage).toMatchObject({ tokensIn: 37, tokensOut: 16, totalTokens: 53 });
   expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({
     provider_model: 'deepseek-flash',

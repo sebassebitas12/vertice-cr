@@ -45,6 +45,8 @@ test('envía los parámetros correctos a ambos Spaces de imagen a GLB', () => {
     { path: '/tmp/pig.png' }, 17, '512', 7.5, 0.7, 12, 5, 7.5, 0.5,
     12, 3, 1, 0, 12, 3, 100000, 1024,
   ]);
+  expect(buildGenerationInputs(PROVIDERS.trellis2, { path: '/tmp/pig.png' }, 'detailed')[2]).toBe('1024');
+  expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' }, 'detailed')[9]).toBe(0.97);
   expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toHaveLength(11);
   expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toMatchObject([
     { path: '/tmp/pig.png' }, [], false, 17, 7.5, 12, 3, 12, 'stochastic', 0.95, 1024,

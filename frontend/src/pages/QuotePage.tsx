@@ -51,6 +51,7 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_MODEL_BYTES = 25 * 1024 * 1024;
 const MAX_MODEL_FILES = 3;
 const DRAFT_KEY = 'vertice_quote_draft_v1';
+const SUBMISSION_KEY = 'vertice_quote_submission_v1';
 const EXAMPLE_PHOTO_URL =
   'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-v2.jpg';
 
@@ -139,6 +140,8 @@ export default function QuotePage() {
   const { locale } = usePreferences();
   const isEs = locale === 'es';
 
+  const submitLock = useRef(false);
+  const submission = useRef<{ signature: string; key: string } | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -419,7 +422,8 @@ export default function QuotePage() {
   };
 
   const handleSubmitQuote = async () => {
-    if (!user) return;
+    if (!user || submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
     setFormError(null);
 
@@ -450,10 +454,23 @@ export default function QuotePage() {
         fd.append('model3d', model.file);
       }
 
-      const res = await createQuoteRequest(fd);
+      const signature = JSON.stringify([user.id, Array.from(fd.entries(), ([field, value]) =>
+        [field, typeof value === 'string' ? value : [value.name, value.size, value.lastModified]]
+      )]);
+      let saved = submission.current;
+      try {
+        const stored = window.sessionStorage.getItem(SUBMISSION_KEY);
+        if (!saved && stored) saved = JSON.parse(stored);
+      } catch { /* El bloqueo en memoria sigue disponible. */ }
+      const key = saved?.signature === signature ? saved.key : crypto.randomUUID();
+      submission.current = { signature, key };
+      try { window.sessionStorage.setItem(SUBMISSION_KEY, JSON.stringify(submission.current)); } catch { /* Opcional. */ }
+      const res = await createQuoteRequest(fd, key);
+      submission.current = null;
       setCreatedQuote(res.quoteRequest);
       try {
         window.sessionStorage.removeItem(DRAFT_KEY);
+        window.sessionStorage.removeItem(SUBMISSION_KEY);
       } catch {
         // ignore
       }
@@ -461,11 +478,12 @@ export default function QuotePage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setFormError(
-        err instanceof ApiError
+        err instanceof ApiError && ![0, 408, 500, 502, 503, 504].includes(err.status)
           ? err.message
-          : 'No pudimos enviar tu solicitud al taller. Intentá de nuevo.'
+          : 'No pudimos confirmar el envío. Podés volver a intentar con la misma solicitud sin duplicarla.'
       );
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };

@@ -120,13 +120,16 @@ async function dispatchN8nEvent({
   const cleanPayload = sanitizePayload(payload);
   const targetUrl = resolveWebhookUrl(workflowCode);
 
+  const deliveryPayload = targetUrl && !env.isTest && eventName === 'ORDER_PAID_PRODUCTION'
+    ? await require('./orderNotificationService').prepareOrderPaidPayload(cleanPayload)
+    : cleanPayload;
   const envelope = {
     eventId: resolvedEventId,
     workflowCode,
     eventName,
     emittedAt: new Date().toISOString(),
     source: 'vertice-cr-backend',
-    data: cleanPayload,
+    data: deliveryPayload,
   };
 
   let httpStatus = null;
@@ -231,7 +234,9 @@ async function retryWebhookDelivery({ logId, actorId, actorRole, ip }) {
     isRetry: true,
     retryAttempt: Number(log.retry_count || 0) + 1,
     source: 'vertice-cr-backend',
-    data: prevMeta.data || {},
+    data: log.event_name === 'ORDER_PAID_PRODUCTION'
+      ? await require('./orderNotificationService').prepareOrderPaidPayload(prevMeta.data || {})
+      : prevMeta.data || {},
   };
 
   const result = await sendSignedRequest(targetUrl, envelope, {

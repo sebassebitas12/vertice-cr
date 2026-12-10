@@ -18,6 +18,8 @@ import {
   fetchAdminOrders,
   estimateAdminQuoteWithAi,
   fetchAdminQuotes,
+  QUOTE_QUEUE_FILTERS,
+  type QuoteQueueTab,
   fetchAdminSupplies,
   getAdminQuoteAttachmentUrl,
   QUOTE_REJECTION_REASONS,
@@ -41,7 +43,6 @@ import { formatCrc } from '../../utils/format';
 
 const QuoteModelPreview = lazy(() => import('../../components/three/QuoteModelPreview'));
 
-type QuoteTab = 'pending' | 'sent' | 'accepted' | 'all';
 type PolymerKey = 'PLA+' | 'PETG' | 'ASA' | 'TPU' | 'ABS';
 
 const DEFAULT_POLYMER_RATES: Record<PolymerKey, number> = {
@@ -104,7 +105,7 @@ export default function AdminQuotesPage() {
   const [params, setParams] = useSearchParams();
   const directCode = params.get('quote');
   const requestedTab = params.get('tab');
-  const tab: QuoteTab = requestedTab === 'sent' || requestedTab === 'accepted' || requestedTab === 'all' ? requestedTab : 'pending';
+  const tab = QUOTE_QUEUE_FILTERS.find(([key]) => key === requestedTab)?.[0] || 'pending';
   const queueUrl = '/panel/cotizaciones?tab=' + tab;
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -261,7 +262,7 @@ export default function AdminQuotesPage() {
       const matching = supplies.find(
         (s) => String(s.polymer || '').toUpperCase() === validPoly && s.stockQty > 0
       );
-      setSupplyId(matching?.id || supplies[0]?.id || '');
+      setSupplyId(matching?.id || '');
     }
   }, [selected?.id, selected?.updatedAt, supplies, workshopRates]);
 
@@ -277,7 +278,7 @@ export default function AdminQuotesPage() {
 
   const polyRate =
     polymerOptions.find((p) => p.key === polymer)?.rate ?? DEFAULT_POLYMER_RATES[polymer] ?? 18;
-  const machineRate = Number(workshopRates?.machineRateCrcHour) || 1150;
+  const machineRate = Number(workshopRates?.machineRateCrcHour) || 1800;
 
   const calc = useMemo(() => {
     const qty = Math.max(1, Math.min(99, quantity || 1));
@@ -325,8 +326,10 @@ export default function AdminQuotesPage() {
       setCadDraft(String(s.cadFixedCrc));
       setMarginDraft(String(s.marginPct));
       setValidityDraft(String(s.validityDays));
-      if (s.suggestedSupplyId) setSupplyId(s.suggestedSupplyId);
-      if (s.clientNoteDraft && !clientNote.trim()) setClientNote(s.clientNoteDraft);
+      setSupplyId(s.suggestedSupplyId || '');
+      if (s.clientNoteDraft && (!clientNote.trim() || clientNote === aiEstimate?.suggestion.clientNoteDraft)) {
+        setClientNote(s.clientNoteDraft);
+      }
       setFeedback({
         type: 'ok',
         text: 'Estimación de Tomás (AG-03) cargada en la calculadora. Revisá los números antes de enviar.',
@@ -481,29 +484,9 @@ export default function AdminQuotesPage() {
   };
 
   const headerCenter = (
-    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
-      {(
-        [
-          ['pending', 'Pendientes'],
-          ['sent', 'Cotizadas'],
-          ['accepted', 'Aceptadas'],
-          ['all', 'Todas'],
-        ] as const
-      ).map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => setParams({ tab: key })}
-          aria-pressed={tab === key}
-          className={`rounded-full px-3.5 py-1 font-semibold transition ${
-            tab === key
-              ? 'bg-[var(--accent)] text-white shadow-xs'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
+    <div className="w-full min-w-44 sm:w-56">
+      <CustomSelect value={tab} onChange={(value) => setParams({ tab: value as QuoteQueueTab })}
+        options={QUOTE_QUEUE_FILTERS.map(([value, label]) => ({ value, label }))} ariaLabel="Estado de cotización" />
     </div>
   );
 
@@ -521,11 +504,13 @@ export default function AdminQuotesPage() {
 
   const supplyOptions = useMemo(
     () =>
-      supplies.map((s) => ({
+      [{ value: '', label: 'Sin bobina asignada' }, ...supplies.filter((s) =>
+        s.polymer?.toUpperCase() === polymer && s.stockQty > 0
+      ).map((s) => ({
         value: s.id,
         label: `${s.name} — ${s.stockQty} en stock (${s.polymer || 'Filamento'})`,
-      })),
-    [supplies]
+      }))],
+    [polymer, supplies]
   );
 
   return (
@@ -925,7 +910,12 @@ export default function AdminQuotesPage() {
                   key={p.key}
                   type="button"
                   disabled={isTerminal}
-                  onClick={() => setPolymer(p.key)}
+                  onClick={() => {
+                    setPolymer(p.key);
+                    if (supplies.find((supply) => supply.id === supplyId)?.polymer?.toUpperCase() !== p.key) {
+                      setSupplyId('');
+                    }
+                  }}
                   className={`rounded-xl border px-2 py-2 text-left transition disabled:opacity-60 ${
                     polymer === p.key
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35'
