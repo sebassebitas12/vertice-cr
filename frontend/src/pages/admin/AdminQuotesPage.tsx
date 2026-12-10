@@ -33,6 +33,7 @@ import {
   type QuoteAiEstimateResponse,
   type QuoteWorkshopRates,
 } from '../../api/adminApi';
+import QuoteModelTools from '../../components/admin/QuoteModelTools';
 import AdminLayout from '../../components/admin/AdminLayout';
 import AdminOrderDetails, { ORDER_STATUS_LABELS, statusBadgeClass } from '../../components/admin/AdminOrderDetails';
 import CustomSelect from '../../components/ui/CustomSelect';
@@ -798,6 +799,10 @@ export default function AdminQuotesPage() {
                 {canEdit && (
                   <div className="space-y-2">
                     <p className="text-xs text-[var(--text-secondary)]">Revisá la forma antes de enviar el presupuesto. El cliente verá el modelo en esta misma cotización.</p>
+                    <QuoteModelTools key={selected.id} requestId={selected.id} attachments={selected.attachments}
+                      onGenerated={(preview3d) => {
+                        setQuotes((rows) => rows.map((row) => row.id === selected.id ? { ...row, preview3d } : row));
+                      }} />
                     <label className="block text-xs font-semibold">
                       {selected.preview3d ? 'Reemplazar modelo GLB' : 'Adjuntar modelo GLB'}
                       <input type="file" accept=".glb,model/gltf-binary" disabled={saving || uploadingPreview} onChange={(event) => {

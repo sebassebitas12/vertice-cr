@@ -3,6 +3,8 @@ const { AiAgentLog, WorkshopSetting } = require('../models');
 const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const orderService = require('../services/orderService');
 const { notifyOrderPaid, notifyOrderReady } = require('../services/orderNotificationService');
+const { generateQuotePreview } = require('../services/quoteModel3dService');
+const { chatAboutQuoteModel } = require('../services/quoteModelAssistantService');
 const quoteService = require('../services/quoteService');
 const { notifyQuoteReady, notifyQuoteRejected } = require('../services/quoteNotificationService');
 const catalogService = require('../services/catalogService');
@@ -645,6 +647,35 @@ async function estimateQuoteWithAi(req, res, next) {
   }
 }
 
+async function generateQuoteModelPreview(req, res, next) {
+  try {
+    const attachment = await generateQuotePreview({
+      requestId: req.params.id,
+      sourceAttachmentId: req.body.sourceAttachmentId,
+      providerCode: req.body.provider,
+      customerAuthorizationConfirmed: req.body.customerAuthorizationConfirmed,
+      ...actorCtx(req),
+    });
+    res.status(201).json({ attachment });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function askQuoteModelAssistant(req, res, next) {
+  try {
+    const result = await chatAboutQuoteModel({
+      requestId: req.params.id,
+      message: req.body.message,
+      conversation: req.body.conversation || [],
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function runInventoryAssistant(req, res, next) {
   try {
     const result = await runInventoryAssistantService({
@@ -1075,6 +1106,8 @@ module.exports = {
   listQuestions,
   moderateQuestion,
   estimateQuoteWithAi,
+  generateQuoteModelPreview,
+  askQuoteModelAssistant,
   runInventoryAssistant,
   listWebhookLogs,
   retryWebhook,

@@ -593,6 +593,18 @@ function assertQuoteEditable(request, versions) {
   }
 }
 
+async function getEditableQuotePreviewRequest(requestId) {
+  const request = await QuoteRequest.findByPk(requestId);
+  if (!request) throw new AppError('Solicitud no encontrada', 404, 'QUOTE_REQUEST_NOT_FOUND');
+  const versions = await Quote.findAll({ where: { request_id: requestId } });
+  assertQuoteEditable(request, versions);
+  const original = await RequestAttachment.findOne({
+    where: { request_id: requestId, file_kind: 'MODEL_3D' },
+  });
+  if (original) throw new AppError('Esta solicitud ya tiene un modelo 3D del cliente.', 409, 'QUOTE_HAS_ORIGINAL_MODEL');
+  return request;
+}
+
 async function saveQuotePreview(requestId, file, { actorId, actorRole, ip }) {
   validateQuotePreviewGlb(file);
   const storagePath = await storageService.uploadPrivateFile({
@@ -1012,6 +1024,7 @@ module.exports = {
   getAttachmentDownload,
   rejectQuoteByClient,
   listAdminQuoteRequests,
+  getEditableQuotePreviewRequest,
   saveQuotePreview,
   saveQuoteDraft,
   approveAndSendQuote,

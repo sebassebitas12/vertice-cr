@@ -67,6 +67,20 @@ const quoteCalcSchema = z.object({
   clientNote: z.string().max(1000).optional(),
 });
 
+const quoteModelPreviewSchema = z.object({
+  sourceAttachmentId: z.string().uuid(),
+  provider: z.enum(['trellis2', 'trellis']),
+  customerAuthorizationConfirmed: z.literal(true),
+});
+
+const quoteModelChatSchema = z.object({
+  message: z.string().trim().min(2).max(500),
+  conversation: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(800),
+  })).max(8).optional(),
+});
+
 const createSupplySchema = z.object({
   sku: z.string().trim().min(2).max(40),
   name: z.string().trim().min(2).max(140),
@@ -420,6 +434,23 @@ router.post(
 );
 
 // Catálogo e Inventario / Kardex (Pantalla 12)
+router.post(
+  '/quotes/:id/3d-preview',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(quoteModelPreviewSchema),
+  adminController.generateQuoteModelPreview
+);
+router.post(
+  '/quotes/:id/3d-assistant',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(quoteModelChatSchema),
+  adminController.askQuoteModelAssistant
+);
+
 router.get('/supplies', adminController.listSupplies);
 router.post(
   '/supplies',
