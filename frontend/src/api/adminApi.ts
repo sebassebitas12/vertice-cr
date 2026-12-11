@@ -900,6 +900,13 @@ export interface CampaignPhotoReference {
 
 export type CampaignImageRatio = '1:1' | '4:5' | '9:16';
 export type CampaignImageStyle = 'workshop' | 'closeup' | 'context';
+export type CampaignImageDestination = '/tienda' | '/cotizar';
+
+export interface CampaignImageReferencePhoto {
+  index: number;
+  name: string;
+  kind: 'product' | 'supply';
+}
 
 export interface CampaignCreativeStudio {
   brief: CampaignBrief;
@@ -908,6 +915,8 @@ export interface CampaignCreativeStudio {
     id: string;
     aspectRatio: CampaignImageRatio;
     referenceNames?: string[];
+    referencePhotos?: CampaignImageReferencePhoto[];
+    destinationPath?: CampaignImageDestination;
     style: CampaignImageStyle;
     createdAt: string;
     usage: AiUsageInfo & { costEstimated: boolean };
@@ -989,9 +998,19 @@ export function campaignImageUrl(campaignId: string, imageId: string, download =
   return download ? path + '?download=1' : path;
 }
 
+export function campaignImageReferenceUrl(campaignId: string, imageId: string, referenceIndex: number) {
+  return '/api/v1/admin/campaigns/' + encodeURIComponent(campaignId) + '/images/' +
+    encodeURIComponent(imageId) + '/references/' + referenceIndex;
+}
+
 export function generateCampaignImage(
   campaignId: string,
-  brief: CampaignBrief & { aspectRatio: CampaignImageRatio; style: CampaignImageStyle; references?: CampaignPhotoReference[] }
+  brief: CampaignBrief & {
+    aspectRatio: CampaignImageRatio;
+    style: CampaignImageStyle;
+    destinationPath: CampaignImageDestination;
+    references: CampaignPhotoReference[];
+  }
 ) {
   return apiRequest<{ studio: CampaignCreativeStudio; generatedId: string }>(
     '/admin/campaigns/' + encodeURIComponent(campaignId) + '/images',
