@@ -927,6 +927,22 @@ async function getCampaignImage(req, res, next) {
   }
 }
 
+async function getCampaignImageReference(req, res, next) {
+  try {
+    const { mime, filename, buffer } = await campaignCreativeService.getCampaignImageReference(
+      req.params.id,
+      req.params.imageId,
+      req.params.referenceIndex
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline; filename="' + filename.replace(/["\\]/g, '') + '"');
+    res.type(mime).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function changeCampaignImage(req, res, next) {
   try {
     const result = await campaignCreativeService.changeCampaignImage(
@@ -1128,6 +1144,7 @@ module.exports = {
   regenerateCampaignCopy,
   generateCampaignImage,
   getCampaignImage,
+  getCampaignImageReference,
   changeCampaignImage,
   updateCampaignStatus,
   getAiSecurityOverview,
