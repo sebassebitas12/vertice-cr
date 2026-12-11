@@ -14,9 +14,9 @@ const MAX_VARIANTS = 8;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
-  workshop: 'Taller de fabricación 3D ordenado, texturas mate y luz cálida controlada.',
-  closeup: 'Composición de estudio con planos cercanos, contraste suave y fondo neutral.',
-  context: 'Escena cotidiana costarricense que sugiera el problema y su posible solución.',
+  workshop: 'Fondo fotográfico de un taller de impresión 3D ordenado, luz cálida controlada, superficies mate y espacio visual limpio.',
+  closeup: 'Fondo de estudio sobrio, profundidad de campo suave, luz cálida y una superficie de trabajo neutral.',
+  context: 'Fondo realista de un espacio de trabajo costarricense, ordenado y acogedor, sin representar un producto específico.',
 };
 
 function isImageGenerationConfigured() {
@@ -61,8 +61,15 @@ function toPublicStudio(campaign) {
   return {
     selectedId: studio.selectedId,
     brief: studio.brief,
-    images: studio.images.map(({ id, aspectRatio, style, createdAt, usage, referenceNames }) => ({
-      id, aspectRatio, style, createdAt, usage, referenceNames,
+    images: studio.images.map(({ id, aspectRatio, style, createdAt, usage, referenceNames, referencePhotos, destinationPath }) => ({
+      id,
+      aspectRatio,
+      style,
+      createdAt,
+      usage,
+      referenceNames,
+      destinationPath,
+      referencePhotos: (referencePhotos || []).map(({ name, kind }, index) => ({ index, name, kind })),
     })),
   };
 }
@@ -79,17 +86,15 @@ function requireActiveCampaign(campaign) {
   }
 }
 
-async function requestImage(campaign, { aspectRatio, style, audience, message }, references) {
+async function requestImage(campaign, { aspectRatio, style, audience, message }) {
   const dimensions = getImageDimensions(aspectRatio);
   const prompt = [
-    'Creá una sola imagen publicitaria para Vértice CR, un taller costarricense de impresión 3D.',
-    'Generá la escena sin texto, precios, logotipos, marcas añadidas ni marcas de agua. El titular, precio y logo se agregan después desde la interfaz.',
+    'Creá únicamente un fondo fotográfico para una pieza publicitaria de Vértice CR, un taller costarricense de impresión 3D.',
+    'No incluyás productos, piezas, repuestos, insumos, impresoras, herramientas ni objetos que puedan confundirse con lo anunciado. La foto real aprobada del catálogo se superpondrá después mediante composición de código.',
+    'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El logo oficial, el titular y el botón se incorporan después desde la interfaz.',
+    'Dejá un área central limpia y bien iluminada para colocar la foto real del producto. Conservá un fondo sencillo, profesional y sin elementos protagonistas.',
     'No presentés la imagen como prueba de un producto real, inventario, oferta, resultado garantizado o certificación.',
     directions[style],
-    ...(references.length ? [
-      'Las fotos adjuntas son referencias aprobadas del catálogo. Conservá sus objetos principales, proporciones, forma, material y colores visibles. Generá una composición publicitaria alrededor de los mismos objetos. No los sustituyás, dupliqués ni inventés características.',
-      'Nombres de los objetos por orden de referencia: ' + JSON.stringify(references.map(({ name }) => name)),
-    ] : []),
     'Usá estos datos únicamente como contexto visual: ' + JSON.stringify({
       campaign: campaign.name,
       objective: campaign.objective,
@@ -103,12 +108,7 @@ async function requestImage(campaign, { aspectRatio, style, audience, message },
   form.append('prompt', prompt);
   form.append('width', String(dimensions.width));
   form.append('height', String(dimensions.height));
-  references.slice(0, 4).forEach((reference, index) => {
-    if (!reference.url || !/^https:\/\//i.test(reference.url)) {
-      throw new AppError('La foto de referencia debe estar publicada en el catálogo para poder procesarla.', 422, 'CAMPAIGN_REFERENCE_URL_INVALID');
-    }
-    form.append('reference_url_' + index, reference.url);
-  });
+
 
   let response;
   try {
@@ -176,7 +176,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
   }
 
   inProgress.add(campaignId);
-  let storagePath;
+  const storagePaths = [];
   const started = Date.now();
   try {
     const campaign = await requireCampaign(campaignId);
@@ -193,7 +193,11 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     }
 
     const references = brief.references?.length ? await loadCampaignReferences(brief.references) : [];
-    const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief, references);
+    if (!references.length) {
+      throw new AppError('Elegí al menos una foto aprobada del catálogo para que el anuncio muestre el producto real.', 422, 'CAMPAIGN_REFERENCE_REQUIRED');
+    }
+    const destinationPath = brief.destinationPath || campaign.destination_path || '/tienda';
+    const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief);
     const tokensIn = 0;
     const tokensOut = 0;
     const id = crypto.randomUUID();
@@ -213,13 +217,35 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
       status: 'OK',
       metadata: { creativeCampaignId: campaignId, creativeId: id, usageAvailable: false, costEstimated: true, imageProvider: 'cloudflare-workers-ai' },
     };
-    storagePath = await storage.uploadPrivateFile({
+    const storagePath = await storage.uploadPrivateFile({
       folder: 'campaign-creatives', buffer: bytes, contentType: mime, ext,
     });
+    storagePaths.push(storagePath);
+    const referencePhotos = [];
+    for (const reference of references) {
+      const referenceStoragePath = await storage.uploadPrivateFile({
+        folder: 'campaign-creative-references',
+        buffer: reference.bytes,
+        contentType: reference.mime,
+        ext: reference.ext,
+      });
+      storagePaths.push(referenceStoragePath);
+      referencePhotos.push({
+        name: reference.name,
+        kind: reference.kind,
+        itemId: reference.itemId,
+        photoIndex: reference.photoIndex,
+        storagePath: referenceStoragePath,
+        mime: reference.mime,
+        ext: reference.ext,
+      });
+    }
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
+      destinationPath,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
+      referencePhotos,
       usage: { ...getLoggedAiUsage(usageLog), costEstimated: true },
     };
     const updated = await sequelize.transaction(async (transaction) => {
@@ -239,7 +265,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     });
     return { studio: toPublicStudio(updated), generatedId: id };
   } catch (error) {
-    if (storagePath) await storage.removePrivateFileQuietly(storagePath);
+    await Promise.all(storagePaths.map((path) => storage.removePrivateFileQuietly(path)));
     throw error;
   } finally {
     inProgress.delete(campaignId);
@@ -257,8 +283,24 @@ async function getCampaignImage(campaignId, imageId) {
   };
 }
 
+async function getCampaignImageReference(campaignId, imageId, referenceIndex) {
+  const index = Number(referenceIndex);
+  if (!Number.isInteger(index) || index < 0 || index > 2) {
+    throw new AppError('Referencia de imagen inválida.', 400, 'CAMPAIGN_REFERENCE_INDEX_INVALID');
+  }
+  const campaign = await requireCampaign(campaignId);
+  const asset = readStudio(campaign).images.find((image) => image.id === imageId);
+  const reference = asset?.referencePhotos?.[index];
+  if (!reference) throw new AppError('Foto de referencia no encontrada en esta variante.', 404, 'CAMPAIGN_REFERENCE_NOT_FOUND');
+  return {
+    mime: reference.mime,
+    filename: 'vertice-referencia-' + asset.id + '-' + index + '.' + reference.ext,
+    buffer: await storage.readPrivateFile(reference.storagePath),
+  };
+}
+
 async function changeCampaignImage(campaignId, imageId, action, { actorId, actorRole, ip }) {
-  let removedPath;
+  let removedPaths = [];
   const updated = await sequelize.transaction(async (transaction) => {
     const campaign = await requireCampaign(campaignId, { transaction, lock: transaction.LOCK.UPDATE });
     requireActiveCampaign(campaign);
@@ -272,7 +314,7 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
         throw new AppError('Elegí otra variante antes de descartar la imagen seleccionada.', 409, 'CAMPAIGN_IMAGE_SELECTED');
       }
       studio.images = studio.images.filter((entry) => entry.id !== imageId);
-      removedPath = image.storagePath;
+      removedPaths = [image.storagePath, ...(image.referencePhotos || []).map((photo) => photo.storagePath)].filter(Boolean);
     }
     await campaign.update({ creative_assets: studio }, { transaction });
     await recordAudit({
@@ -285,10 +327,10 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
     });
     return campaign;
   });
-  if (removedPath) await storage.removePrivateFileQuietly(removedPath);
+  await Promise.all(removedPaths.map((path) => storage.removePrivateFileQuietly(path)));
   return { studio: toPublicStudio(updated) };
 }
 
 module.exports = {
-  isImageGenerationConfigured, getImageDimensions, estimateCampaignImageUsd, toPublicStudio, generateCampaignImage, getCampaignImage, changeCampaignImage,
+  isImageGenerationConfigured, getImageDimensions, estimateCampaignImageUsd, toPublicStudio, generateCampaignImage, getCampaignImage, getCampaignImageReference, changeCampaignImage,
 };
