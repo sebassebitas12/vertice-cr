@@ -163,7 +163,7 @@ async function requestImage(campaign, { aspectRatio, style, audience, message })
     bytes,
     mime,
     ext,
-    costUsd: estimateCampaignImageUsd(aspectRatio, references.length),
+    costUsd: estimateCampaignImageUsd(aspectRatio, 0),
   };
 }
 
