@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageReferenceUrl,
@@ -60,9 +60,15 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const [aspectRatio, setAspectRatio] = useState<CampaignImageRatio>('4:5');
   const [style, setStyle] = useState<CampaignImageStyle>('workshop');
   const defaultDestination = initialDestination(campaign);
-  const [destinationPath, setDestinationPath] = useState<CampaignImageDestination>(defaultDestination);
+  const [destinationSelection, setDestinationSelection] = useState(() => ({
+    campaignId: campaign.id,
+    value: defaultDestination,
+  }));
+  const destinationPath = destinationSelection.campaignId === campaign.id
+    ? destinationSelection.value
+    : defaultDestination;
+  const setDestinationPath = (value: CampaignImageDestination) => setDestinationSelection({ campaignId: campaign.id, value });
   const [references, setReferences] = useState<ReferencePhoto[]>([]);
-  useEffect(() => setDestinationPath(defaultDestination), [campaign.id, defaultDestination]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
