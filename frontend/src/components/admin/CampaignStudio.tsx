@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
+  campaignImageReferenceUrl,
   campaignImageUrl,
   changeCampaignImage,
   generateCampaignImage,
   type AdminCampaign,
   type CampaignBrief,
   type CampaignCreativeStudio,
+  type CampaignImageDestination,
   type CampaignImageRatio,
   type CampaignImageStyle,
 } from '../../api/adminApi';
@@ -28,6 +30,22 @@ const STYLES: Array<{ value: CampaignImageStyle; label: string }> = [
   { value: 'context', label: 'Solución en contexto' },
 ];
 
+function initialDestination(campaign: AdminCampaign): CampaignImageDestination {
+  const context = [campaign.name, campaign.objective, campaign.metaKit.headline].join(' ');
+  if (/cotiz|repuest|medida/i.test(context)) return '/cotizar';
+  return campaign.destinationPath.startsWith('/cotizar') ? '/cotizar' : '/tienda';
+}
+
+function getCreativeDestinationUrl(campaign: AdminCampaign, destinationPath: CampaignImageDestination) {
+  try {
+    const url = new URL(campaign.metaKit.utmUrl, window.location.origin);
+    url.pathname = destinationPath;
+    return url.toString();
+  } catch {
+    return destinationPath;
+  }
+}
+
 interface Props {
   campaign: AdminCampaign;
   imageGenerationEnabled: boolean;
@@ -41,6 +59,15 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const [message, setMessage] = useState(campaign.creativeStudio.brief.message);
   const [aspectRatio, setAspectRatio] = useState<CampaignImageRatio>('4:5');
   const [style, setStyle] = useState<CampaignImageStyle>('workshop');
+  const defaultDestination = initialDestination(campaign);
+  const [destinationSelection, setDestinationSelection] = useState(() => ({
+    campaignId: campaign.id,
+    value: defaultDestination,
+  }));
+  const destinationPath = destinationSelection.campaignId === campaign.id
+    ? destinationSelection.value
+    : defaultDestination;
+  const setDestinationPath = (value: CampaignImageDestination) => setDestinationSelection({ campaignId: campaign.id, value });
   const [references, setReferences] = useState<ReferencePhoto[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
@@ -49,21 +76,47 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const studio = campaign.creativeStudio;
   const current = studio.images.find((image) => image.id === (previewId || studio.selectedId))
     ?? studio.images[0];
-  const chosen = Boolean(current && current.id === studio.selectedId);
   const archived = campaign.status === 'FINALIZADA';
   const brief = { audience: audience.trim(), message: message.trim() };
-  const storeDestination = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá tu pieza' : 'Ver tienda';
-  const creativeDescription = campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0].trim();
-  const creativeCallToAction = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá ahora' : 'Ver tienda';
+  const currentDestination = current?.destinationPath || destinationPath;
+  const storeDestination = currentDestination === '/cotizar' ? 'Cotizador' : 'Tienda';
+  const creativeCallToAction = currentDestination === '/cotizar' ? 'Cotizá ahora' : 'Ver tienda';
+  const creativeHeadline = currentDestination === '/cotizar'
+    ? 'Cotizá tu pieza 3D a medida'
+    : campaign.metaKit.headline || campaign.name;
+  const creativeDescription = currentDestination === '/cotizar'
+    ? 'Subí una foto o un archivo 3D y contanos qué necesitás.'
+    : campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0].trim();
+  const creativePrimaryText = currentDestination === '/cotizar'
+    ? '¿Necesitás un repuesto a medida? Subí una foto o un archivo 3D en el cotizador de Vértice CR. Revisamos tu solicitud y te enviamos el presupuesto.'
+    : campaign.metaKit.primaryText;
+  const creativeDestinationUrl = getCreativeDestinationUrl(campaign, currentDestination);
+  const currentReferencePhotos = current
+    ? (current.referencePhotos || []).map((photo) => ({
+        ...photo,
+        url: campaignImageReferenceUrl(campaign.id, current.id, photo.index),
+      }))
+    : [];
+  const currentReady = Boolean(current && current.compositionVersion === 2 && currentReferencePhotos.length);
+  const chosen = Boolean(current && current.id === studio.selectedId && currentReady);
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
+  const productCardPosition = current?.aspectRatio === '9:16'
+    ? 'inset-x-[7%] top-[13%] bottom-[38%]'
+    : current?.aspectRatio === '1:1'
+      ? 'inset-x-[7%] top-[14%] bottom-[42%]'
+      : 'inset-x-[7%] top-[14%] bottom-[36%]';
 
   async function handleGenerate() {
     setFeedback(null);
     setWorking('generate');
     try {
-      const result = await generateCampaignImage(campaign.id, { ...brief, style, aspectRatio,
+      const result = await generateCampaignImage(campaign.id, {
+        ...brief,
+        style,
+        aspectRatio,
+        destinationPath,
         references: references.map(({ kind, itemId, photoIndex }) => ({ kind, itemId, photoIndex })),
       });
       onStudioChange(result.studio);
@@ -79,15 +132,20 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
 
   async function handleDownload() {
     if (!current) return;
+    if (!currentReady) {
+      setFeedback({ text: 'Esta variante anterior no incluye la foto real del catálogo. Generá una nueva antes de descargar.', error: true });
+      return;
+    }
     setFeedback(null);
     setWorking('export');
     try {
       const { blob, width, height } = await composeCampaignAdPng({
         backgroundUrl: campaignImageUrl(campaign.id, current.id),
         aspectRatio: current.aspectRatio,
-        headline: campaign.metaKit.headline || campaign.name,
+        headline: creativeHeadline,
         description: creativeDescription,
         callToAction: creativeCallToAction,
+        referenceImages: currentReferencePhotos.map(({ url, name }) => ({ url, name })),
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -139,29 +197,59 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">Vista previa del anuncio</h3>
-            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : 'Variante'}</span>}
+            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : current.id === studio.selectedId && !currentReady ? 'Anterior sin foto real' : 'Variante'}</span>}
           </div>
           <article className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]">
             <div className="flex items-center gap-2.5 p-3">
               <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-8 w-8 rounded-full bg-[var(--bg-elevated)] p-1" />
               <div><p className="text-sm font-bold">Vértice CR</p><p className="text-xs text-[var(--text-secondary)]">Anuncio · Vista previa</p></div>
             </div>
-            <AiMarkdownText content={campaign.metaKit.primaryText} className="break-words px-3 pb-3 text-sm leading-relaxed" />
+            <AiMarkdownText content={creativePrimaryText} className="break-words px-3 pb-3 text-sm leading-relaxed" />
             {current ? (
               <div className={'relative w-full overflow-hidden bg-[#161618] ' + imageRatioClass}>
                 <img
                   src={campaignImageUrl(campaign.id, current.id)}
-                  alt="Anuncio de Vértice CR con imagen, titular y botón de acción"
+                  alt=""
                   className="absolute inset-0 h-full w-full object-cover"
                 />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
+                {currentReady ? (
+                  <div className={'absolute rounded-2xl bg-[#f7f4ed] p-2.5 shadow-xl sm:p-4 ' + productCardPosition}>
+                    {currentReferencePhotos.length === 1 ? (
+                      <figure className="flex h-full min-h-0 flex-col gap-1.5">
+                        <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
+                        <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-[#25252b] sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
+                      </figure>
+                    ) : (
+                      <div className="grid h-full min-h-0 grid-cols-[1.2fr_1fr] gap-2.5">
+                        <figure className="flex min-h-0 flex-col gap-1.5">
+                          <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
+                          <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-[#25252b] sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
+                        </figure>
+                        <div className={'grid min-h-0 gap-2.5 ' + (currentReferencePhotos.length > 2 ? 'grid-rows-2' : 'grid-rows-1')}>
+                          {currentReferencePhotos.slice(1).map((photo) => (
+                            <figure key={photo.index} className="flex min-h-0 flex-col gap-1">
+                              <img src={photo.url} alt={photo.name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
+                              <figcaption className="line-clamp-1 px-1 text-center text-[9px] font-semibold text-[#25252b] sm:text-[10px]">{photo.name}</figcaption>
+                            </figure>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="absolute inset-4 grid place-content-center rounded-xl bg-[#161618]/90 p-4 text-center text-white">
+                        <p className="font-bold">Variante anterior</p>
+                        <p className="mt-1 text-xs">No muestra una foto real aprobada del catálogo. Generá una nueva para usarla en Meta Ads.</p>
+                      </div>
+                    )}
                 <div className="absolute inset-x-4 top-4 flex items-center gap-2.5 sm:inset-x-6 sm:top-6">
                   <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-9 w-9 object-contain sm:h-11 sm:w-11" />
                   <span className="font-display text-sm font-bold text-white sm:text-base">Vértice CR</span>
                 </div>
                 <div className="absolute inset-x-4 bottom-4 space-y-2.5 sm:inset-x-6 sm:bottom-6 sm:space-y-3">
                   <p className="text-[10px] font-bold tracking-[0.16em] text-[#ff6a1f] sm:text-xs">IMPRESIÓN 3D A MEDIDA</p>
-                  <p className="line-clamp-2 max-w-[28rem] font-display text-xl font-bold leading-tight text-white sm:text-3xl">{campaign.metaKit.headline || campaign.name}</p>
+                  <p className="line-clamp-2 max-w-[28rem] font-display text-xl font-bold leading-tight text-white sm:text-3xl">{creativeHeadline}</p>
                   {creativeDescription && <p className="line-clamp-2 max-w-[32rem] text-xs leading-relaxed text-white/90 sm:text-sm">{creativeDescription}</p>}
                   <span className="inline-flex rounded-lg bg-[#ff6a1f] px-3 py-2 text-xs font-bold text-white sm:px-4 sm:py-2.5">{creativeCallToAction}</span>
                 </div>
@@ -177,12 +265,18 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             )}
             <footer className="flex flex-wrap items-center justify-between gap-2 p-3">
               <div className="min-w-0 flex-1 break-words">
-                <p className="text-sm font-bold">{campaign.metaKit.headline}</p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">{campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0]}</p>
+                <p className="text-sm font-bold">{creativeHeadline}</p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">{creativeDescription}</p>
               </div>
               <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold">{storeDestination}</span>
             </footer>
           </article>
+          {currentReady && (
+            <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)] p-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">Enlace de destino para Meta Ads</p>
+              <a href={creativeDestinationUrl} target="_blank" rel="noreferrer" className="mt-1 block break-all text-xs text-[var(--accent)] underline">{creativeDestinationUrl}</a>
+            </div>
+          )}
 
           {studio.images.length > 0 && (
             <div role="group" aria-label="Variantes generadas" className="flex flex-wrap gap-2">
@@ -208,12 +302,12 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
               {current.referenceNames?.length ? <p className="break-words text-xs text-[var(--text-secondary)]">Fotos de {current.referenceNames.join(", ")}</p> : null}
               <AiUsageBadge usage={current.usage} />
               <div className="flex flex-wrap items-center gap-2">
-                {!chosen && !archived && (
+                {!chosen && !archived && currentReady && (
                   <button type="button" disabled={Boolean(working)} onClick={() => void handleImageAction('select')} className="btn-accent inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-bold">
                     <Check className="h-4 w-4" /> Elegir esta imagen
                   </button>
                 )}
-                <button type="button" disabled={Boolean(working)} onClick={() => void handleDownload()} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50">
+                <button type="button" disabled={Boolean(working) || !currentReady} onClick={() => void handleDownload()} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50">
                   <Download className="h-4 w-4" /> {working === 'export' ? 'Preparando anuncio…' : 'Descargar anuncio para Meta Ads'}
                 </button>
                 {!chosen && !archived && (
@@ -244,6 +338,18 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={450} rows={3} className="input-matte mt-1.5 block w-full resize-y rounded-lg px-3 py-2.5 font-normal" />
           </label>
           <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold">Destino del botón</span>
+            <CustomSelect
+              value={destinationPath}
+              options={[
+                { value: '/cotizar', label: 'Cotizador · /cotizar' },
+                { value: '/tienda', label: 'Tienda · /tienda' },
+              ]}
+              onChange={(value) => setDestinationPath(value as CampaignImageDestination)}
+              ariaLabel="Destino del botón del anuncio"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold">Formato de la imagen</span>
             <CustomSelect value={aspectRatio} options={FORMATS} onChange={(value) => setAspectRatio(value as CampaignImageRatio)} ariaLabel="Formato de la imagen" />
           </div>
@@ -255,13 +361,16 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             <CampaignReferencePicker selected={references} onChange={setReferences} disabled={Boolean(working)} />
           )}
           <div className="grid gap-2">
-            <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">
+            <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing || !references.length} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">
               <ImagePlus className="h-4 w-4" /> {working === 'generate' ? 'Generando imagen…' : current ? 'Generar otra imagen' : 'Generar imagen'}
             </button>
             <button type="button" disabled={archived || Boolean(working) || writing} onClick={() => void onWrite(brief)} className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold">
               <PenLine className="h-4 w-4" /> {writing ? 'Redactando…' : 'Redactar texto con Lucas'}
             </button>
           </div>
+          {!archived && imageGenerationEnabled && !references.length && (
+            <p className="text-xs text-[var(--text-secondary)]">Elegí al menos una foto real del catálogo. La IA hará solo el fondo; la pieza se incorporará sin alteraciones.</p>
+          )}
           {campaign.aiUsage ? (
             <div className="space-y-1">
               <p className="text-xs text-[var(--text-secondary)]">Consumo de la redacción</p>

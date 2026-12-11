@@ -12,6 +12,7 @@ interface CampaignAdArtworkInput {
   headline: string;
   description: string;
   callToAction: string;
+  referenceImages: Array<{ url: string; name: string }>;
 }
 
 async function loadBitmap(url: string): Promise<ImageBitmap> {
@@ -75,11 +76,100 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
   context.closePath();
 }
 
+function drawContainedPhoto(
+  context: CanvasRenderingContext2D,
+  image: ImageBitmap,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  scale: number
+) {
+  roundedRect(context, x, y, width, height, 14 * scale);
+  context.fillStyle = '#f1efeb';
+  context.fill();
+  context.save();
+  context.clip();
+  const factor = Math.min(width / image.width, height / image.height);
+  const drawnWidth = image.width * factor;
+  const drawnHeight = image.height * factor;
+  context.drawImage(image, x + (width - drawnWidth) / 2, y + (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+  context.restore();
+}
+
+function drawProductBoard(
+  context: CanvasRenderingContext2D,
+  photos: ImageBitmap[],
+  names: string[],
+  width: number,
+  scale: number,
+  labelY: number
+) {
+  if (!photos.length) return;
+  const padding = 64 * scale;
+  const x = padding;
+  const y = 154 * scale;
+  const boardWidth = width - padding * 2;
+  const boardHeight = Math.max(220 * scale, labelY - y - 72 * scale);
+  const inset = 20 * scale;
+  const labelHeight = 26 * scale;
+
+  context.save();
+  context.shadowColor = 'rgba(0, 0, 0, 0.26)';
+  context.shadowBlur = 26 * scale;
+  context.shadowOffsetY = 10 * scale;
+  roundedRect(context, x, y, boardWidth, boardHeight, 26 * scale);
+  context.fillStyle = '#f7f4ed';
+  context.fill();
+  context.restore();
+
+  context.save();
+  roundedRect(context, x, y, boardWidth, boardHeight, 26 * scale);
+  context.clip();
+  context.fillStyle = '#f7f4ed';
+  context.fillRect(x, y, boardWidth, boardHeight);
+
+  if (photos.length === 1) {
+    const imageSize = Math.min(boardWidth - inset * 2, boardHeight - inset * 2 - labelHeight);
+    const imageX = x + (boardWidth - imageSize) / 2;
+    const imageY = y + inset;
+    drawContainedPhoto(context, photos[0], imageX, imageY, imageSize, imageSize, scale);
+    context.fillStyle = '#25252b';
+    context.font = '600 ' + Math.round(20 * scale) + 'px Inter, sans-serif';
+    context.textBaseline = 'middle';
+    context.fillText(names[0] || 'Pieza del catálogo', x + inset, y + boardHeight - 25 * scale, boardWidth - inset * 2);
+  } else {
+    const innerWidth = boardWidth - inset * 2;
+    const innerHeight = boardHeight - inset * 2 - labelHeight;
+    const gap = 14 * scale;
+    const heroWidth = (innerWidth - gap) * 0.62;
+    const sideWidth = innerWidth - heroWidth - gap;
+    drawContainedPhoto(context, photos[0], x + inset, y + inset, heroWidth, innerHeight, scale);
+    context.fillStyle = '#25252b';
+    context.font = '600 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
+    context.textBaseline = 'middle';
+    context.fillText(names[0] || 'Pieza principal', x + inset, y + boardHeight - 25 * scale, heroWidth);
+
+    const secondary = photos.slice(1, 3);
+    const tileHeight = (innerHeight - (secondary.length > 1 ? gap : 0)) / secondary.length;
+    secondary.forEach((photo, index) => {
+      const photoY = y + inset + index * (tileHeight + gap);
+      drawContainedPhoto(context, photo, x + inset + heroWidth + gap, photoY, sideWidth, tileHeight, scale);
+      context.fillStyle = '#25252b';
+      context.font = '600 ' + Math.round(15 * scale) + 'px Inter, sans-serif';
+      context.textBaseline = 'bottom';
+      context.fillText(names[index + 1] || 'Foto ' + (index + 2), x + inset + heroWidth + gap + 8 * scale, photoY + tileHeight - 8 * scale, sideWidth - 16 * scale);
+    });
+  }
+  context.restore();
+}
+
 export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   const { width, height } = EXPORT_SIZES[input.aspectRatio];
-  const [background, logo] = await Promise.all([
+  const [background, logo, ...referenceBitmaps] = await Promise.all([
     loadBitmap(input.backgroundUrl),
     loadBitmap('/brand/vertice-isotipo-v-flat.png'),
+    ...input.referenceImages.map(({ url }) => loadBitmap(url)),
   ]);
 
   try {
@@ -130,6 +220,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
 
     const labelY = height - 475 * scale;
+    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, scale, labelY);
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
     context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
@@ -195,5 +286,6 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   } finally {
     background.close();
     logo.close();
+    referenceBitmaps.forEach((image) => image.close());
   }
 }

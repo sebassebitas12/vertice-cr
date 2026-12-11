@@ -56,8 +56,17 @@ async function loadCampaignReferences(references) {
 
     try {
       const bytes = await readReference(photos[photoIndex]);
-      const { mime } = validateImageBuffer(bytes, { maxBytes: MAX_REFERENCE_BYTES });
-      return { name: item.name, url: photos[photoIndex], part: { inlineData: { mimeType: mime, data: bytes.toString('base64') } } };
+      const { mime, ext } = validateImageBuffer(bytes, { maxBytes: MAX_REFERENCE_BYTES });
+      return {
+        name: item.name,
+        kind,
+        itemId,
+        photoIndex,
+        bytes,
+        mime,
+        ext,
+        url: photos[photoIndex],
+      };
     } catch {
       throw new AppError('No se pudo usar la foto de ' + item.name + '. Elegí otra (JPG, PNG o WEBP, hasta 4 MB).', 422, 'CAMPAIGN_REFERENCE_UNAVAILABLE');
     }
