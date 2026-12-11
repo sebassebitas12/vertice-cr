@@ -14,9 +14,9 @@ const MAX_VARIANTS = 8;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
-  workshop: 'Fondo fotográfico de un taller de impresión 3D ordenado, luz cálida controlada, superficies mate y espacio visual limpio.',
-  closeup: 'Fondo de estudio sobrio, profundidad de campo suave, luz cálida y una superficie de trabajo neutral.',
-  context: 'Fondo realista de un espacio de trabajo costarricense, ordenado y acogedor, sin representar un producto específico.',
+  workshop: 'Fondo fotográfico de un taller de impresión 3D, con pared de concreto oscuro, superficies de trabajo vacías y luz cálida controlada.',
+  closeup: 'Fondo de estudio sobrio con superficie neutral, luz cálida lateral y profundidad de campo suave.',
+  context: 'Fondo de un espacio de trabajo costarricense limpio y acogedor, con decoración discreta y sin objetos protagonistas.',
 };
 
 function isImageGenerationConfigured() {
@@ -92,8 +92,8 @@ async function requestImage(campaign, { aspectRatio, style, audience, message })
   const prompt = [
     'Creá únicamente un fondo fotográfico para una pieza publicitaria de Vértice CR, un taller costarricense de impresión 3D.',
     'No incluyás productos, piezas, repuestos, insumos, impresoras, herramientas ni objetos que puedan confundirse con lo anunciado. La foto real aprobada del catálogo se superpondrá después mediante composición de código.',
-    'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El logo oficial, el titular y el botón se incorporan después desde la interfaz.',
-    'Dejá un área central limpia y bien iluminada para colocar la foto real del producto. Conservá un fondo sencillo, profesional y sin elementos protagonistas.',
+    'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El isotipo oficial naranja, el titular y el botón se incorporan después desde la interfaz.',
+    'Usá únicamente el fondo y la iluminación de la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, y acentos naranja #ff6a1f. Dejá el centro despejado para la foto real del producto.',
     'No presentés la imagen como prueba de un producto real, inventario, oferta, resultado garantizado o certificación.',
     directions[style],
     'Usá estos datos únicamente como contexto visual: ' + JSON.stringify({
@@ -127,7 +127,7 @@ async function requestImage(campaign, { aspectRatio, style, audience, message })
     throw new AppError(
       rateLimited ? 'Cloudflare alcanzó el límite diario gratuito de generación.' :
         unauthorized ? 'La conexión con el servicio de imágenes no está configurada correctamente.' :
-          'Cloudflare no pudo generar la imagen. Revisá la referencia e intentá de nuevo.',
+          'Cloudflare no pudo generar el fondo del anuncio. Intentá de nuevo en un momento.',
       rateLimited ? 429 : 502,
       'CAMPAIGN_IMAGE_PROVIDER_ERROR'
     );
