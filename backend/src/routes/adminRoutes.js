@@ -193,11 +193,12 @@ const campaignBriefSchema = z.object({
 const campaignImageSchema = campaignBriefSchema.extend({
   aspectRatio: z.enum(['1:1', '4:5', '9:16']),
   style: z.enum(['workshop', 'closeup', 'context']),
+  destinationPath: z.enum(['/tienda', '/cotizar']).optional(),
   references: z.array(z.object({
     kind: z.enum(['product', 'supply']),
     itemId: z.string().uuid(),
     photoIndex: z.number().int().min(0).max(99),
-  })).max(3).optional().default([]),
+  })).min(1).max(3),
 });
 
 const campaignImageActionSchema = z.object({ action: z.enum(['select', 'discard']) });
@@ -636,6 +637,13 @@ router.get(
   validateUuidParam('id'),
   validateUuidParam('imageId'),
   adminController.getCampaignImage
+);
+router.get(
+  '/campaigns/:id/images/:imageId/references/:referenceIndex',
+  requierePermiso(['admin']),
+  validateUuidParam('id'),
+  validateUuidParam('imageId'),
+  adminController.getCampaignImageReference
 );
 router.patch(
   '/campaigns/:id/images/:imageId',
