@@ -102,7 +102,6 @@ function drawProductBoard(
   photos: ImageBitmap[],
   names: string[],
   width: number,
-  height: number,
   scale: number,
   labelY: number
 ) {
@@ -221,7 +220,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
 
     const labelY = height - 475 * scale;
-    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, height, scale, labelY);
+    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, scale, labelY);
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
     context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
