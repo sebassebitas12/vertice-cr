@@ -53,7 +53,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const archived = campaign.status === 'FINALIZADA';
   const brief = { audience: audience.trim(), message: message.trim() };
   const storeDestination = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá tu pieza' : 'Ver tienda';
-  const creativeDescription = campaign.metaKit.descriptionAndCta.split(/·\\s*Botón:/i)[0].trim();
+  const creativeDescription = campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0].trim();
   const creativeCallToAction = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá ahora' : 'Ver tienda';
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
