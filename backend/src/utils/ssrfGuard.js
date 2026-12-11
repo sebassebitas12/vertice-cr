@@ -23,6 +23,17 @@ if (env.supabaseUrl) {
   }
 }
 
+if (env.campaignImageWorkerUrl) {
+  try {
+    const workerUrl = new URL(env.campaignImageWorkerUrl);
+    if (workerUrl.protocol === 'https:' && workerUrl.hostname.endsWith('.workers.dev')) {
+      ALLOWED_EXTERNAL_HOSTS.add(workerUrl.hostname.toLowerCase());
+    }
+  } catch {
+    // La validación de configuración deshabilita la generación si la URL es inválida.
+  }
+}
+
 function assertAllowedExternalUrl(rawUrl) {
   let parsed;
   try {
