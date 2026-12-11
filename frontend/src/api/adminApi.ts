@@ -917,6 +917,7 @@ export interface CampaignCreativeStudio {
     referenceNames?: string[];
     referencePhotos?: CampaignImageReferencePhoto[];
     destinationPath?: CampaignImageDestination;
+    compositionVersion?: number;
     style: CampaignImageStyle;
     createdAt: string;
     usage: AiUsageInfo & { costEstimated: boolean };
