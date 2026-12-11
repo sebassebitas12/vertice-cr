@@ -85,10 +85,12 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     ? '¿Necesitás un repuesto a medida? Subí una foto o un archivo 3D en el cotizador de Vértice CR. Revisamos tu solicitud y te enviamos el presupuesto.'
     : campaign.metaKit.primaryText;
   const creativeDestinationUrl = getCreativeDestinationUrl(campaign, currentDestination);
-  const currentReferencePhotos = (current?.referencePhotos || []).map((photo) => ({
-    ...photo,
-    url: campaignImageReferenceUrl(campaign.id, current.id, photo.index),
-  }));
+  const currentReferencePhotos = current
+    ? (current.referencePhotos || []).map((photo) => ({
+        ...photo,
+        url: campaignImageReferenceUrl(campaign.id, current.id, photo.index),
+      }))
+    : [];
   const currentReady = Boolean(current && current.compositionVersion === 2 && currentReferencePhotos.length);
   const chosen = Boolean(current && current.id === studio.selectedId && currentReady);
   const imageRatioClass = current?.aspectRatio === '9:16'
@@ -134,7 +136,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
       const { blob, width, height } = await composeCampaignAdPng({
         backgroundUrl: campaignImageUrl(campaign.id, current.id),
         aspectRatio: current.aspectRatio,
-        headline: campaign.metaKit.headline || campaign.name,
+        headline: creativeHeadline,
         description: creativeDescription,
         callToAction: creativeCallToAction,
         referenceImages: currentReferencePhotos.map(({ url, name }) => ({ url, name })),
@@ -189,7 +191,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">Vista previa del anuncio</h3>
-            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : 'Variante'}</span>}
+            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : current.id === studio.selectedId && !currentReady ? 'Anterior sin foto real' : 'Variante'}</span>}
           </div>
           <article className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]">
             <div className="flex items-center gap-2.5 p-3">
@@ -227,9 +229,10 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                           ))}
                         </div>
                       </div>
-                    )
-                    : (
-                      <div className="grid h-full place-content-center rounded-xl bg-[#161618]/90 p-4 text-center text-white">
+                    )}
+                  </div>
+                ) : (
+                  <div className="absolute inset-4 grid place-content-center rounded-xl bg-[#161618]/90 p-4 text-center text-white">
                         <p className="font-bold">Variante anterior</p>
                         <p className="mt-1 text-xs">No muestra una foto real aprobada del catálogo. Generá una nueva para usarla en Meta Ads.</p>
                       </div>
