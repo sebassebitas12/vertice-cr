@@ -14,6 +14,7 @@ import AiMarkdownText from '../ui/AiMarkdownText';
 import AiUsageBadge from '../ui/AiUsageBadge';
 import CustomSelect from '../ui/CustomSelect';
 import CampaignReferencePicker, { type ReferencePhoto } from './CampaignReferencePicker';
+import { composeCampaignAdPng } from '../../utils/campaignAdCanvas';
 
 const FORMATS: Array<{ value: CampaignImageRatio; label: string }> = [
   { value: '4:5', label: 'Feed vertical · 4:5' },
@@ -42,7 +43,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const [style, setStyle] = useState<CampaignImageStyle>('workshop');
   const [references, setReferences] = useState<ReferencePhoto[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [working, setWorking] = useState<'generate' | 'select' | 'discard' | null>(null);
+  const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const studio = campaign.creativeStudio;
@@ -52,6 +53,11 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const archived = campaign.status === 'FINALIZADA';
   const brief = { audience: audience.trim(), message: message.trim() };
   const storeDestination = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá tu pieza' : 'Ver tienda';
+  const creativeDescription = campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0].trim();
+  const creativeCallToAction = campaign.destinationPath.startsWith('/cotizar') ? 'Cotizá ahora' : 'Ver tienda';
+  const imageRatioClass = current?.aspectRatio === '9:16'
+    ? 'aspect-[9/16]'
+    : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
 
   async function handleGenerate() {
     setFeedback(null);
@@ -66,6 +72,35 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
       setFeedback({ text: 'Variante guardada. Revisá la imagen antes de elegirla.' });
     } catch (error) {
       setFeedback({ text: error instanceof Error ? error.message : 'No pudimos generar la imagen.', error: true });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function handleDownload() {
+    if (!current) return;
+    setFeedback(null);
+    setWorking('export');
+    try {
+      const { blob, width, height } = await composeCampaignAdPng({
+        backgroundUrl: campaignImageUrl(campaign.id, current.id),
+        aspectRatio: current.aspectRatio,
+        headline: campaign.metaKit.headline || campaign.name,
+        description: creativeDescription,
+        callToAction: creativeCallToAction,
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const safeName = campaign.slug.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+      link.href = objectUrl;
+      link.download = 'vertice-' + safeName + '-' + width + 'x' + height + '.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setFeedback({ text: 'Anuncio descargado en PNG · ' + width + ' × ' + height + ' px.' });
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : 'No pudimos preparar el anuncio.', error: true });
     } finally {
       setWorking(null);
     }
@@ -113,11 +148,24 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             </div>
             <AiMarkdownText content={campaign.metaKit.primaryText} className="break-words px-3 pb-3 text-sm leading-relaxed" />
             {current ? (
-              <img
-                src={campaignImageUrl(campaign.id, current.id)}
-                alt="Imagen publicitaria de la variante seleccionada"
-                className="max-h-96 w-full border-y border-[var(--hairline)] bg-[var(--bg-elevated)] object-contain"
-              />
+              <div className={'relative w-full overflow-hidden bg-[#161618] ' + imageRatioClass}>
+                <img
+                  src={campaignImageUrl(campaign.id, current.id)}
+                  alt="Anuncio de Vértice CR con imagen, titular y botón de acción"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
+                <div className="absolute inset-x-4 top-4 flex items-center gap-2.5 sm:inset-x-6 sm:top-6">
+                  <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-9 w-9 object-contain sm:h-11 sm:w-11" />
+                  <span className="font-display text-sm font-bold text-white sm:text-base">Vértice CR</span>
+                </div>
+                <div className="absolute inset-x-4 bottom-4 space-y-2.5 sm:inset-x-6 sm:bottom-6 sm:space-y-3">
+                  <p className="text-[10px] font-bold tracking-[0.16em] text-[#ff6a1f] sm:text-xs">IMPRESIÓN 3D A MEDIDA</p>
+                  <p className="line-clamp-2 max-w-[28rem] font-display text-xl font-bold leading-tight text-white sm:text-3xl">{campaign.metaKit.headline || campaign.name}</p>
+                  {creativeDescription && <p className="line-clamp-2 max-w-[32rem] text-xs leading-relaxed text-white/90 sm:text-sm">{creativeDescription}</p>}
+                  <span className="inline-flex rounded-lg bg-[#ff6a1f] px-3 py-2 text-xs font-bold text-white sm:px-4 sm:py-2.5">{creativeCallToAction}</span>
+                </div>
+              </div>
             ) : (
               <div className="grid aspect-[4/3] place-items-center border-y border-[var(--hairline)] bg-[var(--bg-elevated)] p-5 text-center">
                 <div className="max-w-52">
@@ -165,9 +213,9 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     <Check className="h-4 w-4" /> Elegir esta imagen
                   </button>
                 )}
-                <a href={campaignImageUrl(campaign.id, current.id, true)} download className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold">
-                  <Download className="h-4 w-4" /> Descargar imagen
-                </a>
+                <button type="button" disabled={Boolean(working)} onClick={() => void handleDownload()} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50">
+                  <Download className="h-4 w-4" /> {working === 'export' ? 'Preparando anuncio…' : 'Descargar anuncio para Meta Ads'}
+                </button>
                 {!chosen && !archived && (
                   <button type="button" disabled={Boolean(working)} onClick={() => setConfirmDiscard(true)} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs">
                     <Trash2 className="h-4 w-4" /> Descartar
