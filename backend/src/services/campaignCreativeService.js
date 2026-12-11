@@ -61,7 +61,7 @@ function toPublicStudio(campaign) {
   return {
     selectedId: studio.selectedId,
     brief: studio.brief,
-    images: studio.images.map(({ id, aspectRatio, style, createdAt, usage, referenceNames, referencePhotos, destinationPath }) => ({
+    images: studio.images.map(({ id, aspectRatio, style, createdAt, usage, referenceNames, referencePhotos, destinationPath, compositionVersion }) => ({
       id,
       aspectRatio,
       style,
@@ -69,6 +69,7 @@ function toPublicStudio(campaign) {
       usage,
       referenceNames,
       destinationPath,
+      compositionVersion: compositionVersion || 1,
       referencePhotos: (referencePhotos || []).map(({ name, kind }, index) => ({ index, name, kind })),
     })),
   };
@@ -196,7 +197,8 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     if (!references.length) {
       throw new AppError('Elegí al menos una foto aprobada del catálogo para que el anuncio muestre el producto real.', 422, 'CAMPAIGN_REFERENCE_REQUIRED');
     }
-    const destinationPath = brief.destinationPath || campaign.destination_path || '/tienda';
+    const destinationPath = brief.destinationPath ||
+      (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
     const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief);
     const tokensIn = 0;
     const tokensOut = 0;
@@ -243,6 +245,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
       destinationPath,
+      compositionVersion: 2,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
       referencePhotos,
