@@ -64,7 +64,7 @@ function setupCampaign() {
     ext: 'png',
     url: 'https://catalog.example.test/real-product.png',
   }]);
-  safeExternalFetch.mockResolvedValue(new Response(Buffer.from('generated-background'), {
+  safeExternalFetch.mockResolvedValue(new Response(Buffer.from('generated-ad-image'), {
     headers: { 'content-type': 'image/png' },
   }));
   return campaign;
@@ -74,7 +74,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', async () => {
+test('genera el anuncio a partir de la foto aprobada y compone marca y textos en el navegador', async () => {
   const campaign = setupCampaign();
   const result = await generateCampaignImage(campaign.id, {
     audience: '',
@@ -86,11 +86,12 @@ test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', 
   }, { actorId: 'admin-fixture', actorRole: 'admin' });
 
   const form = safeExternalFetch.mock.calls[0][1].body;
-  expect([...form.keys()]).toEqual(['model', 'prompt', 'width', 'height']);
-  expect(form.get('prompt')).toContain('fondo gráfico abstracto 2D');
-  expect(form.get('prompt')).toContain('#ff6a1f');
-  expect(form.get('prompt')).toContain('No dibujés entorno, mesa, pieza, producto');
-  expect(form.get('prompt')).toContain('Mantené el centro y la parte inferior limpios y uniformes');
+  expect([...form.keys()]).toEqual(['model', 'prompt', 'width', 'height', 'reference_url_0']);
+  expect(form.get('reference_url_0')).toBe('https://catalog.example.test/real-product.png');
+  expect(form.get('prompt')).toContain('Create a polished, photorealistic product advertisement');
+  expect(form.get('prompt')).toContain('Use reference image 0 as the exact product');
+  expect(form.get('prompt')).toContain('Product identity: Estuche real del catálogo.');
+  expect(form.get('prompt')).toContain('Keep the lower third darker');
   expect(storage.uploadPrivateFile).toHaveBeenCalledTimes(2);
   expect(storage.uploadPrivateFile.mock.calls[1][0]).toMatchObject({
     folder: 'campaign-creative-references',
@@ -99,7 +100,7 @@ test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', 
     ext: 'png',
   });
   expect(result.studio.images[0]).toMatchObject({
-    compositionVersion: 4,
+    compositionVersion: 5,
     destinationPath: '/cotizar',
     referenceNames: ['Estuche real del catálogo'],
     referencePhotos: [{

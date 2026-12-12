@@ -81,7 +81,7 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-test('compone las fotos reales aparte y genera un fondo sin enviar referencias al modelo', async () => {
+test('envía fotos de un solo producto al generador y registra el costo de las referencias', async () => {
   const campaign = mockCampaign();
   const productLookup = mockProduct();
   const download = jest.spyOn(global, 'fetch').mockImplementation(async () => imageResponse());
@@ -103,32 +103,50 @@ test('compone las fotos reales aparte y genera un fondo sin enviar referencias a
   expect(form.get('model')).toBe('@cf/black-forest-labs/flux-2-klein-4b');
   expect(form.get('width')).toBe('1080');
   expect(form.get('height')).toBe('1350');
-  expect(form.get('reference_url_0')).toBeNull();
-  expect(form.get('reference_url_1')).toBeNull();
+  expect(form.get('reference_url_0')).toBe(referenceBase + 'principal.png');
+  expect(form.get('reference_url_1')).toBe(referenceBase + 'detalle.png');
   expect(form.get('reference_url_2')).toBeNull();
-  expect(form.get('prompt')).toContain('fondo gráfico abstracto 2D');
-  expect(form.get('prompt')).not.toContain('Pieza aprobada');
-  expect(form.get('prompt')).toContain('No dibujés entorno, mesa, pieza, producto');
-  expect(form.get('prompt')).toContain('No incluyás objetos, siluetas, reflejos ni formas volumétricas');
+  expect(form.get('prompt')).toContain('Use reference image 0 as the exact product');
+  expect(form.get('prompt')).toContain('Product identity: Pieza aprobada.');
+  expect(form.get('prompt')).toContain('Do not draw any text, logo');
   expect(productLookup).toHaveBeenCalledTimes(2);
   expect(download.mock.calls.map(([url]) => url.href)).toEqual([
     referenceBase + 'principal.png',
     referenceBase + 'detalle.png',
   ]);
   expect(result.studio.images[0].referenceNames).toEqual(['Pieza aprobada']);
-  expect(result.studio.images[0].compositionVersion).toBe(4);
+  expect(result.studio.images[0].compositionVersion).toBe(5);
   expect(result.studio.images[0].referencePhotos).toHaveLength(2);
   expect(JSON.stringify(result.studio)).not.toContain(referenceBase);
-  expect(estimateCampaignImageUsd('4:5')).toBe(0.002583);
+  expect(estimateCampaignImageUsd('4:5', 2)).toBe(0.002701);
   expect(AiAgentLog.create).toHaveBeenCalledWith(
     expect.objectContaining({
-      cost_usd: 0.002583,
+      cost_usd: 0.002701,
       status: 'OK',
-      metadata: expect.objectContaining({ referencePhotosSentToProvider: false }),
+      metadata: expect.objectContaining({ referencePhotosSentToProvider: true }),
     }),
     expect.anything()
   );
   expect(campaign.creative_assets.images[0].storagePath).toBe(storagePath);
+});
+
+test('rechaza referencias de productos distintos antes de llamar al proveedor', async () => {
+  const campaign = mockCampaign();
+  const productLookup = jest.spyOn(Product3D, 'findOne');
+
+  await expect(generateCampaignImage(campaign.id, {
+    ...brief,
+    references: [
+      { kind: 'product', itemId: 'product-fixture', photoIndex: 0 },
+      { kind: 'product', itemId: 'another-product', photoIndex: 0 },
+    ],
+  }, actor)).rejects.toMatchObject({
+    statusCode: 422,
+    code: 'CAMPAIGN_REFERENCE_MIXED_ITEMS',
+  });
+
+  expect(productLookup).not.toHaveBeenCalled();
+  expect(safeExternalFetch).not.toHaveBeenCalled();
 });
 
 test('si Cloudflare alcanza la cuota, no guarda una variante incompleta', async () => {
@@ -159,7 +177,7 @@ test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', 
 });
 
 test('limita la descarga y selección a variantes de la campaña y oculta las rutas privadas', async () => {
-  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath, compositionVersion: 4 };
+  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath, compositionVersion: 5 };
   const campaign = mockCampaign({ images: [image], selectedId: null });
 
   await expect(changeCampaignImage(campaign.id, image.id, 'select', actor))

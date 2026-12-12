@@ -22,6 +22,10 @@ function photoKey(photo: CampaignPhotoReference) {
   return [photo.kind, photo.itemId, photo.photoIndex].join(':');
 }
 
+function itemKey(photo: Pick<CampaignPhotoReference, 'kind' | 'itemId'>) {
+  return [photo.kind, photo.itemId].join(':');
+}
+
 async function fetchCatalogReferencePhotos(): Promise<ReferencePhoto[]> {
   const [products, supplies] = await Promise.all([fetchProducts(), fetchSupplies()]);
   const items = [
@@ -40,17 +44,24 @@ function restorePreviousPhotos(
   references: CampaignImageReferencePhoto[],
   names: string[]
 ) {
+  const referenceItems = new Set(references
+    .filter((reference) => reference.itemId)
+    .map((reference) => [reference.kind, reference.itemId].join(':')));
+  const distinctNames = new Set(names.map((name) => name.trim()).filter(Boolean));
+  if (referenceItems.size > 1 || (!referenceItems.size && distinctNames.size > 1)) return [];
+
   const restored: ReferencePhoto[] = [];
   const seen = new Set<string>();
 
   for (const reference of references) {
+    if (restored.length >= 3) break;
     if (!reference.itemId || !Number.isInteger(reference.photoIndex)) continue;
     const match = available.find((photo) =>
       photo.kind === reference.kind &&
       photo.itemId === reference.itemId &&
       photo.photoIndex === reference.photoIndex
     );
-    if (!match) continue;
+    if (!match || (restored.length && itemKey(match) !== itemKey(restored[0]))) continue;
     const key = photoKey(match);
     if (!seen.has(key)) {
       restored.push(match);
@@ -62,7 +73,7 @@ function restorePreviousPhotos(
     if (restored.length >= 3) break;
     const match = available.find((photo) => photo.name === name && photo.photoIndex === 0)
       || available.find((photo) => photo.name === name);
-    if (!match) continue;
+    if (!match || (restored.length && itemKey(match) !== itemKey(restored[0]))) continue;
     const key = photoKey(match);
     if (!seen.has(key)) {
       restored.push(match);
@@ -119,7 +130,13 @@ export default function CampaignReferencePicker({
         if (!photos) setPhotos(available);
 
         const restored = restorePreviousPhotos(available, restoreData.references, restoreData.names);
-        const message = restored.length === 1
+        const previousSelectionMixed = new Set(restoreData.references
+          .filter((reference) => reference.itemId)
+          .map((reference) => [reference.kind, reference.itemId].join(':'))).size > 1 ||
+          (!restoreData.references.length && new Set(restoreData.names.map((name) => name.trim()).filter(Boolean)).size > 1);
+        const message = previousSelectionMixed
+          ? 'La variante anterior mezclaba productos distintos. Elegí de nuevo un solo producto para crear el anuncio.'
+          : restored.length === 1
           ? 'Recuperamos la foto del catálogo usada en esta variante.'
           : restored.length > 1
             ? 'Recuperamos las fotos del catálogo usadas en esta variante.'
@@ -159,8 +176,12 @@ export default function CampaignReferencePicker({
     }
   }
 
-  const visible = (photos || []).filter(({ name }) => name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
   const selectedKeys = new Set(selected.map(photoKey));
+  const selectedItemKey = selected[0] ? itemKey(selected[0]) : null;
+  const visible = (photos || []).filter((photo) =>
+    photo.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()) &&
+    (!selectedItemKey || itemKey(photo) === selectedItemKey)
+  );
 
   return (
     <div className="space-y-2 border-t border-[var(--hairline)] pt-3">
@@ -168,6 +189,12 @@ export default function CampaignReferencePicker({
         <h4 className="text-sm font-semibold">Fotos del catálogo</h4>
         <span className="text-xs text-[var(--text-secondary)]">{selected.length} de 3</span>
       </div>
+      {selected.length > 0 && (
+        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+          Este anuncio muestra <strong className="text-[var(--text-primary)]">{selected[0].name}</strong>. Podés sumar hasta tres fotos de este mismo producto.
+          Para elegir otro, quitá primero las fotos actuales.
+        </p>
+      )}
       {selected.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {selected.map((photo) => (
@@ -187,11 +214,11 @@ export default function CampaignReferencePicker({
       )}
       {recovery?.message && <p role={recovery.error ? 'alert' : 'status'} className="text-xs text-[var(--text-secondary)]">{recovery.message}</p>}
       <button type="button" disabled={disabled} aria-expanded={open} onClick={() => void toggle()} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm font-semibold">
-        {open ? 'Cerrar catálogo' : 'Elegir fotos de referencia'}
+        {open ? 'Cerrar catálogo' : selected.length ? 'Agregar otra vista del mismo producto' : 'Elegir producto del catálogo'}
       </button>
       {open && (
         <div className="space-y-2">
-          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Buscar pieza o insumo"
+          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={selected.length ? 'Buscar otra vista de este producto' : 'Buscar pieza o insumo'}
             aria-label="Buscar pieza o insumo" className="input-matte w-full rounded-lg px-3 py-2 text-sm" />
           {loading && <p role="status" className="text-sm">Cargando fotos…</p>}
           {error && <p role="alert" className="text-sm">No pudimos cargar el catálogo. Cerralo y volvé a abrirlo.</p>}
@@ -205,7 +232,7 @@ export default function CampaignReferencePicker({
                   onClick={() => onChange(active ? selected.filter((p) => photoKey(p) !== key) : [...selected, photo])}
                   className={'min-w-0 rounded-lg border p-1 text-left disabled:opacity-50 ' + (active ? 'border-[var(--accent)]' : 'border-[var(--hairline)]')}>
                   <img src={photo.url} alt="" loading="lazy" className="aspect-square w-full rounded object-cover" />
-                  <span className="block break-words p-1 text-xs">{photo.name} · Foto {photo.photoIndex + 1}</span>
+                  <span className="block break-words p-1 text-xs">{photo.name} · Vista {photo.photoIndex + 1}</span>
                 </button>
               );
             })}

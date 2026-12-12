@@ -11,6 +11,7 @@ const storage = require('./storageService');
 const { loadCampaignReferences } = require('./campaignReferenceService');
 
 const MAX_VARIANTS = 8;
+const MAX_REFERENCE_PHOTOS = 3;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
@@ -40,10 +41,11 @@ function getImageDimensions(aspectRatio) {
   return dimensions;
 }
 
-function estimateCampaignImageUsd(aspectRatio) {
+function estimateCampaignImageUsd(aspectRatio, referenceCount = 0) {
   const { width, height } = getImageDimensions(aspectRatio);
   const outputTiles = Math.ceil(width / 512) * Math.ceil(height / 512);
-  const estimated = outputTiles * env.campaignImageOutputTileUsd;
+  const inputTiles = Math.min(MAX_REFERENCE_PHOTOS, Math.max(0, Number(referenceCount) || 0));
+  const estimated = outputTiles * env.campaignImageOutputTileUsd + inputTiles * env.campaignImageInputTileUsd;
   return Math.round(estimated * 1e6) / 1e6;
 }
 
@@ -55,7 +57,7 @@ function readStudio(campaign) {
 function toPublicStudio(campaign) {
   const studio = readStudio(campaign);
   return {
-    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 4)
+    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 5)
       ? studio.selectedId
       : null,
     brief: studio.brief,
@@ -87,21 +89,54 @@ function requireActiveCampaign(campaign) {
   }
 }
 
-async function requestImage({ aspectRatio, style }) {
+function promptHint(value, limit) {
+  return String(value || '').replace(/\s+/g, ' ').trim().slice(0, limit);
+}
+
+async function requestImage({ aspectRatio, style, references, campaignName, audience, message }) {
   const dimensions = getImageDimensions(aspectRatio);
+  const productName = promptHint(references[0]?.name || campaignName, 120);
+  const audienceHint = promptHint(audience, 140);
+  const messageHint = promptHint(message, 240);
   const prompt = [
-    'Generá exclusivamente un fondo gráfico abstracto 2D para un anuncio de Vértice CR; no es una fotografía ni una escena.',
-    'No dibujés entorno, mesa, pared, pieza, producto, herramienta, impresora, filamento, cable, dispositivo, caja, persona, sombra de objeto, texto, logo, etiqueta, número ni marca de agua.',
-    'No incluyás objetos, siluetas, reflejos ni formas volumétricas. Mantené el centro y la parte inferior limpios y uniformes para superponer una foto real y texto después.',
-    'Usá carbón mate #161618, superficies #1e1e22 y #25252b, acento naranja #ff6a1f y una textura gráfica casi imperceptible. Diseño editorial sobrio y profesional, sin neón ni estética genérica de IA.',
+    'Create a polished, photorealistic product advertisement image for a Costa Rican 3D printing workshop.',
+    'Use reference image 0 as the exact product being advertised. Any following reference images are additional views of that same single product.',
+    'Preserve the recognizable silhouette, proportions, colors, connectors, openings, and key details shown in the reference. Show one product only. Do not merge products, add extra copies, redesign the product, or invent functional details.',
+    'Stage the product as the clear hero, large and easy to recognize, in the upper two thirds of the frame. Use a real, restrained 3D printing workshop environment with soft depth of field, dark graphite materials, and a subtle warm orange accent light.',
+    'Keep the lower third darker, simple, and free of objects so campaign text can be added later. Do not draw any text, logo, letters, numbers, labels, watermark, or graphic badges.',
+    'Premium commercial product photography, clean composition, believable materials, strong subject separation, natural lens perspective. Avoid neon, sci-fi effects, busy collages, extra products, floating parts, and generic AI motifs.',
+    productName ? 'Product identity: ' + productName + '.' : '',
+    audienceHint ? 'Intended audience for visual mood only: ' + audienceHint + '.' : '',
+    messageHint ? 'Campaign idea for visual mood only: ' + messageHint + '.' : '',
     directions[style],
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 
   const form = new FormData();
   form.append('model', env.campaignImageModel);
   form.append('prompt', prompt);
   form.append('width', String(dimensions.width));
   form.append('height', String(dimensions.height));
+
+  for (const [index, reference] of references.entries()) {
+    let url;
+    try {
+      url = new URL(reference.url);
+    } catch {
+      throw new AppError(
+        'La foto de referencia debe estar publicada en el almacenamiento del catálogo para que la IA pueda usarla.',
+        422,
+        'CAMPAIGN_REFERENCE_URL_INVALID'
+      );
+    }
+    if (url.protocol !== 'https:') {
+      throw new AppError(
+        'La foto de referencia debe estar publicada en el almacenamiento seguro del catálogo.',
+        422,
+        'CAMPAIGN_REFERENCE_URL_INVALID'
+      );
+    }
+    form.append('reference_url_' + index, url.toString());
+  }
 
   let response;
   try {
@@ -119,7 +154,7 @@ async function requestImage({ aspectRatio, style }) {
     throw new AppError(
       rateLimited ? 'Cloudflare alcanzó el límite diario gratuito de generación.' :
         unauthorized ? 'La conexión con el servicio de imágenes no está configurada correctamente.' :
-          'Cloudflare no pudo generar el fondo del anuncio. Intentá de nuevo en un momento.',
+          'Cloudflare no pudo generar la imagen del anuncio con las fotos seleccionadas. Intentá de nuevo en un momento.',
       rateLimited ? 429 : 502,
       'CAMPAIGN_IMAGE_PROVIDER_ERROR'
     );
@@ -156,7 +191,7 @@ async function requestImage({ aspectRatio, style }) {
     bytes,
     mime,
     ext,
-    costUsd: estimateCampaignImageUsd(aspectRatio),
+    costUsd: estimateCampaignImageUsd(aspectRatio, references.length),
   };
 }
 
@@ -185,13 +220,45 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
       throw new AppError('La IA comercial está pausada o alcanzó el presupuesto mensual.', 409, 'CAMPAIGN_AI_UNAVAILABLE');
     }
 
-    const references = brief.references?.length ? await loadCampaignReferences(brief.references) : [];
-    if (!references.length) {
-      throw new AppError('Elegí al menos una foto aprobada del catálogo para que el anuncio muestre el producto real.', 422, 'CAMPAIGN_REFERENCE_REQUIRED');
+    const referenceSpecs = Array.isArray(brief.references)
+      ? [...new Map(brief.references
+          .filter((reference) => reference && typeof reference === 'object')
+          .map((reference) => [
+            reference.kind + ':' + reference.itemId + ':' + reference.photoIndex,
+            reference,
+          ])).values()]
+      : [];
+    if (!referenceSpecs.length) {
+      throw new AppError('Elegí al menos una foto aprobada del catálogo para generar el anuncio.', 422, 'CAMPAIGN_REFERENCE_REQUIRED');
     }
+    if (referenceSpecs.length > MAX_REFERENCE_PHOTOS) {
+      throw new AppError('Elegí hasta tres fotos del mismo producto para un anuncio.', 422, 'CAMPAIGN_REFERENCE_LIMIT');
+    }
+    const validReferenceSpecs = referenceSpecs.every((reference) =>
+      reference &&
+      (reference.kind === 'product' || reference.kind === 'supply') &&
+      typeof reference.itemId === 'string' &&
+      Number.isInteger(reference.photoIndex) &&
+      reference.photoIndex >= 0
+    );
+    if (!validReferenceSpecs) {
+      throw new AppError('Revisá las fotos seleccionadas y volvé a elegirlas.', 422, 'CAMPAIGN_REFERENCE_INVALID');
+    }
+    const firstReference = referenceSpecs[0];
+    if (referenceSpecs.some((reference) =>
+      reference.kind !== firstReference.kind || reference.itemId !== firstReference.itemId
+    )) {
+      throw new AppError('Cada anuncio promociona un solo producto. Quitá las fotos de otros productos y volvé a generar.', 422, 'CAMPAIGN_REFERENCE_MIXED_ITEMS');
+    }
+
+    const references = await loadCampaignReferences(referenceSpecs);
     const destinationPath = brief.destinationPath ||
       (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
-    const { bytes, mime, ext, costUsd } = await requestImage(brief);
+    const { bytes, mime, ext, costUsd } = await requestImage({
+      ...brief,
+      references,
+      campaignName: campaign.name,
+    });
     const tokensIn = 0;
     const tokensOut = 0;
     const id = crypto.randomUUID();
@@ -215,7 +282,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
         usageAvailable: false,
         costEstimated: true,
         imageProvider: 'cloudflare-workers-ai',
-        referencePhotosSentToProvider: false,
+        referencePhotosSentToProvider: true,
       },
     };
     const storagePath = await storage.uploadPrivateFile({
@@ -244,7 +311,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
       destinationPath,
-      compositionVersion: 4,
+      compositionVersion: 5,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
       referencePhotos,
@@ -310,9 +377,9 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
     const image = studio.images.find((entry) => entry.id === imageId);
     if (!image) throw new AppError('Imagen no encontrada en esta campaña.', 404, 'CAMPAIGN_IMAGE_NOT_FOUND');
     if (action === 'select') {
-      if (image.compositionVersion !== 4) {
+      if (image.compositionVersion !== 5) {
         throw new AppError(
-          'Esta variante puede repetir la pieza en el fondo. Generá un anuncio nuevo antes de elegirla.',
+          'Esta variante se creó con la composición anterior. Generá un anuncio nuevo para usar las fotos como referencia.',
           409,
           'CAMPAIGN_IMAGE_LEGACY'
         );
