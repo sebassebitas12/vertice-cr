@@ -177,8 +177,9 @@ export default function CampaignReferencePicker({
       {selected.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {selected.map((photo) => (
-            <li key={photoKey(photo)} className="relative">
+            <li key={photoKey(photo)} className="relative w-20">
               <img src={photo.url} alt={photo.name} className="h-14 w-14 rounded-lg object-cover" />
+              <span className="block truncate text-[10px] text-[var(--text-secondary)]" title={photo.name}>{photo.name}</span>
               <button type="button" onClick={() => onChange(selected.filter((p) => photoKey(p) !== photoKey(photo)))} disabled={disabled}
                 aria-label={'Quitar foto de ' + photo.name} className="absolute right-0 top-0 rounded bg-black p-1 text-white">
                 <X className="h-3.5 w-3.5" />
@@ -186,6 +187,9 @@ export default function CampaignReferencePicker({
             </li>
           ))}
         </ul>
+      )}
+      {loading && !open && selected.length === 0 && (restoreNames.length > 0 || restoreReferences.length > 0) && (
+        <p role="status" className="text-xs text-[var(--text-secondary)]">Buscando la foto anterior en el catálogo…</p>
       )}
       {recoveryMessage && <p role="status" className="text-xs text-[var(--text-secondary)]">{recoveryMessage}</p>}
       <button type="button" disabled={disabled} aria-expanded={open} onClick={() => void toggle()} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm font-semibold">
