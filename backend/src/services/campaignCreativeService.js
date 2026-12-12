@@ -94,8 +94,6 @@ async function requestImage(campaign, { aspectRatio, style, audience, message },
   const prompt = [
     'Creá únicamente un fondo fotográfico para una pieza publicitaria de Vértice CR, un taller costarricense de impresión 3D.',
 
-
-
     'Las imágenes adjuntas son fotos reales aprobadas del catálogo, en el mismo orden descrito abajo. Usalas como referencia visual para identificar la familia de pieza, colores, materiales, textura y contexto de uso.',
     'No dibujés ni inventés una pieza parecida. La foto real exacta se compondrá después sobre el fondo. Creá un entorno fotográfico que armonice con las referencias y dejá espacio limpio para colocar la foto real sin taparla.',
     'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El isotipo oficial naranja, el titular y el botón se incorporan después desde la interfaz.',
@@ -119,7 +117,6 @@ async function requestImage(campaign, { aspectRatio, style, audience, message },
   references.forEach((reference, index) => {
     form.append('reference_url_' + index, reference.url);
   });
-
 
   let response;
   try {
