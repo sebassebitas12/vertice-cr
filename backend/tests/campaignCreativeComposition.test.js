@@ -87,9 +87,10 @@ test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', 
 
   const form = safeExternalFetch.mock.calls[0][1].body;
   expect([...form.keys()]).toEqual(['model', 'prompt', 'width', 'height']);
-  expect(form.get('prompt')).toContain('La foto real aprobada del catálogo se superpondrá');
+  expect(form.get('prompt')).toContain('fondo gráfico abstracto 2D');
   expect(form.get('prompt')).toContain('#ff6a1f');
-  expect(form.get('prompt')).toContain('No incluyás productos');
+  expect(form.get('prompt')).toContain('No dibujés entorno, mesa, pieza, producto');
+  expect(form.get('prompt')).toContain('Mantené el centro y la parte inferior limpios y uniformes');
   expect(storage.uploadPrivateFile).toHaveBeenCalledTimes(2);
   expect(storage.uploadPrivateFile.mock.calls[1][0]).toMatchObject({
     folder: 'campaign-creative-references',
@@ -98,7 +99,7 @@ test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', 
     ext: 'png',
   });
   expect(result.studio.images[0]).toMatchObject({
-    compositionVersion: 2,
+    compositionVersion: 4,
     destinationPath: '/cotizar',
     referenceNames: ['Estuche real del catálogo'],
     referencePhotos: [{

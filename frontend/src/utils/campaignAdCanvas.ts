@@ -100,29 +100,53 @@ function drawContainedPhoto(
 function drawProductBoard(
   context: CanvasRenderingContext2D,
   photos: ImageBitmap[],
-  names: string[],
   width: number,
   height: number,
   scale: number,
   labelY: number
 ) {
   if (!photos.length) return;
-  const horizontalInset = Math.round(width * 0.14);
-  const x = horizontalInset;
+
+  if (photos.length === 1) {
+    const photo = photos[0];
+    const top = Math.max(Math.round(144 * scale), Math.round(height * 0.075));
+    const maxWidth = width * 0.94;
+    const maxHeight = Math.max(1, Math.min(height * 0.58, labelY - top - 16 * scale));
+    const factor = Math.min(maxWidth / photo.width, maxHeight / photo.height);
+    const photoWidth = photo.width * factor;
+    const photoHeight = photo.height * factor;
+    const x = (width - photoWidth) / 2;
+    const y = top + (maxHeight - photoHeight) / 2;
+
+    context.save();
+    context.shadowColor = 'rgba(0, 0, 0, 0.42)';
+    context.shadowBlur = 34 * scale;
+    context.shadowOffsetY = 16 * scale;
+    drawContainedPhoto(context, photo, x, y, photoWidth, photoHeight, scale);
+    context.restore();
+    return;
+  }
+
   const ratio = height / width;
-  const y = Math.round(width * (ratio >= 1.6 ? 0.2 : ratio >= 1.2 ? 0.16 : 0.12));
-  const heightFactor = ratio >= 1.6 ? 0.46 : ratio >= 1.2 ? 0.4 : 0.39;
+  const top = Math.round(width * (ratio >= 1.6 ? 0.15 : 0.12));
+  const horizontalInset = Math.round(width * 0.07);
+  const x = horizontalInset;
   const boardWidth = width - horizontalInset * 2;
-  const boardHeight = Math.max(220 * scale, Math.min(Math.round(height * heightFactor), labelY - y - 64 * scale));
-  const inset = 18 * scale;
-  const labelHeight = 30 * scale;
+  const boardHeight = Math.max(
+    220 * scale,
+    Math.min(Math.round(height * 0.42), labelY - top - 24 * scale)
+  );
+  const inset = 14 * scale;
+  const gap = 12 * scale;
+  const innerWidth = boardWidth - inset * 2;
+  const innerHeight = boardHeight - inset * 2;
 
   context.save();
   context.shadowColor = 'rgba(0, 0, 0, 0.32)';
   context.shadowBlur = 28 * scale;
   context.shadowOffsetY = 12 * scale;
-  roundedRect(context, x, y, boardWidth, boardHeight, 24 * scale);
-  context.fillStyle = '#1e1e22';
+  roundedRect(context, x, top, boardWidth, boardHeight, 24 * scale);
+  context.fillStyle = 'rgba(30, 30, 34, 0.92)';
   context.fill();
   context.strokeStyle = 'rgba(255, 255, 255, 0.16)';
   context.lineWidth = 1.5 * scale;
@@ -130,43 +154,17 @@ function drawProductBoard(
   context.restore();
 
   context.save();
-  roundedRect(context, x, y, boardWidth, boardHeight, 24 * scale);
+  roundedRect(context, x, top, boardWidth, boardHeight, 24 * scale);
   context.clip();
-  context.fillStyle = '#1e1e22';
-  context.fillRect(x, y, boardWidth, boardHeight);
-
-  if (photos.length === 1) {
-    const imageSize = Math.min(boardWidth - inset * 2, boardHeight - inset * 2 - labelHeight);
-    const imageX = x + (boardWidth - imageSize) / 2;
-    const imageY = y + inset;
-    drawContainedPhoto(context, photos[0], imageX, imageY, imageSize, imageSize, scale);
-    context.fillStyle = '#ffffff';
-    context.font = '600 ' + Math.round(20 * scale) + 'px Inter, sans-serif';
-    context.textBaseline = 'middle';
-    context.fillText(names[0] || 'Pieza del catálogo', x + inset, y + boardHeight - 25 * scale, boardWidth - inset * 2);
-  } else {
-    const innerWidth = boardWidth - inset * 2;
-    const innerHeight = boardHeight - inset * 2 - labelHeight;
-    const gap = 14 * scale;
-    const heroWidth = (innerWidth - gap) * 0.62;
-    const sideWidth = innerWidth - heroWidth - gap;
-    drawContainedPhoto(context, photos[0], x + inset, y + inset, heroWidth, innerHeight, scale);
-    context.fillStyle = '#ffffff';
-    context.font = '600 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
-    context.textBaseline = 'middle';
-    context.fillText(names[0] || 'Pieza principal', x + inset, y + boardHeight - 25 * scale, heroWidth);
-
-    const secondary = photos.slice(1, 3);
-    const tileHeight = (innerHeight - (secondary.length > 1 ? gap : 0)) / secondary.length;
-    secondary.forEach((photo, index) => {
-      const photoY = y + inset + index * (tileHeight + gap);
-      drawContainedPhoto(context, photo, x + inset + heroWidth + gap, photoY, sideWidth, tileHeight, scale);
-      context.fillStyle = '#ffffff';
-      context.font = '600 ' + Math.round(15 * scale) + 'px Inter, sans-serif';
-      context.textBaseline = 'bottom';
-      context.fillText(names[index + 1] || 'Foto ' + (index + 2), x + inset + heroWidth + gap + 8 * scale, photoY + tileHeight - 8 * scale, sideWidth - 16 * scale);
-    });
-  }
+  const heroWidth = (innerWidth - gap) * 0.62;
+  const sideWidth = innerWidth - heroWidth - gap;
+  drawContainedPhoto(context, photos[0], x + inset, top + inset, heroWidth, innerHeight, scale);
+  const secondary = photos.slice(1, 3);
+  const tileHeight = (innerHeight - (secondary.length > 1 ? gap : 0)) / secondary.length;
+  secondary.forEach((photo, index) => {
+    const photoY = top + inset + index * (tileHeight + gap);
+    drawContainedPhoto(context, photo, x + inset + heroWidth + gap, photoY, sideWidth, tileHeight, scale);
+  });
   context.restore();
 }
 
@@ -225,15 +223,15 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.textBaseline = 'middle';
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
 
-    const labelY = height - 475 * scale;
-    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, height, scale, labelY);
+    const labelY = height - 400 * scale;
+    drawProductBoard(context, referenceBitmaps, width, height, scale, labelY);
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
     context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
     context.fillText('IMPRESIÓN 3D A MEDIDA', padding, labelY);
 
-    const titleFontSize = Math.round(64 * scale);
-    const titleLineHeight = Math.round(72 * scale);
+    const titleFontSize = Math.round(60 * scale);
+    const titleLineHeight = Math.round(68 * scale);
     context.fillStyle = '#ffffff';
     context.font = '700 ' + titleFontSize + 'px "Chakra Petch", Inter, sans-serif';
     const titleHeight = drawWrappedText(
@@ -246,7 +244,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
       2
     );
 
-    const descriptionFontSize = Math.round(27 * scale);
+    const descriptionFontSize = Math.round(24 * scale);
     context.font = '500 ' + descriptionFontSize + 'px Inter, sans-serif';
     context.fillStyle = 'rgba(255, 255, 255, 0.88)';
     const descriptionY = labelY + 58 * scale + titleHeight + 12 * scale;
@@ -256,21 +254,21 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
       padding,
       descriptionY,
       width - padding * 2,
-      39 * scale,
+      34 * scale,
       2
     );
 
     const buttonY = descriptionY + descriptionHeight + 24 * scale;
-    context.font = '700 ' + Math.round(24 * scale) + 'px Inter, sans-serif';
+    context.font = '700 ' + Math.round(22 * scale) + 'px Inter, sans-serif';
     const buttonTextWidth = context.measureText(input.callToAction).width;
-    const buttonHeight = 68 * scale;
-    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 52 * scale);
+    const buttonHeight = 64 * scale;
+    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 48 * scale);
     context.fillStyle = '#ff6a1f';
     roundedRect(context, padding, buttonY, buttonWidth, buttonHeight, 14 * scale);
     context.fill();
     context.fillStyle = '#ffffff';
     context.textBaseline = 'middle';
-    context.fillText(input.callToAction, padding + 24 * scale, buttonY + buttonHeight / 2);
+    context.fillText(input.callToAction, padding + 22 * scale, buttonY + buttonHeight / 2);
     const arrowX = padding + buttonWidth - 24 * scale;
     context.strokeStyle = '#ffffff';
     context.lineWidth = 3 * scale;

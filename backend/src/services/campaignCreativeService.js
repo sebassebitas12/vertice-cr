@@ -14,9 +14,9 @@ const MAX_VARIANTS = 8;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
-  workshop: 'Pared de concreto grafito y una mesa vacía, con luz cálida de taller desenfocada al fondo.',
-  closeup: 'Fondo de estudio grafito con luz cálida lateral y textura mate, sin sujeto protagonista.',
-  context: 'Interior costarricense vacío, cálido y desenfocado, con superficies despejadas.',
+  workshop: 'Degradado carbón mate con microtextura muy sutil y un halo naranja difuso en una esquina.',
+  closeup: 'Fondo grafito limpio con luz naranja lateral suave y contraste sobrio.',
+  context: 'Fondo carbón con retícula técnica apenas visible y líneas naranjas finas en un borde.'
 };
 
 function isImageGenerationConfigured() {
@@ -55,7 +55,7 @@ function readStudio(campaign) {
 function toPublicStudio(campaign) {
   const studio = readStudio(campaign);
   return {
-    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 3)
+    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 4)
       ? studio.selectedId
       : null,
     brief: studio.brief,
@@ -90,10 +90,10 @@ function requireActiveCampaign(campaign) {
 async function requestImage({ aspectRatio, style }) {
   const dimensions = getImageDimensions(aspectRatio);
   const prompt = [
-    'Generá exclusivamente una fotografía de fondo para un anuncio de Vértice CR.',
-    'La escena debe estar vacía: únicamente paredes, luz y texturas de taller o estudio. No dibujés una pieza, producto, objeto, herramienta, impresora, rollo de filamento, cable, dispositivo, caja, texto, logo, etiqueta, número ni marca de agua.',
-    'No incluyás formas ni siluetas que parezcan un producto. El espacio central debe quedar despejado porque la foto real aprobada se coloca después, intacta y una sola vez, en la composición final.',
-    'Usá la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, acento naranja #ff6a1f y luz cálida controlada. Fotografía comercial realista, sin neón ni estética genérica de IA.',
+    'Generá exclusivamente un fondo gráfico abstracto 2D para un anuncio de Vértice CR; no es una fotografía ni una escena.',
+    'No dibujés entorno, mesa, pared, pieza, producto, herramienta, impresora, filamento, cable, dispositivo, caja, persona, sombra de objeto, texto, logo, etiqueta, número ni marca de agua.',
+    'No incluyás objetos, siluetas, reflejos ni formas volumétricas. Mantené el centro y la parte inferior limpios y uniformes para superponer una foto real y texto después.',
+    'Usá carbón mate #161618, superficies #1e1e22 y #25252b, acento naranja #ff6a1f y una textura gráfica casi imperceptible. Diseño editorial sobrio y profesional, sin neón ni estética genérica de IA.',
     directions[style],
   ].join('\n');
 
@@ -244,7 +244,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
       destinationPath,
-      compositionVersion: 3,
+      compositionVersion: 4,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
       referencePhotos,
@@ -310,7 +310,7 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
     const image = studio.images.find((entry) => entry.id === imageId);
     if (!image) throw new AppError('Imagen no encontrada en esta campaña.', 404, 'CAMPAIGN_IMAGE_NOT_FOUND');
     if (action === 'select') {
-      if (image.compositionVersion !== 3) {
+      if (image.compositionVersion !== 4) {
         throw new AppError(
           'Esta variante puede repetir la pieza en el fondo. Generá un anuncio nuevo antes de elegirla.',
           409,

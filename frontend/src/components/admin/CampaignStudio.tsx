@@ -25,9 +25,9 @@ const FORMATS: Array<{ value: CampaignImageRatio; label: string }> = [
 ];
 
 const STYLES: Array<{ value: CampaignImageStyle; label: string }> = [
-  { value: 'workshop', label: 'Taller en acción' },
-  { value: 'closeup', label: 'Detalle de fabricación' },
-  { value: 'context', label: 'Solución en contexto' },
+  { value: 'workshop', label: 'Textura grafito' },
+  { value: 'closeup', label: 'Luz naranja' },
+  { value: 'context', label: 'Retícula técnica' },
 ];
 
 function initialDestination(campaign: AdminCampaign): CampaignImageDestination {
@@ -104,16 +104,21 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         url: campaignImageReferenceUrl(campaign.id, current.id, photo.index),
       }))
     : [];
-  const currentReady = Boolean(current && current.compositionVersion === 3 && currentReferencePhotos.length);
+  const currentReady = Boolean(current && current.compositionVersion === 4 && currentReferencePhotos.length);
   const chosen = Boolean(current && current.id === studio.selectedId && currentReady);
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
-  const productCardPosition = current?.aspectRatio === '9:16'
-    ? 'inset-x-[14%] top-[18%] bottom-[44%]'
+  const productPhotoPosition = current?.aspectRatio === '9:16'
+    ? 'top-[8%] bottom-[40%]'
     : current?.aspectRatio === '1:1'
-      ? 'inset-x-[13%] top-[12%] bottom-[47%]'
-      : 'inset-x-[13%] top-[14%] bottom-[45%]';
+      ? 'top-[8%] bottom-[40%]'
+      : 'top-[8%] bottom-[32%]';
+  const productGalleryPosition = current?.aspectRatio === '9:16'
+    ? 'inset-x-[7%] top-[15%] bottom-[42%]'
+    : current?.aspectRatio === '1:1'
+      ? 'inset-x-[7%] top-[15%] bottom-[42%]'
+      : 'inset-x-[7%] top-[12%] bottom-[41%]';
 
   async function handleGenerate() {
     setFeedback(null);
@@ -221,29 +226,36 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                 />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
                 {currentReady ? (
-                  <div className={'absolute rounded-2xl border border-white/15 bg-[#1e1e22]/95 p-2.5 shadow-xl sm:p-4 ' + productCardPosition}>
-                    {currentReferencePhotos.length === 1 ? (
-                      <figure className="flex h-full min-h-0 flex-col gap-1.5">
-                        <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                        <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-white/90 sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
-                      </figure>
-                    ) : (
-                      <div className="grid h-full min-h-0 grid-cols-[1.2fr_1fr] gap-2.5">
-                        <figure className="flex min-h-0 flex-col gap-1.5">
-                          <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                          <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-white/90 sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
-                        </figure>
+                  currentReferencePhotos.length === 1 ? (
+                    <div className={'absolute inset-x-0 z-10 flex items-center justify-center px-[6%] ' + productPhotoPosition}>
+                      <img
+                        src={currentReferencePhotos[0].url}
+                        alt={currentReferencePhotos[0].name}
+                        className="max-h-full max-w-full rounded-xl border border-white/20 object-contain shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
+                      />
+                    </div>
+                  ) : (
+                    <div className={'absolute rounded-2xl border border-white/15 bg-[#1e1e22]/80 p-2.5 shadow-xl sm:p-3 ' + productGalleryPosition}>
+                      <div className="grid h-full min-h-0 grid-cols-[1.25fr_1fr] gap-2.5">
+                        <img
+                          src={currentReferencePhotos[0].url}
+                          alt={currentReferencePhotos[0].name}
+                          className="h-full min-h-0 w-full rounded-xl border border-white/20 bg-[#f1efeb] object-contain"
+                        />
                         <div className={'grid min-h-0 gap-2.5 ' + (currentReferencePhotos.length > 2 ? 'grid-rows-2' : 'grid-rows-1')}>
-                          {currentReferencePhotos.slice(1).map((photo) => (
-                            <figure key={photo.index} className="flex min-h-0 flex-col gap-1">
-                              <img src={photo.url} alt={photo.name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                              <figcaption className="line-clamp-1 px-1 text-center text-[9px] font-semibold text-white/90 sm:text-[10px]">{photo.name}</figcaption>
-                            </figure>
+                          {currentReferencePhotos.slice(1, 3).map((photo) => (
+                            <img
+                              key={photo.index}
+                              src={photo.url}
+                              alt={photo.name}
+                              className="h-full min-h-0 w-full rounded-lg border border-white/20 bg-[#f1efeb] object-contain"
+                            />
                           ))}
                         </div>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )
+
                 ) : (
                   <div className="absolute inset-0 z-20 grid place-content-center bg-[#161618]/95 p-5 text-center text-white">
                         <div className="max-w-sm">
@@ -300,7 +312,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     (current?.id === image.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--hairline)]')}
                 >
                   <img src={campaignImageUrl(campaign.id, image.id)} alt="" loading="lazy" className="h-11 w-11 rounded object-cover" />
-                  {image.id === studio.selectedId && image.compositionVersion === 3 && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
+                  {image.id === studio.selectedId && image.compositionVersion === 4 && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
                 </button>
               ))}
             </div>
