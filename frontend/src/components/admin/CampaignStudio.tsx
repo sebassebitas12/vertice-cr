@@ -133,6 +133,11 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
+  const imageGalleryBounds = current?.aspectRatio === '9:16'
+    ? { left: '5.19%', right: '5.19%', top: '8.54%', bottom: '24.90%' }
+    : current?.aspectRatio === '1:1'
+      ? { left: '5.19%', right: '5.19%', top: '15.19%', bottom: '44.26%' }
+      : { left: '5.19%', right: '5.19%', top: '12.15%', bottom: '35.41%' };
 
   async function handleGenerate() {
     setFeedback(null);
@@ -240,25 +245,22 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                 />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
                 {currentCompositeReady ? (
-                  <div className="absolute inset-x-[5%] top-[15%] bottom-[32%] z-10 rounded-xl border border-white/20 bg-[#1e1e22]/95 p-2 shadow-2xl backdrop-blur">
-                    <div className={references.length > 1 ? 'grid h-full min-h-0 grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] gap-2' : 'h-full min-h-0'}>
-                      <div className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
-                        <img src={savedReferencePhotos[0]?.url} alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'} className="h-full w-full object-contain" />
-                      </div>
-                      {savedReferencePhotos.length > 1 && (
-                        <div className="grid min-h-0 gap-2" style={{ gridTemplateRows: 'repeat(' + (savedReferencePhotos.length - 1) + ', minmax(0, 1fr))' }}>
-                          {savedReferencePhotos.slice(1).map((photo) => (
-                            <div key={photo.kind + ':' + photo.itemId + ':' + photo.photoIndex} className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
-                              <img src={photo.url} alt={photo.name} className="h-full w-full object-contain" />
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                  <div style={imageGalleryBounds} className="absolute z-10 flex min-h-0 flex-col gap-2">
+                    <div className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-xl border border-white/10 bg-[#1e1e22]/35 shadow-xl">
+                      <img src={savedReferencePhotos[0]?.url} alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'} className="h-full w-full object-contain" />
                     </div>
-                    <span className="absolute bottom-3 left-3 rounded-md bg-[#161618]/90 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-white/85">Foto real del catálogo</span>
+                    {savedReferencePhotos.length > 1 && (
+                      <div className={'grid h-[21%] min-h-0 shrink-0 gap-2 ' + (savedReferencePhotos.length === 2 ? 'grid-cols-1' : 'grid-cols-2')}>
+                        {savedReferencePhotos.slice(1, 3).map((photo) => (
+                          <div key={photo.kind + ':' + photo.itemId + ':' + photo.photoIndex} className="grid min-h-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-[#1e1e22]/45">
+                            <img src={photo.url} alt={photo.name} className="h-full w-full object-contain" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ) : currentReady ? (
-                  <div className="absolute inset-x-[5%] top-[15%] bottom-[32%] z-10 grid place-items-center rounded-xl border border-white/20 bg-[#1e1e22]/95 p-4 text-center text-xs text-white/80">
+                  <div style={imageGalleryBounds} className="absolute z-10 grid place-items-center rounded-xl border border-white/10 bg-[#1e1e22]/90 p-4 text-center text-xs text-white/80">
                     Recuperando la foto aprobada del catálogo…
                   </div>
                 ) : null}
