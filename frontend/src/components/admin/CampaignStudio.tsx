@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageUrl,
@@ -33,6 +33,10 @@ function initialDestination(campaign: AdminCampaign): CampaignImageDestination {
   const context = [campaign.name, campaign.objective, campaign.metaKit.headline].join(' ');
   if (/cotiz|repuest|medida/i.test(context)) return '/cotizar';
   return campaign.destinationPath.startsWith('/cotizar') ? '/cotizar' : '/tienda';
+}
+
+function sameReferencePhoto(saved: { kind: string; itemId?: string; photoIndex?: number }, selected: ReferencePhoto) {
+  return saved.kind === selected.kind && saved.itemId === selected.itemId && saved.photoIndex === selected.photoIndex;
 }
 
 function getCreativeDestinationUrl(campaign: AdminCampaign, destinationPath: CampaignImageDestination) {
@@ -98,8 +102,21 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     : campaign.metaKit.primaryText;
   const creativeDestinationUrl = getCreativeDestinationUrl(campaign, currentDestination);
   const currentReferencePhotos = current?.referencePhotos || [];
-  const currentReady = Boolean(current && current.compositionVersion === 5 && currentReferencePhotos.length);
-  const chosen = Boolean(current && current.id === studio.selectedId && currentReady);
+  const currentReady = Boolean(current && current.compositionVersion === 6 && currentReferencePhotos.length);
+  const referencesMatchCurrent = references.length === currentReferencePhotos.length &&
+    currentReferencePhotos.every((saved) => references.some((selected) => sameReferencePhoto(saved, selected)));
+  const currentCompositeReady = currentReady && referencesMatchCurrent;
+  const chosen = Boolean(current && current.id === studio.selectedId && currentCompositeReady);
+  useEffect(() => {
+    if (!current) return;
+    setReferenceSelection((previous) => {
+      if (previous.campaignId !== campaign.id || !previous.photos.length) return previous;
+      const expected = current.referencePhotos || [];
+      const matches = previous.photos.length === expected.length &&
+        expected.every((saved) => previous.photos.some((selected) => sameReferencePhoto(saved, selected)));
+      return matches ? previous : { campaignId: campaign.id, photos: [] };
+    });
+  }, [campaign.id, current?.id]);
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
@@ -128,8 +145,8 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
 
   async function handleDownload() {
     if (!current) return;
-    if (!currentReady) {
-      setFeedback({ text: 'Esta variante se generó con el flujo anterior. Generá un anuncio nuevo para integrar el producto en la escena.', error: true });
+    if (!currentCompositeReady) {
+      setFeedback({ text: 'Esta variante todavía no tiene cargadas sus fotos reales del catálogo. Volvé a seleccionar las fotos de esta variante antes de exportarla.', error: true });
       return;
     }
     setFeedback(null);
@@ -137,6 +154,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     try {
       const { blob, width, height } = await composeCampaignAdPng({
         imageUrl: campaignImageUrl(campaign.id, current.id),
+        productPhotos: references.map(({ url, name }) => ({ url, name })),
         aspectRatio: current.aspectRatio,
         headline: creativeHeadline,
         description: creativeDescription,
@@ -208,11 +226,34 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                   className="absolute inset-0 h-full w-full object-cover"
                 />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
+                {currentCompositeReady ? (
+                  <div className="absolute inset-x-[5%] top-[15%] bottom-[32%] z-10 rounded-xl border border-white/20 bg-[#1e1e22]/95 p-2 shadow-2xl backdrop-blur">
+                    <div className={references.length > 1 ? 'grid h-full min-h-0 grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] gap-2' : 'h-full min-h-0'}>
+                      <div className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
+                        <img src={references[0]?.url} alt={references[0]?.name || 'Foto aprobada del producto'} className="h-full w-full object-contain" />
+                      </div>
+                      {references.length > 1 && (
+                        <div className="grid min-h-0 gap-2" style={{ gridTemplateRows: 'repeat(' + (references.length - 1) + ', minmax(0, 1fr))' }}>
+                          {references.slice(1).map((photo) => (
+                            <div key={photo.kind + ':' + photo.itemId + ':' + photo.photoIndex} className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
+                              <img src={photo.url} alt={photo.name} className="h-full w-full object-contain" />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <span className="absolute bottom-3 left-3 rounded-md bg-[#161618]/90 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-white/85">Foto real del catálogo</span>
+                  </div>
+                ) : currentReady ? (
+                  <div className="absolute inset-x-[5%] top-[15%] bottom-[32%] z-10 grid place-items-center rounded-xl border border-white/20 bg-[#1e1e22]/95 p-4 text-center text-xs text-white/80">
+                    Recuperando la foto aprobada del catálogo…
+                  </div>
+                ) : null}
                 {!currentReady && (
                   <div className="absolute inset-0 z-20 grid place-content-center bg-[#161618]/95 p-5 text-center text-white">
                     <div className="max-w-sm">
                       <p className="font-bold">Variante anterior</p>
-                      <p className="mt-1 text-sm">Esta imagen se creó antes de enviar las fotos al generador. Creá una nueva para integrar el producto en la escena.</p>
+                      <p className="mt-1 text-sm">Esta variante se creó con el modo anterior y pudo cambiar la forma del producto. Creá una nueva para usar la foto real sin alteraciones.</p>
                     </div>
                   </div>
                 )}
@@ -244,10 +285,10 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
               <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold">{storeDestination}</span>
             </footer>
           </article>
-          {currentReady && (
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">La imagen se generó usando fotos de {current.referenceNames?.join(', ') || 'este producto'} como guía. Revisá que conserve su forma y detalles antes de descargar el anuncio.</p>
+          {currentCompositeReady && (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">El fondo lo generó la IA. Las fotos reales aprobadas del catálogo se colocan encima sin redibujar el producto; revisá que la foto y el texto se lean bien antes de descargar el anuncio.</p>
           )}
-          {currentReady && (
+          {currentCompositeReady && (
             <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)] p-2.5">
               <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">Enlace de destino para Meta Ads</p>
               <a href={creativeDestinationUrl} target="_blank" rel="noreferrer" className="mt-1 block break-all text-xs text-[var(--accent)] underline">{creativeDestinationUrl}</a>
@@ -267,7 +308,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     (current?.id === image.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--hairline)]')}
                 >
                   <img src={campaignImageUrl(campaign.id, image.id)} alt="" loading="lazy" className="h-11 w-11 rounded object-cover" />
-                  {image.id === studio.selectedId && image.compositionVersion === 5 && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
+                  {image.id === studio.selectedId && image.compositionVersion === 6 && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
                 </button>
               ))}
             </div>
@@ -278,12 +319,12 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
               {current.referenceNames?.length ? <p className="break-words text-xs text-[var(--text-secondary)]">Producto usado como referencia: {current.referenceNames.join(", ")}</p> : null}
               <AiUsageBadge usage={current.usage} />
               <div className="flex flex-wrap items-center gap-2">
-                {!chosen && !archived && currentReady && (
+                {!chosen && !archived && currentCompositeReady && (
                   <button type="button" disabled={Boolean(working)} onClick={() => void handleImageAction('select')} className="btn-accent inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-bold">
                     <Check className="h-4 w-4" /> Elegir esta imagen
                   </button>
                 )}
-                <button type="button" disabled={Boolean(working) || !currentReady} onClick={() => void handleDownload()} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50">
+                <button type="button" disabled={Boolean(working) || !currentCompositeReady} onClick={() => void handleDownload()} className="btn-ghost inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold disabled:opacity-50">
                   <Download className="h-4 w-4" /> {working === 'export' ? 'Preparando anuncio…' : 'Descargar anuncio para Meta Ads'}
                 </button>
                 {!chosen && !archived && (
@@ -353,7 +394,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             </button>
           </div>
           {!archived && imageGenerationEnabled && (
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">La IA recibe hasta tres vistas del mismo producto para crear una escena publicitaria completa. El logo, el titular y el botón se agregan después; revisá la forma de la pieza antes de usar el anuncio.</p>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">La IA genera únicamente el fondo. Las fotos aprobadas del mismo producto se montan encima sin alterarlas; el logo, el titular y el botón se agregan por separado.</p>
           )}
           {campaign.aiUsage ? (
             <div className="space-y-1">
