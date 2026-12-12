@@ -113,57 +113,41 @@ function drawProductGallery(
   scale: number
 ) {
   if (!photos.length || !images.length) return;
-  const x = 48 * scale;
+  const x = 56 * scale;
   const y = 164 * scale;
-  const cardWidth = width - x * 2;
-  const cardBottom = height - 432 * scale;
-  const cardHeight = cardBottom - y;
-  const radius = 22 * scale;
-  if (cardHeight <= 40 * scale) return;
+  const galleryWidth = width - x * 2;
+  const galleryBottom = height - 478 * scale;
+  const galleryHeight = galleryBottom - y;
+  const gap = 14 * scale;
+  const thumbnailCount = Math.min(images.length - 1, 2);
+  const thumbnailHeight = thumbnailCount ? Math.min(164 * scale, galleryHeight * 0.27) : 0;
+  const heroHeight = galleryHeight - (thumbnailCount ? thumbnailHeight + gap : 0);
+  if (heroHeight <= 40 * scale) return;
 
-  roundedRect(context, x, y, cardWidth, cardHeight, radius);
-  context.fillStyle = '#1e1e22';
-  context.fill();
-  context.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  context.lineWidth = 2 * scale;
-  context.stroke();
-
-  const inset = 14 * scale;
-  const innerX = x + inset;
-  const innerY = y + inset;
-  const innerWidth = cardWidth - inset * 2;
-  const innerHeight = cardHeight - inset * 2;
-  const gap = 12 * scale;
-  const panelRadius = 14 * scale;
-
-  const drawPanel = (image: ImageBitmap, panelX: number, panelY: number, panelWidth: number, panelHeight: number) => {
-    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+  const drawPhoto = (image: ImageBitmap, photoX: number, photoY: number, photoWidth: number, photoHeight: number) => {
+    const radius = 14 * scale;
+    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
     context.fillStyle = '#25252b';
     context.fill();
     context.save();
-    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
     context.clip();
-    drawContainedImage(context, image, panelX, panelY, panelWidth, panelHeight, 10 * scale);
+    drawContainedImage(context, image, photoX, photoY, photoWidth, photoHeight, 6 * scale);
     context.restore();
-    context.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    context.lineWidth = 1.5 * scale;
-    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+    context.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    context.lineWidth = 1 * scale;
+    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
     context.stroke();
   };
 
-  if (images.length === 1) {
-    drawPanel(images[0], innerX, innerY, innerWidth, innerHeight);
-    return;
-  }
+  drawPhoto(images[0], x, y, galleryWidth, heroHeight);
 
-  const mainWidth = innerWidth * 0.68;
-  const sideX = innerX + mainWidth + gap;
-  const sideWidth = innerWidth - mainWidth - gap;
-  drawPanel(images[0], innerX, innerY, mainWidth, innerHeight);
-  const sideCount = Math.min(images.length - 1, 2);
-  const sideHeight = (innerHeight - gap * (sideCount - 1)) / sideCount;
+  const thumbnailY = y + heroHeight + gap;
+  const thumbnailWidth = thumbnailCount
+    ? (galleryWidth - gap * (thumbnailCount - 1)) / thumbnailCount
+    : 0;
   images.slice(1, 3).forEach((image, index) => {
-    drawPanel(image, sideX, innerY + index * (sideHeight + gap), sideWidth, sideHeight);
+    drawPhoto(image, x + index * (thumbnailWidth + gap), thumbnailY, thumbnailWidth, thumbnailHeight);
   });
 }
 
@@ -226,7 +210,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
 
     drawProductGallery(context, productPhotos, productImages, width, height, scale);
 
-    const labelY = height - 400 * scale;
+    const labelY = height - 418 * scale;
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
     context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
