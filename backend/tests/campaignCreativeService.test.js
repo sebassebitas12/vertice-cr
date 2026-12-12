@@ -106,15 +106,17 @@ test('compone las fotos reales aparte y genera un fondo sin enviar referencias a
   expect(form.get('reference_url_0')).toBeNull();
   expect(form.get('reference_url_1')).toBeNull();
   expect(form.get('reference_url_2')).toBeNull();
-  expect(form.get('prompt')).toContain('La escena debe estar vacía');
+  expect(form.get('prompt')).toContain('fondo gráfico abstracto 2D');
   expect(form.get('prompt')).not.toContain('Pieza aprobada');
+  expect(form.get('prompt')).toContain('No dibujés entorno, mesa, pieza, producto');
+  expect(form.get('prompt')).toContain('No incluyás objetos, siluetas, reflejos ni formas volumétricas');
   expect(productLookup).toHaveBeenCalledTimes(2);
   expect(download.mock.calls.map(([url]) => url.href)).toEqual([
     referenceBase + 'principal.png',
     referenceBase + 'detalle.png',
   ]);
   expect(result.studio.images[0].referenceNames).toEqual(['Pieza aprobada']);
-  expect(result.studio.images[0].compositionVersion).toBe(3);
+  expect(result.studio.images[0].compositionVersion).toBe(4);
   expect(result.studio.images[0].referencePhotos).toHaveLength(2);
   expect(JSON.stringify(result.studio)).not.toContain(referenceBase);
   expect(estimateCampaignImageUsd('4:5')).toBe(0.002583);
@@ -157,7 +159,7 @@ test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', 
 });
 
 test('limita la descarga y selección a variantes de la campaña y oculta las rutas privadas', async () => {
-  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath, compositionVersion: 3 };
+  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath, compositionVersion: 4 };
   const campaign = mockCampaign({ images: [image], selectedId: null });
 
   await expect(changeCampaignImage(campaign.id, image.id, 'select', actor))
@@ -172,7 +174,7 @@ test('limita la descarga y selección a variantes de la campaña y oculta las ru
 });
 
 test('no permite elegir una variante anterior que pudo inventar otra pieza', async () => {
-  const legacyImage = { id: 'legacy-image', compositionVersion: 2, storagePath };
+  const legacyImage = { id: 'legacy-image', compositionVersion: 3, storagePath };
   const campaign = mockCampaign({ images: [legacyImage], selectedId: legacyImage.id });
 
   await expect(changeCampaignImage(campaign.id, legacyImage.id, 'select', actor))
