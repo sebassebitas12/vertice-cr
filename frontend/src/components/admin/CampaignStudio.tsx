@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageUrl,
@@ -72,14 +72,22 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     ? destinationSelection.value
     : defaultDestination;
   const setDestinationPath = (value: CampaignImageDestination) => setDestinationSelection({ campaignId: campaign.id, value });
-  const [referenceSelection, setReferenceSelection] = useState<{ campaignId: string; photos: ReferencePhoto[] }>({
+  const [referenceSelection, setReferenceSelection] = useState<{
+    campaignId: string;
+    imageId: string | null;
+    photos: ReferencePhoto[];
+  }>({
     campaignId: campaign.id,
+    imageId: null,
     photos: [],
   });
-  const references = referenceSelection.campaignId === campaign.id ? referenceSelection.photos : [];
+  const references = referenceSelection.campaignId === campaign.id &&
+    referenceSelection.imageId === (current?.id || null)
+    ? referenceSelection.photos
+    : [];
   const setReferences = useCallback((photos: ReferencePhoto[]) => {
-    setReferenceSelection({ campaignId: campaign.id, photos });
-  }, [campaign.id]);
+    setReferenceSelection({ campaignId: campaign.id, imageId: current?.id || null, photos });
+  }, [campaign.id, current?.id]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -122,16 +130,6 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     savedReferencePhotos.every((saved) => references.some((selected) => sameReferencePhoto(saved, selected)));
   const currentCompositeReady = currentReady && referencesMatchCurrent;
   const chosen = Boolean(current && current.id === studio.selectedId && currentCompositeReady);
-  useEffect(() => {
-    if (!current) return;
-    setReferenceSelection((previous) => {
-      if (previous.campaignId !== campaign.id || !previous.photos.length) return previous;
-      const expected = current.referencePhotos || [];
-      const matches = previous.photos.length === expected.length &&
-        expected.every((saved) => previous.photos.some((selected) => sameReferencePhoto(saved, selected)));
-      return matches ? previous : { campaignId: campaign.id, photos: [] };
-    });
-  }, [campaign.id, current?.id]);
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
