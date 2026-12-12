@@ -249,7 +249,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
         usageAvailable: false,
         costEstimated: true,
         imageProvider: 'cloudflare-workers-ai',
-        referencePhotosSentToProvider: true,
+        referencePhotosSentToProvider: false,
       },
     };
     const storagePath = await storage.uploadPrivateFile({
