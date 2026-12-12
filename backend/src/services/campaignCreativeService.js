@@ -89,15 +89,18 @@ function requireActiveCampaign(campaign) {
   }
 }
 
-async function requestImage(campaign, { aspectRatio, style, audience, message }) {
+async function requestImage(campaign, { aspectRatio, style, audience, message }, references) {
   const dimensions = getImageDimensions(aspectRatio);
   const prompt = [
     'Creá únicamente un fondo fotográfico para una pieza publicitaria de Vértice CR, un taller costarricense de impresión 3D.',
-    'No incluyás productos, piezas, repuestos, insumos, impresoras, herramientas ni objetos que puedan confundirse con lo anunciado. La foto real aprobada del catálogo se superpondrá después mediante composición de código.',
+
+    'Las imágenes adjuntas son fotos reales aprobadas del catálogo, en el mismo orden descrito abajo. Usalas como referencia visual para identificar la familia de pieza, colores, materiales, textura y contexto de uso.',
+    'No dibujés ni inventés una pieza parecida. La foto real exacta se compondrá después sobre el fondo. Creá un entorno fotográfico que armonice con las referencias y dejá espacio limpio para colocar la foto real sin taparla.',
     'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El isotipo oficial naranja, el titular y el botón se incorporan después desde la interfaz.',
-    'Usá únicamente el fondo y la iluminación de la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, y acentos naranja #ff6a1f. Dejá el centro despejado para la foto real del producto.',
+    'Usá la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, acentos naranja #ff6a1f y luz cálida de taller real. Evitá fondos genéricos de IA, neón, robots o cerebros.',
     'No presentés la imagen como prueba de un producto real, inventario, oferta, resultado garantizado o certificación.',
     directions[style],
+    'Orden de referencias: ' + references.map((reference, index) => 'Imagen ' + index + ': ' + reference.name).join('; '),
     'Usá estos datos únicamente como contexto visual: ' + JSON.stringify({
       campaign: campaign.name,
       objective: campaign.objective,
@@ -111,7 +114,9 @@ async function requestImage(campaign, { aspectRatio, style, audience, message })
   form.append('prompt', prompt);
   form.append('width', String(dimensions.width));
   form.append('height', String(dimensions.height));
-
+  references.forEach((reference, index) => {
+    form.append('reference_url_' + index, reference.url);
+  });
 
   let response;
   try {
@@ -166,7 +171,7 @@ async function requestImage(campaign, { aspectRatio, style, audience, message })
     bytes,
     mime,
     ext,
-    costUsd: estimateCampaignImageUsd(aspectRatio, 0),
+    costUsd: estimateCampaignImageUsd(aspectRatio, references.length),
   };
 }
 
@@ -201,7 +206,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     }
     const destinationPath = brief.destinationPath ||
       (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
-    const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief);
+    const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief, references);
     const tokensIn = 0;
     const tokensOut = 0;
     const id = crypto.randomUUID();

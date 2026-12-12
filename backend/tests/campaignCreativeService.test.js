@@ -17,19 +17,34 @@ const { assertCommercialAiActive } = require('../src/services/aiGuardService');
 const storage = require('../src/services/storageService');
 const {
   changeCampaignImage,
+  estimateCampaignImageUsd,
   generateCampaignImage,
   getCampaignImage,
   toPublicStudio,
 } = require('../src/services/campaignCreativeService');
 
-const brief = { aspectRatio: '9:16', style: 'workshop', audience: 'Dueños de impresoras 3D', message: 'Mantenimiento en el taller' };
-const actor = { actorId: 'admin-fixture', actorRole: 'admin' };
+const brief = {
+  aspectRatio: '4:5',
+  style: 'workshop',
+  audience: 'Dueños de impresoras 3D',
+  message: 'Repuestos hechos para el taller',
+  references: [{ kind: 'product', itemId: 'product-fixture', photoIndex: 0 }],
+};
+const actor = { actorId: 'admin-fixture', actorRole: 'admin', ip: '127.0.0.1' };
 const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const storagePath = 'supabase://private/fixture.png';
+const referenceBase = 'https://store-fixture.supabase.co/storage/v1/object/public/catalog-media/';
 
 function mockCampaign(studio = { images: [], selectedId: null }) {
   const campaign = {
-    id: 'campaign-fixture', name: 'Mantenimiento', objective: 'Ventas', status: 'APPROVED',
+    id: 'campaign-fixture',
+    slug: 'campana-fixture',
+    name: 'Repuestos a medida',
+    objective: 'Cotizaciones',
+    status: 'ACTIVA',
+    destination_path: '/cotizar',
+    tokens_used: 0,
+    cost_usd: 0,
     creative_assets: studio,
     update: jest.fn(async (fields) => Object.assign(campaign, fields)),
   };
@@ -37,111 +52,129 @@ function mockCampaign(studio = { images: [], selectedId: null }) {
   return campaign;
 }
 
+function imageResponse() {
+  return new Response(bytes, { status: 200, headers: { 'Content-Type': 'image/png' } });
+}
+
+function mockProduct() {
+  return jest.spyOn(Product3D, 'findOne').mockResolvedValue({
+    name: 'Pieza aprobada',
+    image_url: referenceBase + 'principal.png',
+    gallery_urls: [referenceBase + 'principal.png', referenceBase + 'detalle.png'],
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.replaceProperty(env, 'geminiApiKey', 'local-fixture-key');
-  jest.replaceProperty(env, 'geminiCampaignImageModel', 'imagen-fixture');
-  jest.replaceProperty(env, 'geminiCampaignImageEstimatedUsd', 0.035);
+  jest.replaceProperty(env, 'campaignImageWorkerUrl', 'https://worker-fixture.workers.dev');
+  jest.replaceProperty(env, 'campaignImageWorkerToken', 'worker-test-token');
+  jest.replaceProperty(env, 'campaignImageModel', '@cf/black-forest-labs/flux-2-klein-4b');
+  jest.replaceProperty(env, 'campaignImageInputTileUsd', 0.000059);
+  jest.replaceProperty(env, 'campaignImageOutputTileUsd', 0.000287);
+  jest.replaceProperty(env, 'supabaseUrl', 'https://store-fixture.supabase.co');
   jest.spyOn(sequelize, 'transaction').mockImplementation((fn) => fn({ LOCK: { UPDATE: 'UPDATE' } }));
   jest.spyOn(AiAgentLog, 'create').mockResolvedValue(null);
   storage.uploadPrivateFile.mockResolvedValue(storagePath);
   storage.readPrivateFile.mockResolvedValue(bytes);
+  storage.removePrivateFileQuietly.mockResolvedValue(undefined);
 });
 
 afterEach(() => jest.restoreAllMocks());
 
-test('crea una variante privada y reporta el consumo real del proveedor', async () => {
+test('manda las fotos aprobadas al modelo y registra el costo de entrada y salida', async () => {
   const campaign = mockCampaign();
-  safeExternalFetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => ({
-      modelVersion: 'imagen-fixture-v2',
-      candidates: [{ content: { parts: [{ inlineData: { data: bytes.toString('base64') } }] } }],
-      usageMetadata: { promptTokenCount: 65, totalTokenCount: 1185 },
-    }),
-  });
+  const productLookup = mockProduct();
+  const download = jest.spyOn(global, 'fetch').mockImplementation(async () => imageResponse());
+  safeExternalFetch.mockResolvedValueOnce(imageResponse());
 
-  const { studio, generatedId } = await generateCampaignImage(campaign.id, brief, actor);
+  const result = await generateCampaignImage(campaign.id, {
+    ...brief,
+    references: [
+      { kind: 'product', itemId: 'product-fixture', photoIndex: 0 },
+      { kind: 'product', itemId: 'product-fixture', photoIndex: 1 },
+      { kind: 'product', itemId: 'product-fixture', photoIndex: 0 },
+    ],
+  }, actor);
+
   const [requestUrl, options] = safeExternalFetch.mock.calls[0];
-  expect(requestUrl).toContain('/models/imagen-fixture:generateContent');
-  expect(options.headers['x-goog-api-key']).toBe('local-fixture-key');
-  expect(JSON.parse(options.body).generationConfig.imageConfig.aspectRatio).toBe('9:16');
-  expect(studio).toMatchObject({
-    selectedId: null,
-    brief: { audience: brief.audience, message: brief.message },
-    images: [{ id: generatedId, usage: { model: 'imagen-fixture-v2', tokensIn: 65, tokensOut: 1120, totalTokens: 1185, costEstimated: true } }],
-  });
-  expect(JSON.stringify(studio)).not.toContain(storagePath);
+  const form = options.body;
+  expect(requestUrl).toBe('https://worker-fixture.workers.dev');
+  expect(form).toBeInstanceOf(FormData);
+  expect(form.get('model')).toBe('@cf/black-forest-labs/flux-2-klein-4b');
+  expect(form.get('width')).toBe('1080');
+  expect(form.get('height')).toBe('1350');
+  expect(form.get('reference_url_0')).toBe(referenceBase + 'principal.png');
+  expect(form.get('reference_url_1')).toBe(referenceBase + 'detalle.png');
+  expect(form.get('prompt')).toContain('Las imágenes adjuntas son fotos reales aprobadas del catálogo');
+  expect(form.get('prompt')).toContain('Imagen 0: Pieza aprobada');
+  expect(productLookup).toHaveBeenCalledTimes(2);
+  expect(download.mock.calls.map(([url]) => url.href)).toEqual([
+    referenceBase + 'principal.png',
+    referenceBase + 'detalle.png',
+  ]);
+  expect(result.studio.images[0].referenceNames).toEqual(['Pieza aprobada']);
+  expect(result.studio.images[0].referencePhotos).toHaveLength(2);
+  expect(JSON.stringify(result.studio)).not.toContain(referenceBase);
+  expect(estimateCampaignImageUsd('4:5', 2)).toBe(0.002701);
+  expect(AiAgentLog.create).toHaveBeenCalledWith(
+    expect.objectContaining({ cost_usd: 0.002701, status: 'OK' }),
+    expect.anything()
+  );
   expect(campaign.creative_assets.images[0].storagePath).toBe(storagePath);
-  expect(AiAgentLog.create).toHaveBeenCalledWith(expect.objectContaining({ tokens_in: 65, tokens_out: 1120 }), expect.anything());
 });
 
-test('si Gemini no responde con imagen, conserva las variantes anteriores', async () => {
+test('si Cloudflare alcanza la cuota, no guarda una variante incompleta', async () => {
   const campaign = mockCampaign();
-  safeExternalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [] }) });
-  await expect(generateCampaignImage(campaign.id, brief, actor)).rejects.toMatchObject({ code: 'CAMPAIGN_IMAGE_UNAVAILABLE' });
+  mockProduct();
+  jest.spyOn(global, 'fetch').mockImplementation(async () => imageResponse());
+  safeExternalFetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'AI_DAILY_QUOTA_REACHED' }), {
+    status: 429,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+
+  await expect(generateCampaignImage(campaign.id, brief, actor))
+    .rejects.toMatchObject({ statusCode: 429, code: 'CAMPAIGN_IMAGE_PROVIDER_ERROR' });
   expect(storage.uploadPrivateFile).not.toHaveBeenCalled();
   expect(campaign.update).not.toHaveBeenCalled();
 });
 
-test('respeta la pausa comercial antes de llamar a Gemini', async () => {
+test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', async () => {
   const campaign = mockCampaign();
+  const productLookup = jest.spyOn(Product3D, 'findOne');
   assertCommercialAiActive.mockResolvedValueOnce(false);
-  await expect(generateCampaignImage(campaign.id, brief, actor)).rejects.toMatchObject({ code: 'CAMPAIGN_AI_UNAVAILABLE' });
+
+  await expect(generateCampaignImage(campaign.id, brief, actor))
+    .rejects.toMatchObject({ code: 'CAMPAIGN_AI_UNAVAILABLE' });
+  expect(productLookup).not.toHaveBeenCalled();
   expect(safeExternalFetch).not.toHaveBeenCalled();
 });
 
-test('permite seleccionar una imagen y descargar únicamente archivos de su campaña', async () => {
+test('limita la descarga y selección a variantes de la campaña y oculta las rutas privadas', async () => {
   const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath };
   const campaign = mockCampaign({ images: [image], selectedId: null });
+
   await expect(changeCampaignImage(campaign.id, image.id, 'select', actor))
     .resolves.toMatchObject({ studio: { selectedId: image.id } });
-  await expect(getCampaignImage(campaign.id, 'otra-imagen')).rejects.toMatchObject({ statusCode: 404 });
-  await expect(getCampaignImage(campaign.id, image.id)).resolves.toMatchObject({ buffer: bytes, mime: 'image/png' });
-  await expect(changeCampaignImage(campaign.id, image.id, 'discard', actor)).rejects.toMatchObject({ code: 'CAMPAIGN_IMAGE_SELECTED' });
+  await expect(getCampaignImage(campaign.id, 'another-campaign-image'))
+    .rejects.toMatchObject({ statusCode: 404 });
+  await expect(getCampaignImage(campaign.id, image.id))
+    .resolves.toMatchObject({ buffer: bytes, mime: 'image/png' });
+  await expect(changeCampaignImage(campaign.id, image.id, 'discard', actor))
+    .rejects.toMatchObject({ code: 'CAMPAIGN_IMAGE_SELECTED' });
   expect(toPublicStudio(campaign).images[0]).not.toHaveProperty('storagePath');
 });
 
-test('envía varias fotos del catálogo junto al texto y conserva sus nombres en la variante', async () => {
+test('rechaza referencias fuera del bucket público de catálogo antes de llamar al Worker', async () => {
   const campaign = mockCampaign();
-  const referenceBase = 'https://store-fixture.supabase.co/storage/v1/object/public/catalog-media/';
-  jest.replaceProperty(env, 'supabaseUrl', 'https://store-fixture.supabase.co');
-  const productLookup = jest.spyOn(Product3D, 'findOne').mockResolvedValue({
-    name: 'Pieza de referencia',
-    image_url: referenceBase + 'principal.png',
-    gallery_urls: [referenceBase + 'principal.png', referenceBase + 'lateral.png'],
-  });
-  const download = jest.spyOn(global, 'fetch').mockImplementation(async () => new Response(bytes));
-  safeExternalFetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { data: bytes.toString('base64') } }] } }] }),
-  });
-  const first = { kind: 'product', itemId: 'pieza', photoIndex: 0 };
-  const result = await generateCampaignImage(campaign.id, {
-    ...brief, references: [first, { ...first, photoIndex: 1 }, first],
-  }, actor);
-
-  expect(productLookup).toHaveBeenCalledWith({ where: { id: 'pieza', is_published: true } });
-  expect(download.mock.calls.map(([url]) => url.href)).toEqual([referenceBase + 'principal.png', referenceBase + 'lateral.png']);
-  const { contents } = JSON.parse(safeExternalFetch.mock.calls[0][1].body);
-  expect(contents[0].parts).toEqual([
-    { text: expect.stringContaining('referencia principal') },
-    { inlineData: { data: bytes.toString('base64'), mimeType: 'image/png' } },
-    { inlineData: { data: bytes.toString('base64'), mimeType: 'image/png' } },
-  ]);
-  expect(result.studio.images[0].referenceNames).toEqual(['Pieza de referencia']);
-});
-
-test('rechaza una referencia fuera del almacén del catálogo antes de llamar al proveedor', async () => {
-  const campaign = mockCampaign();
-  jest.replaceProperty(env, 'supabaseUrl', 'https://store-fixture.supabase.co');
   jest.spyOn(Product3D, 'findOne').mockResolvedValue({
-    name: 'Foto externa', image_url: 'https://other-fixture.supabase.co/photo.png',
+    name: 'Foto externa',
+    image_url: 'https://other-fixture.supabase.co/photo.png',
+    gallery_urls: [],
   });
   const download = jest.spyOn(global, 'fetch');
-  await expect(generateCampaignImage(campaign.id, {
-    ...brief, references: [{ kind: 'product', itemId: 'pieza', photoIndex: 0 }],
-  }, actor)).rejects.toMatchObject({ code: 'CAMPAIGN_REFERENCE_UNAVAILABLE' });
+
+  await expect(generateCampaignImage(campaign.id, brief, actor))
+    .rejects.toMatchObject({ code: 'CAMPAIGN_REFERENCE_UNAVAILABLE' });
   expect(download).not.toHaveBeenCalled();
   expect(safeExternalFetch).not.toHaveBeenCalled();
 });
