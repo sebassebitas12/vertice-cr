@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { fetchProducts, fetchSupplies } from '../../api/catalogApi';
-import type { CampaignPhotoReference } from '../../api/adminApi';
+import type { CampaignImageReferencePhoto, CampaignPhotoReference } from '../../api/adminApi';
 
 export interface ReferencePhoto extends CampaignPhotoReference {
   name: string;
@@ -9,38 +9,149 @@ export interface ReferencePhoto extends CampaignPhotoReference {
 }
 
 interface Props {
+  campaignId: string;
   selected: ReferencePhoto[];
   onChange: (photos: ReferencePhoto[]) => void;
   disabled: boolean;
+  restoreKey: string;
+  restoreReferences: CampaignImageReferencePhoto[];
+  restoreNames: string[];
 }
 
 function photoKey(photo: CampaignPhotoReference) {
   return [photo.kind, photo.itemId, photo.photoIndex].join(':');
 }
 
-export default function CampaignReferencePicker({ selected, onChange, disabled }: Props) {
+async function fetchCatalogReferencePhotos(): Promise<ReferencePhoto[]> {
+  const [products, supplies] = await Promise.all([fetchProducts(), fetchSupplies()]);
+  const items = [
+    ...products.items.map((item) => ({ ...item, kind: 'product' as const })),
+    ...supplies.items.map((item) => ({ ...item, kind: 'supply' as const })),
+  ];
+  return items.flatMap((item) =>
+    [...new Set([item.imageUrl, ...(item.galleryUrls || [])].filter((url): url is string => Boolean(url)))].map(
+      (url, photoIndex) => ({ url, name: item.name, kind: item.kind, itemId: item.id, photoIndex })
+    )
+  );
+}
+
+function restorePreviousPhotos(
+  available: ReferencePhoto[],
+  references: CampaignImageReferencePhoto[],
+  names: string[]
+) {
+  const restored: ReferencePhoto[] = [];
+  const seen = new Set<string>();
+
+  for (const reference of references) {
+    if (!reference.itemId || !Number.isInteger(reference.photoIndex)) continue;
+    const match = available.find((photo) =>
+      photo.kind === reference.kind &&
+      photo.itemId === reference.itemId &&
+      photo.photoIndex === reference.photoIndex
+    );
+    if (!match) continue;
+    const key = photoKey(match);
+    if (!seen.has(key)) {
+      restored.push(match);
+      seen.add(key);
+    }
+  }
+
+  for (const name of names) {
+    if (restored.length >= 3) break;
+    const match = available.find((photo) => photo.name === name && photo.photoIndex === 0)
+      || available.find((photo) => photo.name === name);
+    if (!match) continue;
+    const key = photoKey(match);
+    if (!seen.has(key)) {
+      restored.push(match);
+      seen.add(key);
+    }
+  }
+
+  return restored.slice(0, 3);
+}
+
+export default function CampaignReferencePicker({
+  campaignId,
+  selected,
+  onChange,
+  disabled,
+  restoreKey,
+  restoreReferences,
+  restoreNames,
+}: Props) {
   const [photos, setPhotos] = useState<ReferencePhoto[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(false);
+  const [recoveryState, setRecoveryState] = useState<{ key: string; message: string; error?: boolean } | null>(null);
+  const recoveredKey = useRef('');
+  const restoreSignature = JSON.stringify({ references: restoreReferences, names: restoreNames });
+  const recoveryKey = restoreKey + ':' + restoreSignature;
+  const recovery = recoveryState?.key === restoreKey ? recoveryState : null;
+  const restoring = Boolean(
+    restoreKey &&
+    !selected.length &&
+    (restoreNames.length > 0 || restoreReferences.length > 0) &&
+    !photos &&
+    !recovery
+  );
+
+  useEffect(() => {
+    if (!restoreKey || selected.length || recoveredKey.current === recoveryKey) return;
+    recoveredKey.current = recoveryKey;
+
+    const restoreData = JSON.parse(restoreSignature) as {
+      references: CampaignImageReferencePhoto[];
+      names: string[];
+    };
+    if (!restoreData.references.length && !restoreData.names.length) return;
+
+    let cancelled = false;
+    const recover = async () => {
+      try {
+        const available = photos ?? await fetchCatalogReferencePhotos();
+        await Promise.resolve();
+        if (cancelled) return;
+        if (!photos) setPhotos(available);
+
+        const restored = restorePreviousPhotos(available, restoreData.references, restoreData.names);
+        const message = restored.length === 1
+          ? 'Recuperamos la foto del catálogo usada en esta variante.'
+          : restored.length > 1
+            ? 'Recuperamos las fotos del catálogo usadas en esta variante.'
+            : 'La foto anterior ya no está disponible en el catálogo. Elegí otra para generar el anuncio.';
+        if (restored.length) onChange(restored);
+        setRecoveryState({ key: restoreKey, message });
+      } catch {
+        if (!cancelled) {
+          setRecoveryState({
+            key: restoreKey,
+            message: 'No pudimos recuperar la foto anterior. Abrí el catálogo y elegí una foto.',
+            error: true,
+          });
+        }
+      }
+    };
+
+    void recover();
+    return () => {
+      cancelled = true;
+    };
+  }, [campaignId, restoreKey, recoveryKey, restoreSignature, selected.length, photos, onChange]);
 
   async function toggle() {
-    setOpen(!open);
-    if (open || photos || loading) return;
+    const nextOpen = !open;
+    setOpen(nextOpen);
+    if (!nextOpen || photos || loading || restoring) return;
+
     setLoading(true);
     setError(false);
     try {
-      const [products, supplies] = await Promise.all([fetchProducts(), fetchSupplies()]);
-      const items = [
-        ...products.items.map((item) => ({ ...item, kind: 'product' as const })),
-        ...supplies.items.map((item) => ({ ...item, kind: 'supply' as const })),
-      ];
-      setPhotos(items.flatMap((item) =>
-        [...new Set([item.imageUrl, ...(item.galleryUrls || [])].filter((url): url is string => Boolean(url)))].map(
-          (url, photoIndex) => ({ url, name: item.name, kind: item.kind, itemId: item.id, photoIndex })
-        )
-      ));
+      setPhotos(await fetchCatalogReferencePhotos());
     } catch {
       setError(true);
     } finally {
@@ -60,8 +171,9 @@ export default function CampaignReferencePicker({ selected, onChange, disabled }
       {selected.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {selected.map((photo) => (
-            <li key={photoKey(photo)} className="relative">
+            <li key={photoKey(photo)} className="relative w-20">
               <img src={photo.url} alt={photo.name} className="h-14 w-14 rounded-lg object-cover" />
+              <span className="block truncate text-[10px] text-[var(--text-secondary)]" title={photo.name}>{photo.name}</span>
               <button type="button" onClick={() => onChange(selected.filter((p) => photoKey(p) !== photoKey(photo)))} disabled={disabled}
                 aria-label={'Quitar foto de ' + photo.name} className="absolute right-0 top-0 rounded bg-black p-1 text-white">
                 <X className="h-3.5 w-3.5" />
@@ -70,6 +182,10 @@ export default function CampaignReferencePicker({ selected, onChange, disabled }
           ))}
         </ul>
       )}
+      {restoring && (
+        <p role="status" className="text-xs text-[var(--text-secondary)]">Buscando la foto anterior en el catálogo…</p>
+      )}
+      {recovery?.message && <p role={recovery.error ? 'alert' : 'status'} className="text-xs text-[var(--text-secondary)]">{recovery.message}</p>}
       <button type="button" disabled={disabled} aria-expanded={open} onClick={() => void toggle()} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm font-semibold">
         {open ? 'Cerrar catálogo' : 'Elegir fotos de referencia'}
       </button>

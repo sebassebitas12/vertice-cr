@@ -101,7 +101,13 @@ test('genera solo el fondo y guarda la foto aprobada como capa privada exacta', 
     compositionVersion: 2,
     destinationPath: '/cotizar',
     referenceNames: ['Estuche real del catálogo'],
-    referencePhotos: [{ index: 0, name: 'Estuche real del catálogo', kind: 'product' }],
+    referencePhotos: [{
+      index: 0,
+      name: 'Estuche real del catálogo',
+      kind: 'product',
+      itemId: '6fd19e26-3a5d-41e7-9da8-955cb99e1622',
+      photoIndex: 0,
+    }],
   });
   expect(JSON.stringify(result.studio)).not.toContain('storagePath');
   expect(AiAgentLog.create).toHaveBeenCalledTimes(1);
