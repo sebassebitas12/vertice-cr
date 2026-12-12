@@ -906,6 +906,8 @@ export interface CampaignImageReferencePhoto {
   index: number;
   name: string;
   kind: 'product' | 'supply';
+  itemId?: string;
+  photoIndex?: number;
 }
 
 export interface CampaignCreativeStudio {

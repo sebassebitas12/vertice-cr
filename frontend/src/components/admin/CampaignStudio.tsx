@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageReferenceUrl,
@@ -68,7 +68,14 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     ? destinationSelection.value
     : defaultDestination;
   const setDestinationPath = (value: CampaignImageDestination) => setDestinationSelection({ campaignId: campaign.id, value });
-  const [references, setReferences] = useState<ReferencePhoto[]>([]);
+  const [referenceSelection, setReferenceSelection] = useState<{ campaignId: string; photos: ReferencePhoto[] }>({
+    campaignId: campaign.id,
+    photos: [],
+  });
+  const references = referenceSelection.campaignId === campaign.id ? referenceSelection.photos : [];
+  const setReferences = useCallback((photos: ReferencePhoto[]) => {
+    setReferenceSelection({ campaignId: campaign.id, photos });
+  }, [campaign.id]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -358,7 +365,15 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
             <CustomSelect value={style} options={STYLES} onChange={(value) => setStyle(value as CampaignImageStyle)} ariaLabel="Estilo visual" />
           </div>
           {!archived && imageGenerationEnabled && (
-            <CampaignReferencePicker selected={references} onChange={setReferences} disabled={Boolean(working)} />
+            <CampaignReferencePicker
+              campaignId={campaign.id}
+              selected={references}
+              onChange={setReferences}
+              disabled={Boolean(working)}
+              restoreKey={current ? campaign.id + ':' + current.id : ''}
+              restoreReferences={current?.referencePhotos || []}
+              restoreNames={!currentReady ? current?.referenceNames || [] : []}
+            />
           )}
           <div className="grid gap-2">
             <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing || !references.length} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">

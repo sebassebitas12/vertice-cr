@@ -70,7 +70,9 @@ function toPublicStudio(campaign) {
       referenceNames,
       destinationPath,
       compositionVersion: compositionVersion || 1,
-      referencePhotos: (referencePhotos || []).map(({ name, kind }, index) => ({ index, name, kind })),
+      referencePhotos: (referencePhotos || []).map(({ name, kind, itemId, photoIndex }, index) => ({
+        index, name, kind, itemId, photoIndex,
+      })),
     })),
   };
 }
