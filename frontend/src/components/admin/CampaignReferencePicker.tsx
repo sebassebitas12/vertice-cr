@@ -94,6 +94,8 @@ export default function CampaignReferencePicker({
   const restoreSignature = JSON.stringify({ references: restoreReferences, names: restoreNames });
 
   useEffect(() => {
+    recoveredKey.current = '';
+    setLoading(false);
     setError(false);
     setRecoveryMessage('');
   }, [campaignId, restoreKey]);
