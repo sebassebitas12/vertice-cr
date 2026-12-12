@@ -98,7 +98,7 @@ async function requestImage({ aspectRatio, style }) {
     'Do not include any product, printed part, case, tool, machine, person, text, letter, number, logo, label, icon, badge, collage, watermark or foreground object.',
     'Premium commercial background photography, natural light, restrained contrast, no science-fiction effects and no extra objects.',
     directions[style],
-  ].filter(Boolean).join('\\n');
+  ].filter(Boolean).join('\n');
 
   const form = new FormData();
   form.append('model', env.campaignImageModel);
