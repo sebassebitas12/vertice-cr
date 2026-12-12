@@ -140,11 +140,12 @@ test('si Cloudflare alcanza la cuota, no guarda una variante incompleta', async 
 
 test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', async () => {
   const campaign = mockCampaign();
+  const productLookup = jest.spyOn(Product3D, 'findOne');
   assertCommercialAiActive.mockResolvedValueOnce(false);
 
   await expect(generateCampaignImage(campaign.id, brief, actor))
     .rejects.toMatchObject({ code: 'CAMPAIGN_AI_UNAVAILABLE' });
-  expect(Product3D.findOne).not.toHaveBeenCalled();
+  expect(productLookup).not.toHaveBeenCalled();
   expect(safeExternalFetch).not.toHaveBeenCalled();
 });
 
