@@ -81,7 +81,7 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-test('manda las fotos aprobadas al modelo y registra el costo de entrada y salida', async () => {
+test('compone las fotos reales aparte y genera un fondo sin enviar referencias al modelo', async () => {
   const campaign = mockCampaign();
   const productLookup = mockProduct();
   const download = jest.spyOn(global, 'fetch').mockImplementation(async () => imageResponse());
@@ -103,21 +103,27 @@ test('manda las fotos aprobadas al modelo y registra el costo de entrada y salid
   expect(form.get('model')).toBe('@cf/black-forest-labs/flux-2-klein-4b');
   expect(form.get('width')).toBe('1080');
   expect(form.get('height')).toBe('1350');
-  expect(form.get('reference_url_0')).toBe(referenceBase + 'principal.png');
-  expect(form.get('reference_url_1')).toBe(referenceBase + 'detalle.png');
-  expect(form.get('prompt')).toContain('Las imágenes adjuntas son fotos reales aprobadas del catálogo');
-  expect(form.get('prompt')).toContain('Imagen 0: Pieza aprobada');
+  expect(form.get('reference_url_0')).toBeNull();
+  expect(form.get('reference_url_1')).toBeNull();
+  expect(form.get('reference_url_2')).toBeNull();
+  expect(form.get('prompt')).toContain('La escena debe estar vacía');
+  expect(form.get('prompt')).not.toContain('Pieza aprobada');
   expect(productLookup).toHaveBeenCalledTimes(2);
   expect(download.mock.calls.map(([url]) => url.href)).toEqual([
     referenceBase + 'principal.png',
     referenceBase + 'detalle.png',
   ]);
   expect(result.studio.images[0].referenceNames).toEqual(['Pieza aprobada']);
+  expect(result.studio.images[0].compositionVersion).toBe(3);
   expect(result.studio.images[0].referencePhotos).toHaveLength(2);
   expect(JSON.stringify(result.studio)).not.toContain(referenceBase);
-  expect(estimateCampaignImageUsd('4:5', 2)).toBe(0.002701);
+  expect(estimateCampaignImageUsd('4:5')).toBe(0.002583);
   expect(AiAgentLog.create).toHaveBeenCalledWith(
-    expect.objectContaining({ cost_usd: 0.002701, status: 'OK' }),
+    expect.objectContaining({
+      cost_usd: 0.002583,
+      status: 'OK',
+      metadata: expect.objectContaining({ referencePhotosSentToProvider: false }),
+    }),
     expect.anything()
   );
   expect(campaign.creative_assets.images[0].storagePath).toBe(storagePath);
@@ -136,6 +142,7 @@ test('si Cloudflare alcanza la cuota, no guarda una variante incompleta', async 
     .rejects.toMatchObject({ statusCode: 429, code: 'CAMPAIGN_IMAGE_PROVIDER_ERROR' });
   expect(storage.uploadPrivateFile).not.toHaveBeenCalled();
   expect(campaign.update).not.toHaveBeenCalled();
+  expect(toPublicStudio(campaign).selectedId).toBeNull();
 });
 
 test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', async () => {
@@ -150,7 +157,7 @@ test('respeta la pausa comercial antes de consultar el catálogo o Cloudflare', 
 });
 
 test('limita la descarga y selección a variantes de la campaña y oculta las rutas privadas', async () => {
-  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath };
+  const image = { id: 'image-fixture', mime: 'image/png', ext: 'png', storagePath, compositionVersion: 3 };
   const campaign = mockCampaign({ images: [image], selectedId: null });
 
   await expect(changeCampaignImage(campaign.id, image.id, 'select', actor))
@@ -162,6 +169,15 @@ test('limita la descarga y selección a variantes de la campaña y oculta las ru
   await expect(changeCampaignImage(campaign.id, image.id, 'discard', actor))
     .rejects.toMatchObject({ code: 'CAMPAIGN_IMAGE_SELECTED' });
   expect(toPublicStudio(campaign).images[0]).not.toHaveProperty('storagePath');
+});
+
+test('no permite elegir una variante anterior que pudo inventar otra pieza', async () => {
+  const legacyImage = { id: 'legacy-image', compositionVersion: 2, storagePath };
+  const campaign = mockCampaign({ images: [legacyImage], selectedId: legacyImage.id });
+
+  await expect(changeCampaignImage(campaign.id, legacyImage.id, 'select', actor))
+    .rejects.toMatchObject({ statusCode: 409, code: 'CAMPAIGN_IMAGE_LEGACY' });
+  expect(campaign.update).not.toHaveBeenCalled();
 });
 
 test('rechaza referencias fuera del bucket público de catálogo antes de llamar al Worker', async () => {

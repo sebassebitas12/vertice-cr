@@ -104,16 +104,16 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         url: campaignImageReferenceUrl(campaign.id, current.id, photo.index),
       }))
     : [];
-  const currentReady = Boolean(current && current.compositionVersion === 2 && currentReferencePhotos.length);
+  const currentReady = Boolean(current && current.compositionVersion === 3 && currentReferencePhotos.length);
   const chosen = Boolean(current && current.id === studio.selectedId && currentReady);
   const imageRatioClass = current?.aspectRatio === '9:16'
     ? 'aspect-[9/16]'
     : current?.aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]';
   const productCardPosition = current?.aspectRatio === '9:16'
-    ? 'inset-x-[7%] top-[13%] bottom-[38%]'
+    ? 'inset-x-[14%] top-[18%] bottom-[44%]'
     : current?.aspectRatio === '1:1'
-      ? 'inset-x-[7%] top-[14%] bottom-[42%]'
-      : 'inset-x-[7%] top-[14%] bottom-[36%]';
+      ? 'inset-x-[13%] top-[12%] bottom-[47%]'
+      : 'inset-x-[13%] top-[14%] bottom-[45%]';
 
   async function handleGenerate() {
     setFeedback(null);
@@ -140,7 +140,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   async function handleDownload() {
     if (!current) return;
     if (!currentReady) {
-      setFeedback({ text: 'Esta variante anterior no incluye la foto real del catálogo. Generá una nueva antes de descargar.', error: true });
+      setFeedback({ text: 'Esta variante puede repetir la pieza en el fondo. Generá un anuncio nuevo antes de descargar.', error: true });
       return;
     }
     setFeedback(null);
@@ -204,7 +204,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">Vista previa del anuncio</h3>
-            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Imagen elegida' : current.id === studio.selectedId && !currentReady ? 'Anterior sin foto real' : 'Variante'}</span>}
+            {current && <span className={chosen ? 'badge-success' : 'badge-info'}>{chosen ? 'Anuncio elegido' : !currentReady ? 'Fondo anterior' : 'Variante'}</span>}
           </div>
           <article className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]">
             <div className="flex items-center gap-2.5 p-3">
@@ -221,23 +221,23 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                 />
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-[#161618]/95" />
                 {currentReady ? (
-                  <div className={'absolute rounded-2xl bg-[#f7f4ed] p-2.5 shadow-xl sm:p-4 ' + productCardPosition}>
+                  <div className={'absolute rounded-2xl border border-white/15 bg-[#1e1e22]/95 p-2.5 shadow-xl sm:p-4 ' + productCardPosition}>
                     {currentReferencePhotos.length === 1 ? (
                       <figure className="flex h-full min-h-0 flex-col gap-1.5">
                         <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                        <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-[#25252b] sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
+                        <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-white/90 sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
                       </figure>
                     ) : (
                       <div className="grid h-full min-h-0 grid-cols-[1.2fr_1fr] gap-2.5">
                         <figure className="flex min-h-0 flex-col gap-1.5">
                           <img src={currentReferencePhotos[0].url} alt={currentReferencePhotos[0].name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                          <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-[#25252b] sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
+                          <figcaption className="line-clamp-1 px-1 text-center text-[10px] font-semibold text-white/90 sm:text-xs">{currentReferencePhotos[0].name}</figcaption>
                         </figure>
                         <div className={'grid min-h-0 gap-2.5 ' + (currentReferencePhotos.length > 2 ? 'grid-rows-2' : 'grid-rows-1')}>
                           {currentReferencePhotos.slice(1).map((photo) => (
                             <figure key={photo.index} className="flex min-h-0 flex-col gap-1">
                               <img src={photo.url} alt={photo.name} className="min-h-0 w-full flex-1 rounded-lg object-contain" />
-                              <figcaption className="line-clamp-1 px-1 text-center text-[9px] font-semibold text-[#25252b] sm:text-[10px]">{photo.name}</figcaption>
+                              <figcaption className="line-clamp-1 px-1 text-center text-[9px] font-semibold text-white/90 sm:text-[10px]">{photo.name}</figcaption>
                             </figure>
                           ))}
                         </div>
@@ -245,9 +245,11 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     )}
                   </div>
                 ) : (
-                  <div className="absolute inset-4 grid place-content-center rounded-xl bg-[#161618]/90 p-4 text-center text-white">
-                        <p className="font-bold">Variante anterior</p>
-                        <p className="mt-1 text-xs">No muestra una foto real aprobada del catálogo. Generá una nueva para usarla en Meta Ads.</p>
+                  <div className="absolute inset-0 z-20 grid place-content-center bg-[#161618]/95 p-5 text-center text-white">
+                        <div className="max-w-sm">
+                          <p className="font-bold">Fondo anterior</p>
+                          <p className="mt-1 text-sm">Esta variante pudo inventar una segunda pieza. Generá un anuncio nuevo para usar un fondo vacío y la foto real del catálogo.</p>
+                        </div>
                       </div>
                     )}
                 <div className="absolute inset-x-4 top-4 flex items-center gap-2.5 sm:inset-x-6 sm:top-6">
@@ -298,7 +300,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     (current?.id === image.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--hairline)]')}
                 >
                   <img src={campaignImageUrl(campaign.id, image.id)} alt="" loading="lazy" className="h-11 w-11 rounded object-cover" />
-                  {image.id === studio.selectedId && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
+                  {image.id === studio.selectedId && image.compositionVersion === 3 && <Check className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[var(--bg-surface)] text-[var(--status-ok)]" />}
                 </button>
               ))}
             </div>
@@ -377,14 +379,14 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
           )}
           <div className="grid gap-2">
             <button type="button" disabled={archived || !imageGenerationEnabled || Boolean(working) || writing || !references.length} onClick={() => void handleGenerate()} className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold disabled:opacity-50">
-              <ImagePlus className="h-4 w-4" /> {working === 'generate' ? 'Generando imagen…' : current ? 'Generar otra imagen' : 'Generar imagen'}
+              <ImagePlus className="h-4 w-4" /> {working === 'generate' ? 'Preparando anuncio…' : current ? 'Generar otro anuncio' : 'Generar anuncio'}
             </button>
             <button type="button" disabled={archived || Boolean(working) || writing} onClick={() => void onWrite(brief)} className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold">
               <PenLine className="h-4 w-4" /> {writing ? 'Redactando…' : 'Redactar texto con Lucas'}
             </button>
           </div>
-          {!archived && imageGenerationEnabled && !references.length && (
-            <p className="text-xs text-[var(--text-secondary)]">Elegí al menos una foto real del catálogo. La IA hará solo el fondo; la pieza se incorporará sin alteraciones.</p>
+          {!archived && imageGenerationEnabled && (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Las fotos seleccionadas se incorporan intactas al anuncio. La IA genera solo un fondo vacío y no recibe esas fotos, para evitar que invente una segunda pieza.</p>
           )}
           {campaign.aiUsage ? (
             <div className="space-y-1">

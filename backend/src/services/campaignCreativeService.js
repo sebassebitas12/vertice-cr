@@ -14,9 +14,9 @@ const MAX_VARIANTS = 8;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
-  workshop: 'Fondo fotográfico de un taller de impresión 3D, con pared de concreto oscuro, superficies de trabajo vacías y luz cálida controlada.',
-  closeup: 'Fondo de estudio sobrio con superficie neutral, luz cálida lateral y profundidad de campo suave.',
-  context: 'Fondo de un espacio de trabajo costarricense limpio y acogedor, con decoración discreta y sin objetos protagonistas.',
+  workshop: 'Pared de concreto grafito y una mesa vacía, con luz cálida de taller desenfocada al fondo.',
+  closeup: 'Fondo de estudio grafito con luz cálida lateral y textura mate, sin sujeto protagonista.',
+  context: 'Interior costarricense vacío, cálido y desenfocado, con superficies despejadas.',
 };
 
 function isImageGenerationConfigured() {
@@ -24,8 +24,6 @@ function isImageGenerationConfigured() {
     env.campaignImageWorkerUrl &&
     env.campaignImageWorkerToken &&
     env.campaignImageModel &&
-    Number.isFinite(env.campaignImageInputTileUsd) &&
-    env.campaignImageInputTileUsd > 0 &&
     Number.isFinite(env.campaignImageOutputTileUsd) &&
     env.campaignImageOutputTileUsd > 0
   );
@@ -42,12 +40,10 @@ function getImageDimensions(aspectRatio) {
   return dimensions;
 }
 
-function estimateCampaignImageUsd(aspectRatio, referenceCount) {
+function estimateCampaignImageUsd(aspectRatio) {
   const { width, height } = getImageDimensions(aspectRatio);
   const outputTiles = Math.ceil(width / 512) * Math.ceil(height / 512);
-  const inputTiles = Math.max(0, Math.min(Number(referenceCount) || 0, 4));
-  const estimated = (inputTiles * env.campaignImageInputTileUsd) +
-    (outputTiles * env.campaignImageOutputTileUsd);
+  const estimated = outputTiles * env.campaignImageOutputTileUsd;
   return Math.round(estimated * 1e6) / 1e6;
 }
 
@@ -59,7 +55,9 @@ function readStudio(campaign) {
 function toPublicStudio(campaign) {
   const studio = readStudio(campaign);
   return {
-    selectedId: studio.selectedId,
+    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 3)
+      ? studio.selectedId
+      : null,
     brief: studio.brief,
     images: studio.images.map(({ id, aspectRatio, style, createdAt, usage, referenceNames, referencePhotos, destinationPath, compositionVersion }) => ({
       id,
@@ -89,24 +87,14 @@ function requireActiveCampaign(campaign) {
   }
 }
 
-async function requestImage(campaign, { aspectRatio, style, audience, message }, references) {
+async function requestImage({ aspectRatio, style }) {
   const dimensions = getImageDimensions(aspectRatio);
   const prompt = [
-    'Creá únicamente un fondo fotográfico para una pieza publicitaria de Vértice CR, un taller costarricense de impresión 3D.',
-
-    'Las imágenes adjuntas son fotos reales aprobadas del catálogo, en el mismo orden descrito abajo. Usalas como referencia visual para identificar la familia de pieza, colores, materiales, textura y contexto de uso.',
-    'No dibujés ni inventés una pieza parecida. La foto real exacta se compondrá después sobre el fondo. Creá un entorno fotográfico que armonice con las referencias y dejá espacio limpio para colocar la foto real sin taparla.',
-    'No agregués texto, precios, logotipos, marcas, etiquetas ni marcas de agua. El isotipo oficial naranja, el titular y el botón se incorporan después desde la interfaz.',
-    'Usá la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, acentos naranja #ff6a1f y luz cálida de taller real. Evitá fondos genéricos de IA, neón, robots o cerebros.',
-    'No presentés la imagen como prueba de un producto real, inventario, oferta, resultado garantizado o certificación.',
+    'Generá exclusivamente una fotografía de fondo para un anuncio de Vértice CR.',
+    'La escena debe estar vacía: únicamente paredes, luz y texturas de taller o estudio. No dibujés una pieza, producto, objeto, herramienta, impresora, rollo de filamento, cable, dispositivo, caja, texto, logo, etiqueta, número ni marca de agua.',
+    'No incluyás formas ni siluetas que parezcan un producto. El espacio central debe quedar despejado porque la foto real aprobada se coloca después, intacta y una sola vez, en la composición final.',
+    'Usá la identidad La Planta: carbón mate #161618, superficies #1e1e22 y #25252b, acento naranja #ff6a1f y luz cálida controlada. Fotografía comercial realista, sin neón ni estética genérica de IA.',
     directions[style],
-    'Orden de referencias: ' + references.map((reference, index) => 'Imagen ' + index + ': ' + reference.name).join('; '),
-    'Usá estos datos únicamente como contexto visual: ' + JSON.stringify({
-      campaign: campaign.name,
-      objective: campaign.objective,
-      audience,
-      message,
-    }),
   ].join('\n');
 
   const form = new FormData();
@@ -114,9 +102,6 @@ async function requestImage(campaign, { aspectRatio, style, audience, message },
   form.append('prompt', prompt);
   form.append('width', String(dimensions.width));
   form.append('height', String(dimensions.height));
-  references.forEach((reference, index) => {
-    form.append('reference_url_' + index, reference.url);
-  });
 
   let response;
   try {
@@ -171,7 +156,7 @@ async function requestImage(campaign, { aspectRatio, style, audience, message },
     bytes,
     mime,
     ext,
-    costUsd: estimateCampaignImageUsd(aspectRatio, references.length),
+    costUsd: estimateCampaignImageUsd(aspectRatio),
   };
 }
 
@@ -206,7 +191,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     }
     const destinationPath = brief.destinationPath ||
       (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
-    const { bytes, mime, ext, costUsd } = await requestImage(campaign, brief, references);
+    const { bytes, mime, ext, costUsd } = await requestImage(brief);
     const tokensIn = 0;
     const tokensOut = 0;
     const id = crypto.randomUUID();
@@ -224,7 +209,14 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
       steps_count: 1,
       latency_ms: Math.max(1, Date.now() - started),
       status: 'OK',
-      metadata: { creativeCampaignId: campaignId, creativeId: id, usageAvailable: false, costEstimated: true, imageProvider: 'cloudflare-workers-ai' },
+      metadata: {
+        creativeCampaignId: campaignId,
+        creativeId: id,
+        usageAvailable: false,
+        costEstimated: true,
+        imageProvider: 'cloudflare-workers-ai',
+        referencePhotosSentToProvider: false,
+      },
     };
     const storagePath = await storage.uploadPrivateFile({
       folder: 'campaign-creatives', buffer: bytes, contentType: mime, ext,
@@ -252,7 +244,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
       destinationPath,
-      compositionVersion: 2,
+      compositionVersion: 3,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
       referencePhotos,
@@ -318,6 +310,13 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
     const image = studio.images.find((entry) => entry.id === imageId);
     if (!image) throw new AppError('Imagen no encontrada en esta campaña.', 404, 'CAMPAIGN_IMAGE_NOT_FOUND');
     if (action === 'select') {
+      if (image.compositionVersion !== 3) {
+        throw new AppError(
+          'Esta variante puede repetir la pieza en el fondo. Generá un anuncio nuevo antes de elegirla.',
+          409,
+          'CAMPAIGN_IMAGE_LEGACY'
+        );
+      }
       studio.selectedId = imageId;
     } else {
       if (studio.selectedId === imageId) {

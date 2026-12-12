@@ -102,31 +102,37 @@ function drawProductBoard(
   photos: ImageBitmap[],
   names: string[],
   width: number,
+  height: number,
   scale: number,
   labelY: number
 ) {
   if (!photos.length) return;
-  const padding = 64 * scale;
-  const x = padding;
-  const y = 154 * scale;
-  const boardWidth = width - padding * 2;
-  const boardHeight = Math.max(220 * scale, labelY - y - 72 * scale);
-  const inset = 20 * scale;
-  const labelHeight = 26 * scale;
+  const horizontalInset = Math.round(width * 0.14);
+  const x = horizontalInset;
+  const ratio = height / width;
+  const y = Math.round(width * (ratio >= 1.6 ? 0.2 : ratio >= 1.2 ? 0.16 : 0.12));
+  const heightFactor = ratio >= 1.6 ? 0.46 : ratio >= 1.2 ? 0.4 : 0.39;
+  const boardWidth = width - horizontalInset * 2;
+  const boardHeight = Math.max(220 * scale, Math.min(Math.round(height * heightFactor), labelY - y - 64 * scale));
+  const inset = 18 * scale;
+  const labelHeight = 30 * scale;
 
   context.save();
-  context.shadowColor = 'rgba(0, 0, 0, 0.26)';
-  context.shadowBlur = 26 * scale;
-  context.shadowOffsetY = 10 * scale;
-  roundedRect(context, x, y, boardWidth, boardHeight, 26 * scale);
-  context.fillStyle = '#f7f4ed';
+  context.shadowColor = 'rgba(0, 0, 0, 0.32)';
+  context.shadowBlur = 28 * scale;
+  context.shadowOffsetY = 12 * scale;
+  roundedRect(context, x, y, boardWidth, boardHeight, 24 * scale);
+  context.fillStyle = '#1e1e22';
   context.fill();
+  context.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  context.lineWidth = 1.5 * scale;
+  context.stroke();
   context.restore();
 
   context.save();
-  roundedRect(context, x, y, boardWidth, boardHeight, 26 * scale);
+  roundedRect(context, x, y, boardWidth, boardHeight, 24 * scale);
   context.clip();
-  context.fillStyle = '#f7f4ed';
+  context.fillStyle = '#1e1e22';
   context.fillRect(x, y, boardWidth, boardHeight);
 
   if (photos.length === 1) {
@@ -134,7 +140,7 @@ function drawProductBoard(
     const imageX = x + (boardWidth - imageSize) / 2;
     const imageY = y + inset;
     drawContainedPhoto(context, photos[0], imageX, imageY, imageSize, imageSize, scale);
-    context.fillStyle = '#25252b';
+    context.fillStyle = '#ffffff';
     context.font = '600 ' + Math.round(20 * scale) + 'px Inter, sans-serif';
     context.textBaseline = 'middle';
     context.fillText(names[0] || 'Pieza del catálogo', x + inset, y + boardHeight - 25 * scale, boardWidth - inset * 2);
@@ -145,7 +151,7 @@ function drawProductBoard(
     const heroWidth = (innerWidth - gap) * 0.62;
     const sideWidth = innerWidth - heroWidth - gap;
     drawContainedPhoto(context, photos[0], x + inset, y + inset, heroWidth, innerHeight, scale);
-    context.fillStyle = '#25252b';
+    context.fillStyle = '#ffffff';
     context.font = '600 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
     context.textBaseline = 'middle';
     context.fillText(names[0] || 'Pieza principal', x + inset, y + boardHeight - 25 * scale, heroWidth);
@@ -155,7 +161,7 @@ function drawProductBoard(
     secondary.forEach((photo, index) => {
       const photoY = y + inset + index * (tileHeight + gap);
       drawContainedPhoto(context, photo, x + inset + heroWidth + gap, photoY, sideWidth, tileHeight, scale);
-      context.fillStyle = '#25252b';
+      context.fillStyle = '#ffffff';
       context.font = '600 ' + Math.round(15 * scale) + 'px Inter, sans-serif';
       context.textBaseline = 'bottom';
       context.fillText(names[index + 1] || 'Foto ' + (index + 2), x + inset + heroWidth + gap + 8 * scale, photoY + tileHeight - 8 * scale, sideWidth - 16 * scale);
@@ -220,7 +226,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
 
     const labelY = height - 475 * scale;
-    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, scale, labelY);
+    drawProductBoard(context, referenceBitmaps, input.referenceImages.map(({ name }) => name), width, height, scale, labelY);
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
     context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
