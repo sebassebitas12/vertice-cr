@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageUrl,
+  campaignImageReferenceUrl,
   changeCampaignImage,
   generateCampaignImage,
   type AdminCampaign,
@@ -102,9 +103,23 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     : campaign.metaKit.primaryText;
   const creativeDestinationUrl = getCreativeDestinationUrl(campaign, currentDestination);
   const currentReferencePhotos = current?.referencePhotos || [];
-  const currentReady = Boolean(current && current.compositionVersion === 6 && currentReferencePhotos.length);
-  const referencesMatchCurrent = references.length === currentReferencePhotos.length &&
-    currentReferencePhotos.every((saved) => references.some((selected) => sameReferencePhoto(saved, selected)));
+  const savedReferencePhotos: ReferencePhoto[] = current && current.compositionVersion === 6
+    ? currentReferencePhotos
+      .filter((saved) => typeof saved.itemId === 'string' && Number.isInteger(saved.photoIndex))
+      .map((saved) => ({
+        kind: saved.kind,
+        itemId: saved.itemId as string,
+        photoIndex: saved.photoIndex as number,
+        name: saved.name,
+        url: campaignImageReferenceUrl(campaign.id, current.id, saved.index),
+      }))
+    : [];
+  const currentReady = Boolean(
+    current && current.compositionVersion === 6 && savedReferencePhotos.length > 0 &&
+    savedReferencePhotos.length === currentReferencePhotos.length
+  );
+  const referencesMatchCurrent = references.length === savedReferencePhotos.length &&
+    savedReferencePhotos.every((saved) => references.some((selected) => sameReferencePhoto(saved, selected)));
   const currentCompositeReady = currentReady && referencesMatchCurrent;
   const chosen = Boolean(current && current.id === studio.selectedId && currentCompositeReady);
   useEffect(() => {
@@ -154,7 +169,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     try {
       const { blob, width, height } = await composeCampaignAdPng({
         imageUrl: campaignImageUrl(campaign.id, current.id),
-        productPhotos: references.map(({ url, name }) => ({ url, name })),
+        productPhotos: savedReferencePhotos.map(({ url, name }) => ({ url, name })),
         aspectRatio: current.aspectRatio,
         headline: creativeHeadline,
         description: creativeDescription,
@@ -230,11 +245,11 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                   <div className="absolute inset-x-[5%] top-[15%] bottom-[32%] z-10 rounded-xl border border-white/20 bg-[#1e1e22]/95 p-2 shadow-2xl backdrop-blur">
                     <div className={references.length > 1 ? 'grid h-full min-h-0 grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] gap-2' : 'h-full min-h-0'}>
                       <div className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
-                        <img src={references[0]?.url} alt={references[0]?.name || 'Foto aprobada del producto'} className="h-full w-full object-contain" />
+                        <img src={savedReferencePhotos[0]?.url} alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'} className="h-full w-full object-contain" />
                       </div>
-                      {references.length > 1 && (
-                        <div className="grid min-h-0 gap-2" style={{ gridTemplateRows: 'repeat(' + (references.length - 1) + ', minmax(0, 1fr))' }}>
-                          {references.slice(1).map((photo) => (
+                      {savedReferencePhotos.length > 1 && (
+                        <div className="grid min-h-0 gap-2" style={{ gridTemplateRows: 'repeat(' + (savedReferencePhotos.length - 1) + ', minmax(0, 1fr))' }}>
+                          {savedReferencePhotos.slice(1).map((photo) => (
                             <div key={photo.kind + ':' + photo.itemId + ':' + photo.photoIndex} className="grid min-h-0 place-items-center overflow-hidden rounded-lg bg-[#25252b]">
                               <img src={photo.url} alt={photo.name} className="h-full w-full object-contain" />
                             </div>
@@ -381,6 +396,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
               onChange={setReferences}
               disabled={Boolean(working)}
               restoreKey={current ? campaign.id + ':' + current.id : ''}
+              restoreImageId={current?.id || ''}
               restoreReferences={current?.referencePhotos || []}
               restoreNames={!currentReady ? current?.referenceNames || [] : []}
             />
