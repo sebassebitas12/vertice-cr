@@ -57,7 +57,7 @@ function readStudio(campaign) {
 function toPublicStudio(campaign) {
   const studio = readStudio(campaign);
   return {
-    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 5)
+    selectedId: studio.images.some((image) => image.id === studio.selectedId && image.compositionVersion === 6)
       ? studio.selectedId
       : null,
     brief: studio.brief,
@@ -89,25 +89,14 @@ function requireActiveCampaign(campaign) {
   }
 }
 
-function promptHint(value, limit) {
-  return String(value || '').replace(/\s+/g, ' ').trim().slice(0, limit);
-}
-
-async function requestImage({ aspectRatio, style, references, campaignName, audience, message }) {
+async function requestImage({ aspectRatio, style }) {
   const dimensions = getImageDimensions(aspectRatio);
-  const productName = promptHint(references[0]?.name || campaignName, 120);
-  const audienceHint = promptHint(audience, 140);
-  const messageHint = promptHint(message, 240);
   const prompt = [
-    'Create a polished, photorealistic product advertisement image for a Costa Rican 3D printing workshop.',
-    'Use reference image 0 as the exact product being advertised. Any following reference images are additional views of that same single product.',
-    'Preserve the recognizable silhouette, proportions, colors, connectors, openings, and key details shown in the reference. Show one product only. Do not merge products, add extra copies, redesign the product, or invent functional details.',
-    'Stage the product as the clear hero, large and easy to recognize, in the upper two thirds of the frame. Use a real, restrained 3D printing workshop environment with soft depth of field, dark graphite materials, and a subtle warm orange accent light.',
-    'Keep the lower third darker, simple, and free of objects so campaign text can be added later. Do not draw any text, logo, letters, numbers, labels, watermark, or graphic badges.',
-    'Premium commercial product photography, clean composition, believable materials, strong subject separation, natural lens perspective. Avoid neon, sci-fi effects, busy collages, extra products, floating parts, and generic AI motifs.',
-    productName ? 'Product identity: ' + productName + '.' : '',
-    audienceHint ? 'Intended audience for visual mood only: ' + audienceHint + '.' : '',
-    messageHint ? 'Campaign idea for visual mood only: ' + messageHint + '.' : '',
+    'Create a polished, photorealistic background plate for a Costa Rican 3D printing workshop advertisement.',
+    'The real approved catalog product photo is composited by the application after this background is generated. Generate an empty environment only; never recreate or depict the product.',
+    'Use a restrained dark graphite studio environment, soft depth of field and subtle warm orange edge lighting. Keep the central upper area low-detail and evenly lit for a real product photograph. Keep the lower third darker and clean for code-composed advertising text.',
+    'Do not include any product, printed part, case, tool, machine, person, text, letter, number, logo, label, icon, badge, collage, watermark or foreground object.',
+    'Premium commercial background photography, natural light, restrained contrast, no science-fiction effects and no extra objects.',
     directions[style],
   ].filter(Boolean).join('\n');
 
@@ -116,27 +105,6 @@ async function requestImage({ aspectRatio, style, references, campaignName, audi
   form.append('prompt', prompt);
   form.append('width', String(dimensions.width));
   form.append('height', String(dimensions.height));
-
-  for (const [index, reference] of references.entries()) {
-    let url;
-    try {
-      url = new URL(reference.url);
-    } catch {
-      throw new AppError(
-        'La foto de referencia debe estar publicada en el almacenamiento del catálogo para que la IA pueda usarla.',
-        422,
-        'CAMPAIGN_REFERENCE_URL_INVALID'
-      );
-    }
-    if (url.protocol !== 'https:') {
-      throw new AppError(
-        'La foto de referencia debe estar publicada en el almacenamiento seguro del catálogo.',
-        422,
-        'CAMPAIGN_REFERENCE_URL_INVALID'
-      );
-    }
-    form.append('reference_url_' + index, url.toString());
-  }
 
   let response;
   try {
@@ -191,7 +159,7 @@ async function requestImage({ aspectRatio, style, references, campaignName, audi
     bytes,
     mime,
     ext,
-    costUsd: estimateCampaignImageUsd(aspectRatio, references.length),
+    costUsd: estimateCampaignImageUsd(aspectRatio, 0),
   };
 }
 
@@ -255,9 +223,8 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const destinationPath = brief.destinationPath ||
       (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
     const { bytes, mime, ext, costUsd } = await requestImage({
-      ...brief,
-      references,
-      campaignName: campaign.name,
+      aspectRatio: brief.aspectRatio,
+      style: brief.style,
     });
     const tokensIn = 0;
     const tokensOut = 0;
@@ -282,7 +249,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
         usageAvailable: false,
         costEstimated: true,
         imageProvider: 'cloudflare-workers-ai',
-        referencePhotosSentToProvider: true,
+        referencePhotosSentToProvider: false,
       },
     };
     const storagePath = await storage.uploadPrivateFile({
@@ -311,7 +278,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const asset = {
       id, storagePath, mime, ext, aspectRatio: brief.aspectRatio, style: brief.style,
       destinationPath,
-      compositionVersion: 5,
+      compositionVersion: 6,
       createdAt: new Date().toISOString(),
       referenceNames: [...new Set(references.map(({ name }) => name))],
       referencePhotos,
@@ -377,9 +344,9 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
     const image = studio.images.find((entry) => entry.id === imageId);
     if (!image) throw new AppError('Imagen no encontrada en esta campaña.', 404, 'CAMPAIGN_IMAGE_NOT_FOUND');
     if (action === 'select') {
-      if (image.compositionVersion !== 5) {
+      if (image.compositionVersion !== 6) {
         throw new AppError(
-          'Esta variante se creó con la composición anterior. Generá un anuncio nuevo para usar las fotos como referencia.',
+          'Esta variante usa la composición anterior. Generá un anuncio nuevo para conservar intacta la foto real del producto.',
           409,
           'CAMPAIGN_IMAGE_LEGACY'
         );

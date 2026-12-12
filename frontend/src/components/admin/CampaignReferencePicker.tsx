@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { fetchProducts, fetchSupplies } from '../../api/catalogApi';
-import type { CampaignImageReferencePhoto, CampaignPhotoReference } from '../../api/adminApi';
+import { campaignImageReferenceUrl, type CampaignImageReferencePhoto, type CampaignPhotoReference } from '../../api/adminApi';
 
 export interface ReferencePhoto extends CampaignPhotoReference {
   name: string;
@@ -14,6 +14,7 @@ interface Props {
   onChange: (photos: ReferencePhoto[]) => void;
   disabled: boolean;
   restoreKey: string;
+  restoreImageId: string;
   restoreReferences: CampaignImageReferencePhoto[];
   restoreNames: string[];
 }
@@ -90,6 +91,7 @@ export default function CampaignReferencePicker({
   onChange,
   disabled,
   restoreKey,
+  restoreImageId,
   restoreReferences,
   restoreNames,
 }: Props) {
@@ -124,23 +126,39 @@ export default function CampaignReferencePicker({
     let cancelled = false;
     const recover = async () => {
       try {
-        const available = photos ?? await fetchCatalogReferencePhotos();
-        await Promise.resolve();
+        const savedPhotos: ReferencePhoto[] = restoreData.references
+          .filter((reference) => Boolean(reference.itemId) && Number.isInteger(reference.photoIndex) && Number.isInteger(reference.index))
+          .map((reference) => ({
+            kind: reference.kind,
+            itemId: reference.itemId as string,
+            photoIndex: reference.photoIndex as number,
+            name: reference.name,
+            url: campaignImageReferenceUrl(campaignId, restoreImageId, reference.index),
+          }));
+        let restored = savedPhotos;
+        if (!restored.length && restoreData.names.length) {
+          const available = photos ?? await fetchCatalogReferencePhotos();
+          await Promise.resolve();
+          if (cancelled) return;
+          if (!photos) setPhotos(available);
+          restored = restorePreviousPhotos(available, restoreData.references, restoreData.names);
+        }
         if (cancelled) return;
-        if (!photos) setPhotos(available);
-
-        const restored = restorePreviousPhotos(available, restoreData.references, restoreData.names);
         const previousSelectionMixed = new Set(restoreData.references
           .filter((reference) => reference.itemId)
           .map((reference) => [reference.kind, reference.itemId].join(':'))).size > 1 ||
           (!restoreData.references.length && new Set(restoreData.names.map((name) => name.trim()).filter(Boolean)).size > 1);
         const message = previousSelectionMixed
           ? 'La variante anterior mezclaba productos distintos. Elegí de nuevo un solo producto para crear el anuncio.'
+          : savedPhotos.length === restored.length && restored.length
+          ? restored.length === 1
+            ? 'Recuperamos la copia exacta de la foto usada en esta variante.'
+            : 'Recuperamos las copias exactas de las fotos usadas en esta variante.'
           : restored.length === 1
-          ? 'Recuperamos la foto del catálogo usada en esta variante.'
-          : restored.length > 1
-            ? 'Recuperamos las fotos del catálogo usadas en esta variante.'
-            : 'La foto anterior ya no está disponible en el catálogo. Elegí otra para generar el anuncio.';
+            ? 'Recuperamos la foto del catálogo usada en esta variante.'
+            : restored.length > 1
+              ? 'Recuperamos las fotos del catálogo usadas en esta variante.'
+              : 'La foto anterior ya no está disponible en el catálogo. Elegí otra para generar el anuncio.';
         if (restored.length) onChange(restored);
         setRecoveryState({ key: restoreKey, message });
       } catch {
@@ -158,7 +176,7 @@ export default function CampaignReferencePicker({
     return () => {
       cancelled = true;
     };
-  }, [campaignId, restoreKey, recoveryKey, restoreSignature, selected.length, photos, onChange]);
+  }, [campaignId, restoreImageId, restoreKey, recoveryKey, restoreSignature, selected.length, photos, onChange]);
 
   async function toggle() {
     const nextOpen = !open;

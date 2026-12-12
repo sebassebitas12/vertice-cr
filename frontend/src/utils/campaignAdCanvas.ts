@@ -6,8 +6,14 @@ const EXPORT_SIZES: Record<CampaignImageRatio, { width: number; height: number }
   '9:16': { width: 1080, height: 1920 },
 };
 
+interface CampaignAdProductPhoto {
+  url: string;
+  name: string;
+}
+
 interface CampaignAdArtworkInput {
   imageUrl: string;
+  productPhotos: CampaignAdProductPhoto[];
   aspectRatio: CampaignImageRatio;
   headline: string;
   description: string;
@@ -75,11 +81,100 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
   context.closePath();
 }
 
+function drawContainedImage(
+  context: CanvasRenderingContext2D,
+  image: ImageBitmap,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  padding: number
+) {
+  const availableWidth = Math.max(1, width - padding * 2);
+  const availableHeight = Math.max(1, height - padding * 2);
+  const ratio = Math.min(availableWidth / image.width, availableHeight / image.height);
+  const drawWidth = image.width * ratio;
+  const drawHeight = image.height * ratio;
+  context.drawImage(
+    image,
+    x + (width - drawWidth) / 2,
+    y + (height - drawHeight) / 2,
+    drawWidth,
+    drawHeight
+  );
+}
+
+function drawProductGallery(
+  context: CanvasRenderingContext2D,
+  photos: CampaignAdProductPhoto[],
+  images: ImageBitmap[],
+  width: number,
+  height: number,
+  scale: number
+) {
+  if (!photos.length || !images.length) return;
+  const x = 48 * scale;
+  const y = 164 * scale;
+  const cardWidth = width - x * 2;
+  const cardBottom = height - 432 * scale;
+  const cardHeight = cardBottom - y;
+  const radius = 22 * scale;
+  if (cardHeight <= 40 * scale) return;
+
+  roundedRect(context, x, y, cardWidth, cardHeight, radius);
+  context.fillStyle = '#1e1e22';
+  context.fill();
+  context.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  context.lineWidth = 2 * scale;
+  context.stroke();
+
+  const inset = 14 * scale;
+  const innerX = x + inset;
+  const innerY = y + inset;
+  const innerWidth = cardWidth - inset * 2;
+  const innerHeight = cardHeight - inset * 2;
+  const gap = 12 * scale;
+  const panelRadius = 14 * scale;
+
+  const drawPanel = (image: ImageBitmap, panelX: number, panelY: number, panelWidth: number, panelHeight: number) => {
+    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+    context.fillStyle = '#25252b';
+    context.fill();
+    context.save();
+    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+    context.clip();
+    drawContainedImage(context, image, panelX, panelY, panelWidth, panelHeight, 10 * scale);
+    context.restore();
+    context.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    context.lineWidth = 1.5 * scale;
+    roundedRect(context, panelX, panelY, panelWidth, panelHeight, panelRadius);
+    context.stroke();
+  };
+
+  if (images.length === 1) {
+    drawPanel(images[0], innerX, innerY, innerWidth, innerHeight);
+    return;
+  }
+
+  const mainWidth = innerWidth * 0.68;
+  const sideX = innerX + mainWidth + gap;
+  const sideWidth = innerWidth - mainWidth - gap;
+  drawPanel(images[0], innerX, innerY, mainWidth, innerHeight);
+  const sideCount = Math.min(images.length - 1, 2);
+  const sideHeight = (innerHeight - gap * (sideCount - 1)) / sideCount;
+  images.slice(1, 3).forEach((image, index) => {
+    drawPanel(image, sideX, innerY + index * (sideHeight + gap), sideWidth, sideHeight);
+  });
+}
+
 export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   const { width, height } = EXPORT_SIZES[input.aspectRatio];
-  const [image, logo] = await Promise.all([
+  const productPhotos = input.productPhotos.slice(0, 3);
+  if (!productPhotos.length) throw new Error('Elegí una foto aprobada del producto para componer el anuncio.');
+  const [image, logo, ...productImages] = await Promise.all([
     loadBitmap(input.imageUrl),
     loadBitmap('/brand/vertice-isotipo-v-flat.png'),
+    ...productPhotos.map((photo) => loadBitmap(photo.url)),
   ]);
 
   try {
@@ -128,6 +223,8 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.font = '700 ' + Math.round(32 * scale) + 'px "Chakra Petch", Inter, sans-serif';
     context.textBaseline = 'middle';
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
+
+    drawProductGallery(context, productPhotos, productImages, width, height, scale);
 
     const labelY = height - 400 * scale;
     context.textBaseline = 'alphabetic';
@@ -195,5 +292,6 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   } finally {
     image.close();
     logo.close();
+    productImages.forEach((productImage) => productImage.close());
   }
 }
