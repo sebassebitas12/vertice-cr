@@ -87,74 +87,66 @@ export default function CampaignReferencePicker({
   const [error, setError] = useState(false);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(false);
-  const [recoveryMessage, setRecoveryMessage] = useState('');
+  const [recoveryState, setRecoveryState] = useState<{ key: string; message: string; error?: boolean } | null>(null);
   const recoveredKey = useRef('');
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const restoreSignature = JSON.stringify({ references: restoreReferences, names: restoreNames });
+  const recoveryKey = restoreKey + ':' + restoreSignature;
+  const recovery = recoveryState?.key === restoreKey ? recoveryState : null;
+  const restoring = Boolean(
+    restoreKey &&
+    !selected.length &&
+    (restoreNames.length > 0 || restoreReferences.length > 0) &&
+    !photos &&
+    !recovery
+  );
 
   useEffect(() => {
-    recoveredKey.current = '';
-    setLoading(false);
-    setError(false);
-    setRecoveryMessage('');
-  }, [campaignId, restoreKey]);
+    if (!restoreKey || selected.length || recoveredKey.current === recoveryKey) return;
+    recoveredKey.current = recoveryKey;
 
-  useEffect(() => {
     const restoreData = JSON.parse(restoreSignature) as {
       references: CampaignImageReferencePhoto[];
       names: string[];
     };
-    if (
-      !restoreKey ||
-      selected.length ||
-      (!restoreData.references.length && !restoreData.names.length) ||
-      recoveredKey.current === restoreKey
-    ) return;
-
-    if (photos) {
-      const restored = restorePreviousPhotos(photos, restoreData.references, restoreData.names);
-      recoveredKey.current = restoreKey;
-      if (restored.length) {
-        onChangeRef.current(restored);
-        setRecoveryMessage(
-          restored.length === 1
-            ? 'Recuperamos la foto del catálogo usada en esta variante.'
-            : 'Recuperamos las fotos del catálogo usadas en esta variante.'
-        );
-      } else {
-        setRecoveryMessage('La foto anterior ya no está disponible en el catálogo. Elegí otra para generar el anuncio.');
-      }
-      return;
-    }
+    if (!restoreData.references.length && !restoreData.names.length) return;
 
     let cancelled = false;
-    setLoading(true);
-    setError(false);
-    void fetchCatalogReferencePhotos()
-      .then((loaded) => {
+    const recover = async () => {
+      try {
+        const available = photos ?? await fetchCatalogReferencePhotos();
+        await Promise.resolve();
         if (cancelled) return;
-        setPhotos(loaded);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError(true);
-          setRecoveryMessage('No pudimos recuperar la foto anterior. Abrí el catálogo y elegí una foto.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        if (!photos) setPhotos(available);
 
+        const restored = restorePreviousPhotos(available, restoreData.references, restoreData.names);
+        const message = restored.length === 1
+          ? 'Recuperamos la foto del catálogo usada en esta variante.'
+          : restored.length > 1
+            ? 'Recuperamos las fotos del catálogo usadas en esta variante.'
+            : 'La foto anterior ya no está disponible en el catálogo. Elegí otra para generar el anuncio.';
+        if (restored.length) onChange(restored);
+        setRecoveryState({ key: restoreKey, message });
+      } catch {
+        if (!cancelled) {
+          setRecoveryState({
+            key: restoreKey,
+            message: 'No pudimos recuperar la foto anterior. Abrí el catálogo y elegí una foto.',
+            error: true,
+          });
+        }
+      }
+    };
+
+    void recover();
     return () => {
       cancelled = true;
     };
-  }, [campaignId, restoreKey, restoreSignature, selected.length, photos]);
+  }, [campaignId, restoreKey, recoveryKey, restoreSignature, selected.length, photos, onChange]);
 
   async function toggle() {
     const nextOpen = !open;
     setOpen(nextOpen);
-    if (!nextOpen || photos || loading) return;
+    if (!nextOpen || photos || loading || restoring) return;
 
     setLoading(true);
     setError(false);
@@ -190,10 +182,10 @@ export default function CampaignReferencePicker({
           ))}
         </ul>
       )}
-      {loading && !open && selected.length === 0 && (restoreNames.length > 0 || restoreReferences.length > 0) && (
+      {restoring && (
         <p role="status" className="text-xs text-[var(--text-secondary)]">Buscando la foto anterior en el catálogo…</p>
       )}
-      {recoveryMessage && <p role="status" className="text-xs text-[var(--text-secondary)]">{recoveryMessage}</p>}
+      {recovery?.message && <p role={recovery.error ? 'alert' : 'status'} className="text-xs text-[var(--text-secondary)]">{recovery.message}</p>}
       <button type="button" disabled={disabled} aria-expanded={open} onClick={() => void toggle()} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm font-semibold">
         {open ? 'Cerrar catálogo' : 'Elegir fotos de referencia'}
       </button>
