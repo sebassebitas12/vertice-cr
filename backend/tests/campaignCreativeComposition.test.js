@@ -74,7 +74,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('genera el anuncio a partir de la foto aprobada y compone marca y textos en el navegador', async () => {
+test('genera un fondo vacio y guarda la foto aprobada aparte para componerla sin alteraciones', async () => {
   const campaign = setupCampaign();
   const result = await generateCampaignImage(campaign.id, {
     audience: '',
@@ -86,11 +86,11 @@ test('genera el anuncio a partir de la foto aprobada y compone marca y textos en
   }, { actorId: 'admin-fixture', actorRole: 'admin' });
 
   const form = safeExternalFetch.mock.calls[0][1].body;
-  expect([...form.keys()]).toEqual(['model', 'prompt', 'width', 'height', 'reference_url_0']);
-  expect(form.get('reference_url_0')).toBe('https://catalog.example.test/real-product.png');
-  expect(form.get('prompt')).toContain('Create a polished, photorealistic product advertisement');
-  expect(form.get('prompt')).toContain('Use reference image 0 as the exact product');
-  expect(form.get('prompt')).toContain('Product identity: Estuche real del catálogo.');
+  expect([...form.keys()]).toEqual(['model', 'prompt', 'width', 'height']);
+  expect(form.get('prompt')).toContain('background plate');
+  expect(form.get('prompt')).toContain('Generate an empty environment only');
+  expect(form.get('prompt')).not.toContain('Product identity:');
+  expect(form.get('prompt')).not.toContain('Estuche real del catálogo');
   expect(form.get('prompt')).toContain('Keep the lower third darker');
   expect(storage.uploadPrivateFile).toHaveBeenCalledTimes(2);
   expect(storage.uploadPrivateFile.mock.calls[1][0]).toMatchObject({
@@ -100,7 +100,7 @@ test('genera el anuncio a partir de la foto aprobada y compone marca y textos en
     ext: 'png',
   });
   expect(result.studio.images[0]).toMatchObject({
-    compositionVersion: 5,
+    compositionVersion: 6,
     destinationPath: '/cotizar',
     referenceNames: ['Estuche real del catálogo'],
     referencePhotos: [{

@@ -72,6 +72,10 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
     ? destinationSelection.value
     : defaultDestination;
   const setDestinationPath = (value: CampaignImageDestination) => setDestinationSelection({ campaignId: campaign.id, value });
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const studio = campaign.creativeStudio;
+  const current = studio.images.find((image) => image.id === (previewId || studio.selectedId))
+    ?? studio.images[0];
   const [referenceSelection, setReferenceSelection] = useState<{
     campaignId: string;
     imageId: string | null;
@@ -88,13 +92,9 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const setReferences = useCallback((photos: ReferencePhoto[]) => {
     setReferenceSelection({ campaignId: campaign.id, imageId: current?.id || null, photos });
   }, [campaign.id, current?.id]);
-  const [previewId, setPreviewId] = useState<string | null>(null);
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
-  const studio = campaign.creativeStudio;
-  const current = studio.images.find((image) => image.id === (previewId || studio.selectedId))
-    ?? studio.images[0];
   const archived = campaign.status === 'FINALIZADA';
   const brief = { audience: audience.trim(), message: message.trim() };
   const currentDestination = current?.destinationPath || destinationPath;
