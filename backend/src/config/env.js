@@ -102,15 +102,15 @@ module.exports = {
   aiAdvisorMonthlyBudgetUsd: Number(
     process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15
   ),
-  n8nBaseUrl: (process.env.N8N_BASE_URL || '').replace(/\/+$/, ''),
+  n8nBaseUrl: (process.env.N8N_BASE_URL || '').trim().replace(/\/+$/, ''),
   n8nWebhookSecret:
-    process.env.N8N_WEBHOOK_SECRET ||
+    (process.env.N8N_WEBHOOK_SECRET || '').trim() ||
     crypto
       .createHmac('sha256', jwtRefreshSecret)
       .update('vertice-cr-n8n-webhook')
       .digest('hex'),
-  n8nWf01Url: process.env.N8N_WF01_URL || '',
-  n8nWf02Url: process.env.N8N_WF02_URL || '',
-  n8nWf03Url: process.env.N8N_WF03_URL || '',
+  n8nWf01Url: (process.env.N8N_WF01_URL || '').trim(),
+  n8nWf02Url: (process.env.N8N_WF02_URL || '').trim(),
+  n8nWf03Url: (process.env.N8N_WF03_URL || '').trim(),
   cookieSecure,
 };

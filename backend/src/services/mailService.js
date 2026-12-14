@@ -54,8 +54,11 @@ async function sendMail({ to, subject, text, html, devLabel, noBcc = true }) {
     if (res && res.deliveryState === 'SENT') {
       return { delivered: true, mode: 'n8n-wf01' };
     }
-  } catch {
-    // Fallback controlado a consola en desarrollo
+    // eslint-disable-next-line no-console
+    console.error(`[mail] WF-01 no entregó el correo de cuenta: ${res?.error || res?.deliveryState || 'sin detalle'}`);
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(`[mail] Error enviando correo de cuenta vía WF-01: ${err?.message || err}`);
   }
 
   if (process.env.NODE_ENV !== 'production') {

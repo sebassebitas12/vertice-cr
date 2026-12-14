@@ -99,7 +99,9 @@ async function sendSignedRequest(url, bodyObj, { workflowCode, eventId }) {
       ok: false,
       httpStatus: 0,
       responseSnippet: '',
-      error: err?.name === 'AbortError' ? 'Timeout conectando con n8n' : String(err?.message || 'Error de red'),
+      error: err?.name === 'AbortError'
+        ? 'Timeout conectando con n8n'
+        : `${String(err?.message || 'Error de red')}${err?.cause?.code ? ` (${err.cause.code})` : ''}`,
     };
   } finally {
     clearTimeout(timer);
