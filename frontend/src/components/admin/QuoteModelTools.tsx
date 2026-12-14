@@ -1,22 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Box, LoaderCircle, Send, Sparkles } from 'lucide-react';
-import AiUsageBadge from '../ui/AiUsageBadge';
+import { Box, LoaderCircle, Sparkles } from 'lucide-react';
 import CustomSelect from '../ui/CustomSelect';
 import {
-  askAdminQuoteModelAssistant,
   generateAdminQuoteModelPreview,
   type AdminQuoteAttachment,
-  type AiUsageInfo,
-  type QuoteModelChatTurn,
   type QuoteModelProvider,
   type QuoteModelDetail,
-  type QuoteModelPlan,
 } from '../../api/adminApi';
-
-interface ChatMessage extends QuoteModelChatTurn {
-  usage?: AiUsageInfo;
-  plan?: QuoteModelPlan | null;
-}
 
 interface QuoteModelToolsProps {
   requestId: string;
@@ -46,10 +36,6 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     totalTokens: number;
     gpuQuotaMaxSeconds: number;
   } | null>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
-  const [chatError, setChatError] = useState('');
 
   async function handleGenerate() {
     if (!sourceAttachmentId || !authorizationConfirmed || generating) return;
@@ -74,30 +60,6 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
       setGenerationError(error instanceof Error ? error.message : 'No se pudo generar la vista 3D.');
     } finally {
       setGenerating(false);
-    }
-  }
-
-  async function handleChatSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const message = chatInput.trim();
-    if (message.length < 2 || chatBusy) return;
-    setChatBusy(true);
-    setChatError('');
-    try {
-      const conversation = chatMessages
-        .map(({ role, content }) => ({ role, content: content.slice(0, 800) }))
-        .slice(-8);
-      const result = await askAdminQuoteModelAssistant(requestId, { message, conversation });
-      setChatMessages((previous) => [
-        ...previous,
-        { role: 'user', content: message },
-        { role: 'assistant', content: result.reply, usage: result.aiUsage, plan: result.generationPlan },
-      ]);
-      setChatInput('');
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'No se pudo consultar el asistente.');
-    } finally {
-      setChatBusy(false);
     }
   }
 
@@ -184,63 +146,6 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
             )}
           </div>
         )}
-        <div className="mt-4 border-t border-[var(--hairline)] pt-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-            <Sparkles className="h-4 w-4 text-[var(--accent)]" />
-            Asistente para preparar el modelo
-          </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-            Pedile al asistente una configuración para esta referencia. Podés aplicarla a la próxima generación. TRELLIS crea la forma a partir de la foto; revisá si hacen falta otras vistas.
-          </p>
-          <div className="mt-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] p-2.5">
-            {chatMessages.length === 0 && (
-              <p className="text-xs text-[var(--text-muted)]">
-                Ejemplo: «¿Qué medidas y vistas debería pedir para confirmar la parte trasera?»
-              </p>
-            )}
-            {chatMessages.map((message, index) => (
-              <div
-                key={index}
-                className={message.role === 'user'
-                  ? 'ml-5 rounded-lg bg-[var(--bg-elevated)] p-2.5 text-xs text-[var(--text-primary)]'
-                  : 'mr-3 rounded-lg border border-[var(--hairline)] p-2.5 text-xs text-[var(--text-secondary)]'}
-              >
-                <p className="whitespace-pre-wrap">{message.content}</p>
-                {message.plan && (
-                  <button type="button" disabled={generating} className="btn-ghost mt-2 rounded-lg px-2 py-1 text-xs"
-                    onClick={() => {
-                      if (!message.plan) return;
-                      setProvider(message.plan.provider);
-                      setDetail(message.plan.detail);
-                      setGenerationMessage('Ajustes del asistente aplicados a la próxima generación.');
-                    }}>
-                    Aplicar {message.plan.provider === 'trellis2' ? 'TRELLIS.2' : 'TRELLIS'} · {message.plan.detail === 'fast' ? 'Prueba rápida' : 'Más detalle'}
-                  </button>
-                )}
-                {message.usage && <div className="mt-1.5"><AiUsageBadge usage={message.usage} /></div>}
-              </div>
-            ))}
-          </div>
-          <form onSubmit={handleChatSubmit} className="mt-2 flex gap-2">
-            <input
-              value={chatInput}
-              onChange={(event) => setChatInput(event.target.value)}
-              maxLength={500}
-              placeholder="Preguntá por medidas o vistas faltantes"
-              aria-label="Mensaje al asistente de diseño"
-              className="min-w-0 flex-1 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="submit"
-              disabled={chatBusy || chatInput.trim().length < 2}
-              aria-label="Enviar mensaje al asistente"
-              className="inline-flex h-9 w-10 items-center justify-center rounded-lg bg-[var(--accent)] text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {chatBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            </button>
-          </form>
-          {chatError && <p role="alert" className="mt-2 text-xs text-red-400">{chatError}</p>}
-        </div>
       </section>
     </div>
   );
