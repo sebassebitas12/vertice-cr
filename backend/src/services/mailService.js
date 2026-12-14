@@ -80,22 +80,37 @@ function escHtml(v) {
 
 function renderVerticeEmail({ badge, title, introHtml, bodyHtml = '', ctaLabel = '', ctaUrl = '', footerNote = '', accent = '#ff6a1f' }) {
   const ctaBlock = ctaLabel && ctaUrl
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 6px"><tr><td style="border-radius:10px;background:${accent}"><a href="${escHtml(ctaUrl)}" style="display:inline-block;padding:15px 28px;font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px">${escHtml(ctaLabel)}</a></td></tr></table>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 6px"><tr><td><a class="v-btn" href="${escHtml(ctaUrl)}" style="display:inline-block;padding:15px 28px;background:${accent};font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;text-align:center">${escHtml(ctaLabel)}</a></td></tr></table>`
     : '';
-  return `<!DOCTYPE html><html lang="es"><body style="margin:0;padding:0;background:#f3f4f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;margin:0;padding:32px 16px;font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif">
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><style>
+@media only screen and (max-width:600px){
+  .v-outer{padding:12px 8px !important}
+  .v-card{border-radius:12px !important}
+  .v-head{padding:18px 20px !important}
+  .v-brand-cell,.v-badge-cell{display:block !important;width:100% !important;text-align:left !important}
+  .v-badge-cell{padding-top:10px !important}
+  .v-body{padding:24px 20px !important}
+  .v-foot{padding:18px 20px !important}
+  .v-h1{font-size:21px !important}
+  .v-kv-k,.v-kv-v{display:block !important;width:100% !important;text-align:left !important;box-sizing:border-box !important}
+  .v-kv-k{padding:10px 14px 2px !important;border-bottom:none !important;font-size:12px !important;text-transform:uppercase;letter-spacing:0.05em}
+  .v-kv-v{padding:0 14px 12px !important;font-size:15px !important;word-break:break-word}
+  .v-btn{display:block !important;width:100% !important;box-sizing:border-box !important;text-align:center !important}
+}
+</style></head><body style="margin:0;padding:0;background:#f3f4f6;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;margin:0;font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif">
   <tr>
-    <td align="center">
-      <table role="presentation" width="660" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:660px;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden">
+    <td class="v-outer" align="center" style="padding:32px 16px">
+      <table class="v-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:660px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden">
         <tr>
-          <td style="background:#161618;border-top:4px solid ${accent};padding:24px 36px">
+          <td class="v-head" style="background:#161618;border-top:4px solid ${accent};padding:24px 36px">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr>
-                <td valign="middle" style="text-align:left">
+                <td class="v-brand-cell" valign="middle" style="text-align:left">
                   <div style="font-size:22px;font-weight:800;letter-spacing:0.06em;color:#ffffff;line-height:1.1">VÉRTICE <span style="color:#ff6a1f">CR</span></div>
                   <div style="font-size:11px;font-weight:600;letter-spacing:0.12em;color:#a1a1aa;margin-top:4px;text-transform:uppercase">Taller de Impresión 3D · Costa Rica</div>
                 </td>
-                <td valign="middle" align="right" style="text-align:right">
+                <td class="v-badge-cell" valign="middle" align="right" style="text-align:right">
                   <span style="display:inline-block;background:#25252b;border:1px solid #3f3f46;color:#f4f4f5;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;padding:6px 12px;border-radius:999px">${escHtml(badge)}</span>
                 </td>
               </tr>
@@ -103,15 +118,15 @@ function renderVerticeEmail({ badge, title, introHtml, bodyHtml = '', ctaLabel =
           </td>
         </tr>
         <tr>
-          <td style="padding:34px 36px;color:#18181b">
-            <h1 style="margin:0 0 16px;font-size:25px;line-height:1.25;font-weight:800;color:#161618">${escHtml(title)}</h1>
+          <td class="v-body" style="padding:34px 36px;color:#18181b">
+            <h1 class="v-h1" style="margin:0 0 16px;font-size:25px;line-height:1.25;font-weight:800;color:#161618">${escHtml(title)}</h1>
             <div style="font-size:16px;line-height:1.65;color:#27272a">${introHtml}</div>
             ${bodyHtml}
             ${ctaBlock}
           </td>
         </tr>
         <tr>
-          <td style="background:#f9fafb;border-top:1px solid #e4e4e7;padding:22px 36px">
+          <td class="v-foot" style="background:#f9fafb;border-top:1px solid #e4e4e7;padding:22px 36px">
             <div style="font-size:13px;font-weight:700;color:#27272a">Vértice CR · Taller de Impresión 3D</div>
             <div style="font-size:13px;color:#52525b;margin-top:3px">Desamparados, San José, Costa Rica · <a href="https://vertice-cr.up.railway.app" style="color:#ff6a1f;text-decoration:none;font-weight:600">vertice-cr.up.railway.app</a></div>
             ${footerNote ? `<div style="font-size:12px;color:#71717a;margin-top:10px;line-height:1.5">${escHtml(footerNote)}</div>` : ''}
@@ -184,9 +199,9 @@ async function sendTeamInvitationEmail({ to, roleCode }) {
     title: 'Te dieron acceso al panel de taller',
     introHtml: `<p style="margin:0 0 14px">Fuiste invitado a formar parte del equipo operativo de <strong>Vértice CR</strong>.</p><p style="margin:0">Ingresá con tu cuenta de <strong>Google</strong> usando este mismo correo para activar tu acceso de inmediato.</p>`,
     bodyHtml: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;border:1px solid #e4e4e7;border-radius:10px">
-      <tr><td style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:14px;color:#52525b">Rol asignado</td><td align="right" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:15px;font-weight:700;color:#161618">${escHtml(roleLabel)}</td></tr>
-      <tr><td style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:14px;color:#52525b">Correo autorizado</td><td align="right" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:15px;font-weight:600;color:#161618">${escHtml(to)}</td></tr>
-      <tr><td style="padding:13px 18px;font-size:14px;color:#52525b">Vigencia de la invitación</td><td align="right" style="padding:13px 18px;font-size:15px;font-weight:600;color:#161618">48 horas</td></tr>
+      <tr><td class="v-kv-k" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:14px;color:#52525b">Rol asignado</td><td class="v-kv-v" align="right" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:15px;font-weight:700;color:#161618">${escHtml(roleLabel)}</td></tr>
+      <tr><td class="v-kv-k" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:14px;color:#52525b">Correo autorizado</td><td class="v-kv-v" align="right" style="padding:13px 18px;border-bottom:1px solid #e4e4e7;font-size:15px;font-weight:600;color:#161618;word-break:break-word">${escHtml(to)}</td></tr>
+      <tr><td class="v-kv-k" style="padding:13px 18px;font-size:14px;color:#52525b">Vigencia de la invitación</td><td class="v-kv-v" align="right" style="padding:13px 18px;font-size:15px;font-weight:600;color:#161618">48 horas</td></tr>
     </table>`,
     ctaLabel: 'Entrar al panel de Vértice CR',
     ctaUrl: loginLink,

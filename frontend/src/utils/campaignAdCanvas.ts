@@ -18,6 +18,7 @@ interface CampaignAdArtworkInput {
   headline: string;
   description: string;
   callToAction: string;
+  couponBadge?: string | null;
 }
 
 async function loadBitmap(url: string): Promise<ImageBitmap> {
@@ -125,17 +126,22 @@ function drawProductGallery(
   if (heroHeight <= 40 * scale) return;
 
   const drawPhoto = (image: ImageBitmap, photoX: number, photoY: number, photoWidth: number, photoHeight: number) => {
-    const radius = 14 * scale;
+    const radius = 16 * scale;
+    context.save();
+    context.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    context.shadowBlur = 26 * scale;
+    context.shadowOffsetY = 10 * scale;
     roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
-    context.fillStyle = '#25252b';
+    context.fillStyle = 'rgba(22, 22, 24, 0.48)';
     context.fill();
+    context.restore();
     context.save();
     roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
     context.clip();
-    drawContainedImage(context, image, photoX, photoY, photoWidth, photoHeight, 6 * scale);
+    drawContainedImage(context, image, photoX, photoY, photoWidth, photoHeight, 10 * scale);
     context.restore();
-    context.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    context.lineWidth = 1 * scale;
+    context.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    context.lineWidth = 1.5 * scale;
     roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
     context.stroke();
   };
@@ -208,6 +214,25 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.textBaseline = 'middle';
     context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
 
+    if (input.couponBadge && input.couponBadge.trim()) {
+      const badgeText = input.couponBadge.trim().toUpperCase();
+      context.font = '700 ' + Math.round(20 * scale) + 'px Inter, sans-serif';
+      const badgeTextW = context.measureText(badgeText).width;
+      const badgeH = 48 * scale;
+      const badgeW = Math.min(width * 0.48, badgeTextW + 34 * scale);
+      const badgeX = width - padding - badgeW;
+      const badgeY = 66 * scale;
+      roundedRect(context, badgeX, badgeY, badgeW, badgeH, 999);
+      context.fillStyle = 'rgba(22, 22, 24, 0.88)';
+      context.fill();
+      context.strokeStyle = '#ff6a1f';
+      context.lineWidth = 2 * scale;
+      context.stroke();
+      context.fillStyle = '#ffffff';
+      context.textBaseline = 'middle';
+      context.fillText(badgeText, badgeX + 17 * scale, badgeY + badgeH / 2, badgeW - 34 * scale);
+    }
+
     drawProductGallery(context, productPhotos, productImages, width, height, scale);
 
     const labelY = height - 418 * scale;
@@ -248,14 +273,14 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     context.font = '700 ' + Math.round(22 * scale) + 'px Inter, sans-serif';
     const buttonTextWidth = context.measureText(input.callToAction).width;
     const buttonHeight = 64 * scale;
-    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 48 * scale);
+    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 82 * scale);
     context.fillStyle = '#ff6a1f';
     roundedRect(context, padding, buttonY, buttonWidth, buttonHeight, 14 * scale);
     context.fill();
     context.fillStyle = '#ffffff';
     context.textBaseline = 'middle';
-    context.fillText(input.callToAction, padding + 22 * scale, buttonY + buttonHeight / 2);
-    const arrowX = padding + buttonWidth - 24 * scale;
+    context.fillText(input.callToAction, padding + 26 * scale, buttonY + buttonHeight / 2);
+    const arrowX = padding + buttonWidth - 28 * scale;
     context.strokeStyle = '#ffffff';
     context.lineWidth = 3 * scale;
     context.beginPath();

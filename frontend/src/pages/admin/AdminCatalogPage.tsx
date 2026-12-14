@@ -9,6 +9,7 @@ import {
   Edit3,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   SlidersHorizontal,
@@ -21,11 +22,13 @@ import {
   createAdminProduct,
   createAdminSupply,
   fetchAdminProducts,
+  fetchAdminQuestions,
   fetchAdminSupplies,
   fetchKardexMovements,
   generateAdminProductAiDraft,
   getKardexExportCsvUrl,
   KARDEX_REASONS,
+  moderateAdminQuestion,
   PRODUCT_CATEGORIES,
   recordKardexMovement,
   toggleAdminProductPublish,
@@ -34,17 +37,19 @@ import {
   uploadAdminCatalogImage,
   type AiUsageInfo,
   type AdminProduct,
+  type AdminProductQuestion,
   type AdminSuppliesResponse,
   type AdminSupply,
   type InventoryAssistantResponse,
   type KardexMovement,
   type KardexReasonCode,
+  type ProductFormSnapshot,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
-type CatalogTab = 'supplies' | 'products' | 'kardex';
+type CatalogTab = 'supplies' | 'products' | 'kardex' | 'questions';
 type StockFilter = 'all' | 'low' | 'critical' | 'ok';
 
 const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'Repuestos'] as const;
@@ -99,6 +104,10 @@ export default function AdminCatalogPage() {
   const [suppliesData, setSuppliesData] = useState<AdminSuppliesResponse | null>(null);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [kardex, setKardex] = useState<KardexMovement[]>([]);
+  const [questions, setQuestions] = useState<AdminProductQuestion[]>([]);
+  const [questionFilter, setQuestionFilter] = useState<'pending' | 'all'>('pending');
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+  const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -154,6 +163,13 @@ export default function AdminCatalogPage() {
   const [newEstHours, setNewEstHours] = useState(2);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [draftUsage, setDraftUsage] = useState<AiUsageInfo | null>(null);
+  const [newImageBase64, setNewImageBase64] = useState('');
+  const [newImageMime, setNewImageMime] = useState<'image/jpeg' | 'image/png' | 'image/webp' | undefined>(undefined);
+  const [productAiInput, setProductAiInput] = useState('');
+  const [productAiReply, setProductAiReply] = useState<string | null>(null);
+  const [productAiChanges, setProductAiChanges] = useState<Array<{ field: string; label: string; value: string }>>([]);
+  const [productPrevForm, setProductPrevForm] = useState<ProductFormSnapshot | null>(null);
+  const [productFlash, setProductFlash] = useState<Record<string, boolean>>({});
 
   // Panel AG-05 Bruno (Analista de Bodega)
   const [brunoOpen, setBrunoOpen] = useState(false);
@@ -164,14 +180,25 @@ export default function AdminCatalogPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, pRes, kRes] = await Promise.all([
+      const [sRes, pRes, kRes, qRes] = await Promise.all([
         fetchAdminSupplies(),
         fetchAdminProducts(),
         fetchKardexMovements(60),
+        fetchAdminQuestions(false).catch(() => ({ items: [] as AdminProductQuestion[] })),
       ]);
       setSuppliesData(sRes);
       setProducts(pRes.items);
       setKardex(kRes.items);
+      setQuestions(qRes.items);
+      setAnswerDrafts((prev) => {
+        const next = { ...prev };
+        for (const q of qRes.items) {
+          if (next[q.id] === undefined && q.answerText) {
+            next[q.id] = q.answerText;
+          }
+        }
+        return next;
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -189,6 +216,13 @@ export default function AdminCatalogPage() {
   const closeCreateModal = useCallback(() => {
     setCreateOpen(false);
     setDraftUsage(null);
+    setNewImageBase64('');
+    setNewImageMime(undefined);
+    setProductAiInput('');
+    setProductAiReply(null);
+    setProductAiChanges([]);
+    setProductPrevForm(null);
+    setProductFlash({});
     setModalError(null);
     setNewSku('');
     setNewName('');
@@ -425,12 +459,38 @@ export default function AdminCatalogPage() {
 
   const handleUploadImageFile = async (
     file: File | undefined,
-    onUrl: (url: string) => void
+    onUrl: (url: string) => void,
+    captureBase64 = false
   ) => {
     if (!file) return;
     setUploadingImage(true);
     setModalError(null);
     try {
+      if (captureBase64 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        // Redimensiona a 1280 px en JPEG para que una foto de celular no supere el límite del backend.
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error('No pudimos leer la imagen'));
+            el.src = objectUrl;
+          });
+          const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.naturalWidth * scale);
+          canvas.height = Math.round(img.naturalHeight * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('No pudimos procesar la imagen');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setNewImageBase64(canvas.toDataURL('image/jpeg', 0.85));
+          setNewImageMime('image/jpeg');
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      }
       const res = await uploadAdminCatalogImage(file);
       onUrl(res.imageUrl);
       setFeedback({ type: 'ok', text: 'Imagen subida correctamente.' });
@@ -441,31 +501,81 @@ export default function AdminCatalogPage() {
     }
   };
 
-  const handleAiFillProduct = async () => {
-    if (newName.trim().length < 2) {
+  const buildProductFormSnapshot = (): ProductFormSnapshot => ({
+    name: newName,
+    sku: newSku,
+    category: newCategory,
+    defaultPolymer: newPolymer,
+    description: newDescription,
+    estHours: newEstHours,
+    unitCostCrc: newCost,
+    basePriceCrc: newPrice,
+  });
+
+  const handleUndoProductAi = () => {
+    if (!productPrevForm) return;
+    setNewName(productPrevForm.name);
+    setNewSku(productPrevForm.sku);
+    setNewCategory(productPrevForm.category);
+    setNewPolymer(productPrevForm.defaultPolymer);
+    setNewDescription(productPrevForm.description);
+    setNewEstHours(productPrevForm.estHours);
+    setNewCost(productPrevForm.unitCostCrc);
+    setNewPrice(productPrevForm.basePriceCrc);
+    setProductPrevForm(null);
+    setProductAiChanges([]);
+    setProductAiReply('Se restauraron los datos anteriores del formulario.');
+    setProductFlash({});
+  };
+
+  const handleAiFillProduct = async (overrideInstruction?: string) => {
+    const instruction = (overrideInstruction ?? productAiInput).trim();
+    const hasPhoto = Boolean(newImageBase64 || newImageUrl.trim());
+    if (!hasPhoto && newName.trim().length < 2 && instruction.length < 2) {
       setModalError(
-        'Escribí primero el nombre de la pieza 3D para que la IA complete los detalles.'
+        'Subí una foto de la pieza o escribí un nombre o instrucción para que la IA prepare la ficha.'
       );
       return;
     }
     setAiDrafting(true);
     setModalError(null);
+    if (!overrideInstruction) setProductAiInput('');
     try {
-      const { draft, aiUsage } = await generateAdminProductAiDraft({
-        name: newName.trim(),
+      const prev = buildProductFormSnapshot();
+      const res = await generateAdminProductAiDraft({
+        name: newName.trim() || undefined,
         notes: newDescription.trim() || undefined,
+        instruction: instruction || undefined,
+        imageUrl: newImageUrl.trim() || undefined,
+        imageBase64: newImageBase64 || undefined,
+        imageMimeType: newImageMime,
+        currentForm: prev,
       });
-      setDraftUsage(aiUsage);
-      if (!newSku.trim()) setNewSku(draft.sku);
-      setNewCategory(draft.category);
-      setNewPolymer(draft.defaultPolymer);
-      setNewDescription(draft.description);
-      setNewEstHours(draft.estHours);
-      setNewCost(draft.unitCostCrc);
-      setNewPrice(draft.basePriceCrc);
+      setDraftUsage(res.aiUsage);
+      setProductAiReply(res.reply);
+      setProductAiChanges(res.appliedChanges || []);
+      const p = res.patch || {};
+      const keys = Object.keys(p);
+      if (keys.length > 0) {
+        setProductPrevForm(prev);
+        if (p.name !== undefined) setNewName(p.name);
+        if (p.sku !== undefined) setNewSku(p.sku);
+        if (p.category !== undefined) setNewCategory(p.category);
+        if (p.defaultPolymer !== undefined) setNewPolymer(p.defaultPolymer);
+        if (p.description !== undefined) setNewDescription(p.description);
+        if (p.estHours !== undefined) setNewEstHours(p.estHours);
+        if (p.unitCostCrc !== undefined) setNewCost(p.unitCostCrc);
+        if (p.basePriceCrc !== undefined) setNewPrice(p.basePriceCrc);
+        const flash: Record<string, boolean> = {};
+        for (const k of keys) flash[k] = true;
+        setProductFlash(flash);
+        window.setTimeout(() => setProductFlash({}), 3000);
+      }
       setFeedback({
         type: 'ok',
-        text: 'Ficha técnica completada. Revisá el precio y subí una foto si deseás.',
+        text: res.usedVision
+          ? 'La IA analizó la foto y preparó toda la ficha del producto.'
+          : 'Ficha actualizada con IA. Revisá los campos antes de crear.',
       });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA');
@@ -473,6 +583,9 @@ export default function AdminCatalogPage() {
       setAiDrafting(false);
     }
   };
+
+  const pRing = (key: string) =>
+    productFlash[key] ? 'ring-2 ring-[var(--accent)]/80 border-[var(--accent)]' : '';
 
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -576,6 +689,46 @@ export default function AdminCatalogPage() {
     }
   };
 
+  const pendingQuestionsCount = useMemo(
+    () => questions.filter((q) => !q.isPublished).length,
+    [questions]
+  );
+
+  const visibleQuestions = useMemo(
+    () => (questionFilter === 'pending' ? questions.filter((q) => !q.isPublished) : questions),
+    [questions, questionFilter]
+  );
+
+  const handleModerateQuestion = async (q: AdminProductQuestion, publish: boolean) => {
+    const answerText = (answerDrafts[q.id] ?? q.answerText ?? '').trim();
+    if (answerText.length < 3) {
+      setFeedback({
+        type: 'err',
+        text: 'Escribí una respuesta de al menos 3 caracteres antes de guardar.',
+      });
+      return;
+    }
+    setSavingQuestionId(q.id);
+    setFeedback(null);
+    try {
+      await moderateAdminQuestion(q.id, { answerText, isPublished: publish });
+      setFeedback({
+        type: 'ok',
+        text: publish
+          ? 'Respuesta guardada y publicada en la ficha del producto.'
+          : 'Respuesta guardada en borrador sin publicar.',
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos guardar la respuesta.',
+      });
+    } finally {
+      setSavingQuestionId(null);
+    }
+  };
+
   const headerCenter = (
     <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
       <button
@@ -610,6 +763,17 @@ export default function AdminCatalogPage() {
         }`}
       >
         Kardex
+      </button>
+      <button
+        type="button"
+        onClick={() => handleTabChange('questions')}
+        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+          tab === 'questions'
+            ? 'bg-[var(--accent)] text-white shadow-xs'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        Preguntas ({pendingQuestionsCount})
       </button>
     </div>
   );
@@ -1262,6 +1426,134 @@ export default function AdminCatalogPage() {
         </section>
       )}
 
+      {tab === 'questions' && (
+        <section className="matte-card rounded-2xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Preguntas de clientes en fichas de producto
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Toda consulta entra oculta hasta que el taller la responda y apruebe su publicación.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setQuestionFilter('pending')}
+                className={`rounded-full px-3 py-1 font-semibold transition ${
+                  questionFilter === 'pending'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Pendientes ({pendingQuestionsCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestionFilter('all')}
+                className={`rounded-full px-3 py-1 font-semibold transition ${
+                  questionFilter === 'all'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Todas ({questions.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {loading ? (
+              <div className="h-24 animate-pulse rounded-xl bg-[var(--bg-elevated)]" />
+            ) : visibleQuestions.length === 0 ? (
+              <p className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                {questionFilter === 'pending'
+                  ? 'No hay preguntas pendientes de moderación.'
+                  : 'Todavía no hay preguntas registradas en el catálogo.'}
+              </p>
+            ) : (
+              visibleQuestions.map((q) => {
+                const draft = answerDrafts[q.id] ?? q.answerText ?? '';
+                const saving = savingQuestionId === q.id;
+                return (
+                  <article
+                    key={q.id}
+                    className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--text-primary)]">
+                          {q.targetName || 'Producto del catálogo'}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {q.authorName} ·{' '}
+                          {new Date(q.createdAt).toLocaleString('es-CR', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <span className={q.isPublished ? 'badge-success' : 'badge-warn'}>
+                        {q.isPublished ? 'Publicada' : 'Pendiente'}
+                      </span>
+                    </div>
+
+                    <p className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]">
+                      {q.questionText}
+                    </p>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor={`answer-${q.id}`}
+                        className="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                      >
+                        Respuesta del taller <span className="text-[var(--accent)]">*</span>
+                      </label>
+                      <textarea
+                        id={`answer-${q.id}`}
+                        rows={2}
+                        maxLength={1200}
+                        value={draft}
+                        onChange={(e) =>
+                          setAnswerDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        placeholder="Escribí una respuesta clara para publicar en la ficha..."
+                        className="input-matte w-full resize-none rounded-xl px-3 py-2 text-xs"
+                      />
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleModerateQuestion(q, false)}
+                          className="btn-ghost rounded-xl border border-[var(--hairline)] px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Guardar oculta
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleModerateQuestion(q, true)}
+                          className="btn-accent rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                        >
+                          {saving
+                            ? 'Guardando...'
+                            : q.isPublished
+                            ? 'Actualizar publicada'
+                            : 'Responder y publicar'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Modal Ajustar stock (Kardex controlado) */}
       {adjustSupply && (
         <div
@@ -1794,38 +2086,6 @@ export default function AdminCatalogPage() {
 
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
 
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="block text-xs text-[var(--text-secondary)]">Nombre *</label>
-                {tab === 'products' && (
-                  <button
-                    type="button"
-                    disabled={aiDrafting}
-                    onClick={handleAiFillProduct}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
-                  >
-                    <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
-                    {aiDrafting ? 'Completando...' : 'Completar con IA'}
-                  </button>
-                )}
-              </div>
-              {draftUsage && tab === 'products' && (
-                <div className="mb-2"><AiUsageBadge usage={draftUsage} /></div>
-              )}
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={
-                  tab === 'products'
-                    ? 'Ej: Soporte de pared para controles PS5'
-                    : 'Ej: PETG Verde Olivo 1 kg'
-                }
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
-
             <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
               {newImageUrl ? (
                 <img
@@ -1839,29 +2099,125 @@ export default function AdminCatalogPage() {
                 </div>
               )}
               <div className="flex-1 space-y-1">
-                <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
-                  <Upload className="h-3 w-3 text-[var(--accent)]" />
-                  {uploadingImage
-                    ? 'Subiendo...'
-                    : tab === 'products'
-                    ? 'Subir foto de la pieza'
-                    : 'Subir foto del insumo'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    disabled={uploadingImage}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      handleUploadImageFile(f, setNewImageUrl);
-                    }}
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                    <Upload className="h-3 w-3 text-[var(--accent)]" />
+                    {uploadingImage
+                      ? 'Subiendo...'
+                      : tab === 'products'
+                      ? 'Subir foto de la pieza'
+                      : 'Subir foto del insumo'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        handleUploadImageFile(f, setNewImageUrl, tab === 'products');
+                      }}
+                    />
+                  </label>
+                  {tab === 'products' && (
+                    <button
+                      type="button"
+                      disabled={aiDrafting || uploadingImage}
+                      onClick={() => handleAiFillProduct('Analizá la foto y prepará toda la ficha del producto con precio realista para Costa Rica.')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                    >
+                      <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
+                      {aiDrafting ? 'Preparando...' : (newImageUrl ? 'Preparar todo desde foto' : 'Completar con IA')}
+                    </button>
+                  )}
+                </div>
                 <p className="text-[10px] text-[var(--text-muted)]">
-                  JPG, PNG o WEBP (se guarda en el catálogo público).
+                  {tab === 'products'
+                    ? 'Subí la foto y tocá "Preparar todo desde foto": la IA rellena nombre, categoría, material y precio.'
+                    : 'JPG, PNG o WEBP (se guarda en el catálogo público).'}
                 </p>
               </div>
+            </div>
+
+            {tab === 'products' && (
+              <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
+                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                    Pedile ajustes directos a la IA
+                  </span>
+                  {productPrevForm && (
+                    <button
+                      type="button"
+                      onClick={handleUndoProductAi}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" />
+                      Deshacer
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={600}
+                    disabled={aiDrafting}
+                    value={productAiInput}
+                    onChange={(e) => setProductAiInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAiFillProduct();
+                      }
+                    }}
+                    placeholder="Ej: Pasalo a ASA para exterior y dejalo en 13500"
+                    aria-label="Instrucción para el asistente de catálogo"
+                    className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={aiDrafting || (!productAiInput.trim() && !newImageUrl && newName.trim().length < 2)}
+                    onClick={() => handleAiFillProduct()}
+                    className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    {aiDrafting ? 'Aplicando…' : 'Aplicar'}
+                  </button>
+                </div>
+                {productAiReply && (
+                  <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                    <AiMarkdownText content={productAiReply} />
+                    {productAiChanges.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {productAiChanges.map((ch) => (
+                          <span
+                            key={`${ch.field}-${ch.value}`}
+                            className="inline-flex items-center rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
+                          >
+                            {ch.label}: {ch.value}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {draftUsage && <AiUsageBadge usage={draftUsage} />}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={
+                  tab === 'products'
+                    ? 'Ej: Soporte de pared para controles PS5'
+                    : 'Ej: PETG Verde Olivo 1 kg'
+                }
+                className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('name')}`}
+              />
             </div>
 
             {tab === 'products' ? (
@@ -1874,8 +2230,8 @@ export default function AdminCatalogPage() {
                   maxLength={1000}
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Escribí los detalles o tocá 'Completar con IA' arriba..."
-                  className="input-matte w-full resize-none rounded-xl px-3 py-2 text-xs"
+                  placeholder="Subí la foto arriba o escribí los detalles aquí..."
+                  className={`input-matte w-full resize-none rounded-xl px-3 py-2 text-xs ${pRing('description')}`}
                 />
               </div>
             ) : (
@@ -1912,11 +2268,11 @@ export default function AdminCatalogPage() {
                   value={newSku}
                   onChange={(e) => setNewSku(e.target.value)}
                   placeholder={tab === 'products' ? 'Auto-generado' : 'Ej: FIL-PETG-GRN'}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('sku')}`}
                 />
               </div>
               {(tab === 'products' || newSupplyType === 'FILAMENTO') && (
-                <div>
+                <div className={`rounded-xl ${pRing('defaultPolymer')}`}>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
                   <CustomSelect
                     value={newPolymer}
@@ -1941,7 +2297,7 @@ export default function AdminCatalogPage() {
                   min={0}
                   value={newCost}
                   onChange={(e) => setNewCost(Number(e.target.value) || 0)}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('unitCostCrc')}`}
                 />
               </div>
               <div>
@@ -1951,14 +2307,14 @@ export default function AdminCatalogPage() {
                   min={0}
                   value={newPrice}
                   onChange={(e) => setNewPrice(Number(e.target.value) || 0)}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('basePriceCrc')}`}
                 />
               </div>
             </div>
 
             {tab === 'products' ? (
               <div className="grid grid-cols-2 gap-2.5">
-                <div>
+                <div className={`rounded-xl ${pRing('category')}`}>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Categoría *</label>
                   <CustomSelect
                     value={newCategory}
@@ -1974,7 +2330,7 @@ export default function AdminCatalogPage() {
                     step={0.1}
                     value={newEstHours}
                     onChange={(e) => setNewEstHours(Number(e.target.value) || 1)}
-                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('estHours')}`}
                   />
                 </div>
               </div>

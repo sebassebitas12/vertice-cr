@@ -10,7 +10,12 @@ const { notifyQuoteReady, notifyQuoteRejected } = require('../services/quoteNoti
 const catalogService = require('../services/catalogService');
 const haciendaService = require('../services/haciendaService');
 const communityService = require('../services/communityService');
-const { estimateQuoteForWorkshop } = require('../services/aiQuoteEstimatorService');
+const {
+  estimateQuoteForWorkshop,
+  chatAndPatchQuoteForm,
+} = require('../services/aiQuoteEstimatorService');
+const { generateOrPatchCatalogProduct } = require('../services/aiCatalogDraftService');
+const { draftCampaignFormWithLucas } = require('../services/aiCampaignDraftService');
 const { runInventoryAssistant: runInventoryAssistantService } = require('../services/aiInventoryAnalystService');
 const n8nWebhookService = require('../services/n8nWebhookService');
 const supplierInvoiceService = require('../services/supplierInvoiceService');
@@ -354,153 +359,30 @@ async function uploadCatalogImage(req, res, next) {
 
 async function generateProductAiDraft(req, res, next) {
   try {
-    const startedAt = Date.now();
-    const { name, notes = '' } = req.body;
-    const env = require('../config/env');
-    const { safeExternalFetch } = require('../utils/ssrfGuard');
-    const categories = [
-      'Escritorio y Setup',
-      'Hogar y Decoración',
-      'Coleccionables y Gaming',
-      'Organización y Taller',
-      'Electrónica y Makers',
-      'Ciclismo, Auto y Acción',
-      'Accesorios y Llaveros',
-      'Repuestos Técnicos',
-    ];
-    const cleanText = `${name} ${notes}`.toLowerCase();
-    let fallbackCategory = 'Organización y Taller';
-    let fallbackPolymer = 'PLA+';
-    if (/gamer|ps5|xbox|control|switch|beyblade|figura|coleccion|gpu|headset/.test(cleanText)) {
-      fallbackCategory = 'Coleccionables y Gaming';
-    } else if (/maceta|lampara|florero|hogar|decoracion|sala|cuarto/.test(cleanText)) {
-      fallbackCategory = 'Hogar y Decoración';
-    } else if (/escritorio|setup|monitor|laptop|cable|mouse|audifono/.test(cleanText)) {
-      fallbackCategory = 'Escritorio y Setup';
-      fallbackPolymer = 'PETG';
-    } else if (/casco|moto|bici|auto|carro|exterior/.test(cleanText)) {
-      fallbackCategory = 'Ciclismo, Auto y Acción';
-      fallbackPolymer = 'ASA';
-    } else if (/raspberry|arduino|sensor|electronica|carcasa/.test(cleanText)) {
-      fallbackCategory = 'Electrónica y Makers';
-      fallbackPolymer = 'PETG';
-    } else if (/llavero|accesorio|funda/.test(cleanText)) {
-      fallbackCategory = 'Accesorios y Llaveros';
-    } else if (/repuesto|engranaje|soporte|tapa|broche/.test(cleanText)) {
-      fallbackCategory = 'Repuestos Técnicos';
-      fallbackPolymer = 'PETG';
-    }
+    const result = await generateOrPatchCatalogProduct({
+      name: req.body.name || '',
+      notes: req.body.notes || '',
+      instruction: req.body.instruction || '',
+      imageUrl: req.body.imageUrl || '',
+      imageBase64: req.body.imageBase64 || '',
+      imageMimeType: req.body.imageMimeType,
+      currentForm: req.body.currentForm || {},
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
 
-    const skuBase = name
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .toUpperCase()
-      .slice(0, 14);
-
-    const draft = {
-      sku: `P3D-${skuBase || 'PIEZA'}-${Date.now().toString().slice(-3)}`,
-      category: fallbackCategory,
-      defaultPolymer: fallbackPolymer,
-      description: `${name.trim()} impreso en 3D con acabado limpio en ${fallbackPolymer}. Ideal para uso diario, fabricado bajo pedido en nuestro taller de Desamparados, Costa Rica.`,
-      estHours: 2.5,
-      unitCostCrc: 4200,
-      basePriceCrc: 9500,
-    };
-    let usageLog = {
-      provider_model: 'deterministic-catalog-draft',
-      tokens_in: 0,
-      tokens_out: 0,
-      cost_usd: 0,
-    };
-
-    const {
-      assertCommercialAiActive,
-      isMonthlyAiBudgetAvailable,
-    } = require('../services/aiGuardService');
-    const [aiActive, budgetOk] = await Promise.all([
-      assertCommercialAiActive(),
-      isMonthlyAiBudgetAvailable(),
-    ]);
-
-    if (env.geminiApiKey && aiActive && budgetOk) {
-      try {
-        const modelName = env.geminiModel;
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          modelName
-        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-        const prompt = `Sos el asistente de catálogo de Vértice CR (taller de impresión 3D en Costa Rica).
-Generá la ficha comercial para la nueva pieza 3D: "${name}"${notes ? ` (detalles: ${notes})` : ''}.
-Elegí category EXCLUSIVAMENTE de esta lista exacta: ${categories.join(' | ')}.
-Elegí defaultPolymer EXCLUSIVAMENTE de: PLA+ | PETG | ASA | ABS | TPU.
-Escribí una descripción profesional, clara y concisa en español de Costa Rica (máximo 220 caracteres, sin jerga ni emojis).
-Devolvé EXCLUSIVAMENTE JSON válido:
-{"category":"...","defaultPolymer":"PLA+","description":"...","estHours":2.5,"unitCostCrc":4200,"basePriceCrc":9500}`;
-        const aiRes = await safeExternalFetch(
-          url,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.3 },
-            }),
-          },
-          12000
-        );
-        if (aiRes.ok) {
-          const data = await aiRes.json();
-          const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
-          usageLog = {
-            provider_model: data.modelVersion || modelName,
-            tokens_in: tokensIn,
-            tokens_out: tokensOut,
-            cost_usd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
-            metadata: { usageAvailable },
-          };
-          const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
-          const m = raw.match(/\{[\s\S]*\}/);
-          if (m) {
-            const parsed = JSON.parse(m[0]);
-            if (categories.includes(parsed.category)) draft.category = parsed.category;
-            if (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(parsed.defaultPolymer)) {
-              draft.defaultPolymer = parsed.defaultPolymer;
-            }
-            if (typeof parsed.description === 'string' && parsed.description.trim().length >= 15) {
-              draft.description = parsed.description.trim().slice(0, 400);
-            }
-            if (Number(parsed.estHours) > 0.2 && Number(parsed.estHours) <= 48) {
-              draft.estHours = Number(Number(parsed.estHours).toFixed(1));
-            }
-            if (Number(parsed.unitCostCrc) >= 500) {
-              draft.unitCostCrc = Math.round(Number(parsed.unitCostCrc));
-            }
-            if (Number(parsed.basePriceCrc) >= 1500) {
-              draft.basePriceCrc = Math.ceil(Number(parsed.basePriceCrc) / 100) * 100;
-            }
-          }
-        }
-      } catch {
-        // Usa fallback técnico limpio
-      }
-    }
-
-    if (usageLog.metadata) {
-      const { actorId, actorRole } = actorCtx(req);
-      await AiAgentLog.create({
-        ...usageLog,
-        agent_code: 'CATALOG-DRAFT',
-        user_id: actorId,
-        user_role: actorRole,
-        input_summary: 'Solicitud de borrador de ficha de catálogo',
-        output_summary: 'Respuesta del asistente de catálogo',
-        latency_ms: Date.now() - startedAt,
-        status: 'OK',
-      });
-    }
-
-    res.status(200).json({ draft, aiUsage: getLoggedAiUsage(usageLog) });
+async function draftCampaignWithLucas(req, res, next) {
+  try {
+    const result = await draftCampaignFormWithLucas({
+      message: req.body.message,
+      currentForm: req.body.currentForm || {},
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
   } catch (err) {
     next(err);
   }
@@ -639,6 +521,21 @@ async function estimateQuoteWithAi(req, res, next) {
   try {
     const result = await estimateQuoteForWorkshop({
       quoteRequestId: req.params.id,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function chatQuoteCalculatorWithAi(req, res, next) {
+  try {
+    const result = await chatAndPatchQuoteForm({
+      quoteRequestId: req.params.id,
+      message: req.body.message,
+      currentForm: req.body.currentForm || {},
+      conversation: req.body.conversation || [],
       ...actorCtx(req),
     });
     res.status(200).json(result);
@@ -1123,6 +1020,7 @@ module.exports = {
   listQuestions,
   moderateQuestion,
   estimateQuoteWithAi,
+  chatQuoteCalculatorWithAi,
   generateQuoteModelPreview,
   askQuoteModelAssistant,
   runInventoryAssistant,
@@ -1140,6 +1038,7 @@ module.exports = {
   toggleWeeklyReport,
   exportFinancialCsv,
   listCampaigns,
+  draftCampaignWithLucas,
   createCampaign,
   regenerateCampaignCopy,
   generateCampaignImage,

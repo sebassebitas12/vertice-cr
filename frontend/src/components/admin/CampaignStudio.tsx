@@ -95,17 +95,24 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
   const [working, setWorking] = useState<'generate' | 'select' | 'discard' | 'export' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [customHeadline, setCustomHeadline] = useState<{ campaignId: string; value: string } | null>(null);
+  const [customDesc, setCustomDesc] = useState<{ campaignId: string; value: string } | null>(null);
   const archived = campaign.status === 'FINALIZADA';
   const brief = { audience: audience.trim(), message: message.trim() };
   const currentDestination = current?.destinationPath || destinationPath;
   const storeDestination = currentDestination === '/cotizar' ? 'Cotizador' : 'Tienda';
   const creativeCallToAction = currentDestination === '/cotizar' ? 'Cotizá ahora' : 'Ver tienda';
-  const creativeHeadline = currentDestination === '/cotizar'
+  const defaultHeadline = currentDestination === '/cotizar'
     ? 'Cotizá tu pieza 3D a medida'
     : campaign.metaKit.headline || campaign.name;
-  const creativeDescription = currentDestination === '/cotizar'
+  const defaultDescription = currentDestination === '/cotizar'
     ? 'Subí una foto o un archivo 3D y contanos qué necesitás.'
     : campaign.metaKit.descriptionAndCta.split(/·\s*Botón:/i)[0].trim();
+  const creativeHeadline = customHeadline?.campaignId === campaign.id ? customHeadline.value : defaultHeadline;
+  const creativeDescription = customDesc?.campaignId === campaign.id ? customDesc.value : defaultDescription;
+  const couponBadge = campaign.couponCode && campaign.discountPct > 0
+    ? `CUPÓN ${campaign.couponCode} · ${campaign.discountPct} %`
+    : null;
   const creativePrimaryText = currentDestination === '/cotizar'
     ? '¿Necesitás un repuesto a medida? Subí una foto o un archivo 3D en el cotizador de Vértice CR. Revisamos tu solicitud y te enviamos el presupuesto.'
     : campaign.metaKit.primaryText;
@@ -177,6 +184,7 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
         headline: creativeHeadline,
         description: creativeDescription,
         callToAction: creativeCallToAction,
+        couponBadge,
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -272,9 +280,16 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
                     </div>
                   </div>
                 )}
-                <div className="absolute inset-x-4 top-4 flex items-center gap-2.5 sm:inset-x-6 sm:top-6">
-                  <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-9 w-9 object-contain sm:h-11 sm:w-11" />
-                  <span className="font-display text-sm font-bold text-white sm:text-base">Vértice CR</span>
+                <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2 sm:inset-x-6 sm:top-6">
+                  <div className="flex items-center gap-2.5">
+                    <img src="/brand/vertice-isotipo-v-flat.png" alt="" className="h-9 w-9 object-contain sm:h-11 sm:w-11" />
+                    <span className="font-display text-sm font-bold text-white sm:text-base">Vértice CR</span>
+                  </div>
+                  {couponBadge && (
+                    <span className="rounded-full border border-[#ff6a1f] bg-[#161618]/90 px-2.5 py-1 text-[10px] font-bold tracking-wide text-white sm:px-3 sm:text-xs">
+                      {couponBadge}
+                    </span>
+                  )}
                 </div>
                 <div className="absolute inset-x-4 bottom-4 space-y-2.5 sm:inset-x-6 sm:bottom-6 sm:space-y-3">
                   <p className="text-[10px] font-bold tracking-[0.16em] text-[#ff6a1f] sm:text-xs">IMPRESIÓN 3D A MEDIDA</p>
@@ -300,6 +315,29 @@ export default function CampaignStudio({ campaign, imageGenerationEnabled, writi
               <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold">{storeDestination}</span>
             </footer>
           </article>
+          {currentCompositeReady && (
+            <div className="space-y-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3">
+              <p className="text-[11px] font-bold text-[var(--text-primary)]">Ajustar texto del anuncio (sin gastar generación)</p>
+              <input
+                type="text"
+                maxLength={80}
+                value={creativeHeadline}
+                onChange={(e) => setCustomHeadline({ campaignId: campaign.id, value: e.target.value })}
+                placeholder="Titular principal sobre la imagen"
+                aria-label="Titular sobre la imagen"
+                className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs"
+              />
+              <input
+                type="text"
+                maxLength={140}
+                value={creativeDescription}
+                onChange={(e) => setCustomDesc({ campaignId: campaign.id, value: e.target.value })}
+                placeholder="Subtítulo corto sobre la imagen"
+                aria-label="Subtítulo sobre la imagen"
+                className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs"
+              />
+            </div>
+          )}
           {currentCompositeReady && (
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">El fondo lo generó la IA. Las fotos reales aprobadas del catálogo se colocan encima sin redibujar el producto; revisá que la foto y el texto se lean bien antes de descargar el anuncio.</p>
           )}

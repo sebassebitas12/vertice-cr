@@ -5,23 +5,29 @@ import {
   Copy,
   Megaphone,
   Plus,
+  RotateCcw,
+  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
 import {
   campaignImageUrl,
   createAdminCampaign,
+  draftAdminCampaignWithLucas,
   fetchAdminCampaigns,
   regenerateCampaignWithLucas,
   updateAdminCampaignStatus,
   type AdminCampaign,
   type AdminCampaignsResponse,
+  type AiUsageInfo,
   type CampaignBrief,
   type CampaignCreativeStudio,
+  type CampaignFormSnapshot,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CampaignStudio from '../../components/admin/CampaignStudio';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
+import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
@@ -70,6 +76,13 @@ export default function AdminCampaignsPage() {
   const [couponCode, setCouponCode] = useState('');
   const [discountPct, setDiscountPct] = useState(10);
   const [maxUses, setMaxUses] = useState('');
+  const [lucasInput, setLucasInput] = useState('');
+  const [lucasBusy, setLucasBusy] = useState(false);
+  const [lucasReply, setLucasReply] = useState<string | null>(null);
+  const [lucasChanges, setLucasChanges] = useState<Array<{ field: string; label: string; value: string }>>([]);
+  const [lucasUsage, setLucasUsage] = useState<AiUsageInfo | null>(null);
+  const [lucasPrevForm, setLucasPrevForm] = useState<CampaignFormSnapshot | null>(null);
+  const [campaignFlash, setCampaignFlash] = useState<Record<string, boolean>>({});
 
   const closeCreateModal = useCallback(() => {
     setCreateOpen(false);
@@ -81,7 +94,79 @@ export default function AdminCampaignsPage() {
     setCouponCode('');
     setDiscountPct(10);
     setMaxUses('');
+    setLucasInput('');
+    setLucasReply(null);
+    setLucasChanges([]);
+    setLucasUsage(null);
+    setLucasPrevForm(null);
+    setCampaignFlash({});
   }, []);
+
+  const buildCampaignSnapshot = (): CampaignFormSnapshot => ({
+    name,
+    destinationPath,
+    objective,
+    budgetCrc,
+    couponCode: couponCode.trim() || null,
+    discountPct,
+    maxUses: maxUses.trim() !== '' && Number(maxUses) >= 1 ? Math.round(Number(maxUses)) : null,
+  });
+
+  const handleUndoLucasDraft = () => {
+    if (!lucasPrevForm) return;
+    setName(lucasPrevForm.name);
+    setDestinationPath(lucasPrevForm.destinationPath);
+    setObjective(lucasPrevForm.objective);
+    setBudgetCrc(lucasPrevForm.budgetCrc);
+    setCouponCode(lucasPrevForm.couponCode || '');
+    setDiscountPct(lucasPrevForm.discountPct);
+    setMaxUses(lucasPrevForm.maxUses === null ? '' : String(lucasPrevForm.maxUses));
+    setLucasPrevForm(null);
+    setLucasChanges([]);
+    setLucasReply('Se restauraron los valores anteriores de la campaña.');
+    setCampaignFlash({});
+  };
+
+  const handleAskLucasDraft = async (overrideMessage?: string) => {
+    const msg = (overrideMessage ?? lucasInput).trim();
+    if (msg.length < 2 || lucasBusy) return;
+    setLucasBusy(true);
+    setModalError(null);
+    if (!overrideMessage) setLucasInput('');
+    try {
+      const prev = buildCampaignSnapshot();
+      const res = await draftAdminCampaignWithLucas({
+        message: msg,
+        currentForm: prev,
+      });
+      setLucasReply(res.reply);
+      setLucasChanges(res.appliedChanges || []);
+      setLucasUsage(res.aiUsage || null);
+      const p = res.patch || {};
+      const keys = Object.keys(p);
+      if (keys.length > 0) {
+        setLucasPrevForm(prev);
+        if (p.name !== undefined) setName(p.name);
+        if (p.destinationPath !== undefined) setDestinationPath(p.destinationPath);
+        if (p.objective !== undefined) setObjective(p.objective);
+        if (p.budgetCrc !== undefined) setBudgetCrc(p.budgetCrc);
+        if (p.couponCode !== undefined) setCouponCode(p.couponCode || '');
+        if (p.discountPct !== undefined) setDiscountPct(p.discountPct);
+        if (p.maxUses !== undefined) setMaxUses(p.maxUses === null ? '' : String(p.maxUses));
+        const flash: Record<string, boolean> = {};
+        for (const k of keys) flash[k] = true;
+        setCampaignFlash(flash);
+        window.setTimeout(() => setCampaignFlash({}), 3000);
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Lucas no pudo armar la campaña en este momento.');
+    } finally {
+      setLucasBusy(false);
+    }
+  };
+
+  const cRing = (key: string) =>
+    campaignFlash[key] ? 'ring-2 ring-[var(--accent)]/80 border-[var(--accent)]' : '';
 
   useEffect(() => {
     if (!createOpen) return;
@@ -570,7 +655,7 @@ export default function AdminCampaignsPage() {
         >
           <form
             onSubmit={handleCreateCampaign}
-            className="matte-card w-full max-w-md rounded-2xl p-5 space-y-3"
+            className="matte-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -580,6 +665,87 @@ export default function AdminCampaignsPage() {
               </button>
             </div>
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+
+            {/* Bot Lucas (AG-07) — rellena todas las casillas del modal */}
+            <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--bg-elevated)]/80 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Lucas IA · Armar campaña desde tu idea
+                </span>
+                {lucasPrevForm && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLucasDraft}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Deshacer
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ['Promo 15 % tienda', 'Armá una campaña de ventas en tienda con 15 % de descuento, cupón TIENDA15, tope de 30 usos y presupuesto 25 mil.'],
+                  ['Piezas a medida', 'Armá una campaña para cotizaciones 3D a medida sin cupón y presupuesto 30 mil.'],
+                ].map(([label, prompt]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={lucasBusy}
+                    onClick={() => handleAskLucasDraft(prompt)}
+                    className="rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]/60 hover:text-[var(--text-primary)] disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={600}
+                  disabled={lucasBusy}
+                  value={lucasInput}
+                  onChange={(e) => setLucasInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAskLucasDraft();
+                    }
+                  }}
+                  placeholder="Ej: Promo Día del Padre en organizadores, 15%, cupón PAPA15, 40 usos"
+                  aria-label="Instrucción para Lucas IA"
+                  className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={lucasBusy || lucasInput.trim().length < 2}
+                  onClick={() => handleAskLucasDraft()}
+                  className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                >
+                  {lucasBusy ? 'Armando…' : 'Aplicar'}
+                </button>
+              </div>
+              {lucasReply && (
+                <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                  <AiMarkdownText content={lucasReply} />
+                  {lucasChanges.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {lucasChanges.map((ch) => (
+                        <span
+                          key={`${ch.field}-${ch.value}`}
+                          className="inline-flex items-center rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
+                        >
+                          {ch.label}: {ch.value}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {lucasUsage && <AiUsageBadge usage={lucasUsage} />}
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                 Nombre de la campaña *
@@ -590,10 +756,10 @@ export default function AdminCampaignsPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej: Meta Ads · Repuestos 3D a medida"
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${cRing('name')}`}
               />
             </div>
-            <div>
+            <div className={`rounded-xl ${cRing('destinationPath')}`}>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                 ¿Qué vas a promocionar? *
               </label>
@@ -614,10 +780,10 @@ export default function AdminCampaignsPage() {
                   step={1000}
                   value={budgetCrc}
                   onChange={(e) => setBudgetCrc(Number(e.target.value) || 0)}
-                  className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${cRing('budgetCrc')}`}
                 />
               </div>
-              <div>
+              <div className={`rounded-xl ${cRing('objective')}`}>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Objetivo</label>
                 <CustomSelect
                   value={objective}
@@ -636,7 +802,7 @@ export default function AdminCampaignsPage() {
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                   placeholder="BIENVENIDA10"
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs font-mono"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-xs font-mono ${cRing('couponCode')}`}
                 />
               </div>
               <div>
@@ -649,7 +815,7 @@ export default function AdminCampaignsPage() {
                   max={80}
                   value={discountPct}
                   onChange={(e) => setDiscountPct(Number(e.target.value) || 0)}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-xs ${cRing('discountPct')}`}
                 />
               </div>
               <div>
@@ -662,7 +828,7 @@ export default function AdminCampaignsPage() {
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
                   placeholder="Sin límite"
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-xs"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-xs ${cRing('maxUses')}`}
                 />
               </div>
             </div>
