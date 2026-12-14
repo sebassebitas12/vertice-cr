@@ -167,7 +167,10 @@ test('WF-01 usa el correo del cliente y el del taller para recibos y solicitudes
   }
 
   expect(JSON.stringify(workflow)).not.toContain('sebasseb2109@gmail.com');
-  expect(workflow.nodes.every((node) => !node.parameters?.options?.bccList)).toBe(true);
+  // El BCC al taller es aprobado: solo puede salir de VERTICE_ADMIN_EMAIL, nunca de una dirección fija.
+  for (const node of workflow.nodes.filter((n) => n.parameters?.options?.bccList)) {
+    expect(JSON.stringify(node.parameters.options.bccList)).toContain('VERTICE_ADMIN_EMAIL');
+  }
 });
 
 test('el aviso de rechazo sale para el cliente con el motivo y el enlace a su solicitud', async () => {
