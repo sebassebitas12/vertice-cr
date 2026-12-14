@@ -12,6 +12,7 @@ import {
   Search,
   Send,
   Sparkles,
+  Upload,
   X,
   XCircle,
 } from 'lucide-react';
@@ -151,6 +152,7 @@ export default function AdminQuotesPage() {
   const [highlightedFields, setHighlightedFields] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [uploadingPreview, setUploadingPreview] = useState(false);
+  const [draggingGlb, setDraggingGlb] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -919,14 +921,57 @@ export default function AdminQuotesPage() {
                       onGenerated={(preview3d) => {
                         setQuotes((rows) => rows.map((row) => row.id === selected.id ? { ...row, preview3d } : row));
                       }} />
-                    <label className="block text-xs font-semibold">
-                      {selected.preview3d ? 'Reemplazar modelo GLB' : 'Adjuntar modelo GLB'}
-                      <input type="file" accept=".glb,model/gltf-binary" disabled={saving || uploadingPreview} onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = '';
-                        if (file) void handlePreviewUpload(selected.id, file);
-                      }} className="input-matte mt-1 block w-full rounded-lg px-2 py-2 text-xs" />
-                    </label>
+                    <div
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        if (!saving && !uploadingPreview) setDraggingGlb(true);
+                      }}
+                      onDragLeave={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                          setDraggingGlb(false);
+                        }
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        setDraggingGlb(false);
+                        if (saving || uploadingPreview) return;
+                        const file = event.dataTransfer.files?.[0];
+                        if (!file) return;
+                        if (!file.name.toLowerCase().endsWith('.glb')) {
+                          setFeedback({ type: 'err', text: 'Solo se admiten archivos .GLB para la vista 3D del taller.' });
+                          return;
+                        }
+                        void handlePreviewUpload(selected.id, file);
+                      }}
+                      className={`rounded-xl border-2 border-dashed p-3.5 text-center transition ${
+                        draggingGlb
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30'
+                          : 'border-[var(--hairline-strong)] bg-[var(--bg-elevated)]/60 hover:border-[var(--accent)]/60'
+                      } ${saving || uploadingPreview ? 'opacity-60' : ''}`}
+                    >
+                      <label className="flex cursor-pointer flex-col items-center gap-1.5">
+                        <Upload className="h-5 w-5 text-[var(--accent)]" />
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {selected.preview3d ? 'Reemplazar modelo GLB' : 'Adjuntar modelo GLB'}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {draggingGlb
+                            ? 'Soltá el archivo .GLB aquí para subirlo'
+                            : 'Arrastrá tu archivo .GLB aquí o hacé clic para buscarlo (máx. 15 MB)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".glb,model/gltf-binary"
+                          disabled={saving || uploadingPreview}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = '';
+                            if (file) void handlePreviewUpload(selected.id, file);
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
                     {uploadingPreview && <p role="status" className="text-xs">Guardando vista previa…</p>}
                   </div>
                 )}
