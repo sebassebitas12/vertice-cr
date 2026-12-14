@@ -548,6 +548,58 @@ export function estimateAdminQuoteWithAi(requestId: string) {
   });
 }
 
+export interface QuoteFormSnapshot {
+  polymer: 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU';
+  supplyId: string | null;
+  quantity: number;
+  weightGrams: number;
+  printHours: number;
+  wastePct: number;
+  cadFixedCrc: number;
+  marginPct: number;
+  validityDays: number;
+  manualTotalCrc: number | null;
+  clientNote: string;
+}
+
+export type QuoteFormPatch = Partial<QuoteFormSnapshot>;
+
+export interface QuoteAiChatResponse {
+  agentCode: string;
+  agentName: string;
+  usedLlm: boolean;
+  reply: string;
+  patch: QuoteFormPatch;
+  appliedChanges: Array<{
+    field: keyof QuoteFormSnapshot | string;
+    label: string;
+    value: string;
+  }>;
+  previewTotals: {
+    realCostCrc: number;
+    taxIvaCrc: number;
+    totalClientCrc: number;
+    netProfitCrc: number;
+    refUsd: number;
+  };
+  aiUsage?: AiUsageInfo;
+}
+
+export function chatAdminQuoteCalculatorWithAi(
+  requestId: string,
+  payload: {
+    message: string;
+    currentForm: QuoteFormSnapshot;
+    conversation?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }
+) {
+  return apiRequest<QuoteAiChatResponse>(`/admin/quotes/${requestId}/ai-chat`, {
+    method: 'POST',
+    timeoutMs: 30000,
+    body: JSON.stringify(payload),
+  });
+}
+
 export interface InventoryAssistantResponse {
   agentCode: string;
   agentName: string;
@@ -690,20 +742,37 @@ export function uploadAdminCatalogImage(file: File) {
   });
 }
 
-export function generateAdminProductAiDraft(payload: { name: string; notes?: string }) {
+export interface ProductFormSnapshot {
+  name: string;
+  sku: string;
+  category: string;
+  defaultPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+  description: string;
+  estHours: number;
+  unitCostCrc: number;
+  basePriceCrc: number;
+}
+
+export function generateAdminProductAiDraft(payload: {
+  name?: string;
+  notes?: string;
+  instruction?: string;
+  imageUrl?: string;
+  imageBase64?: string;
+  imageMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  currentForm?: Partial<ProductFormSnapshot>;
+}) {
   return apiRequest<{
     aiUsage: AiUsageInfo;
-    draft: {
-      sku: string;
-      category: string;
-      defaultPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
-      description: string;
-      estHours: number;
-      unitCostCrc: number;
-      basePriceCrc: number;
-    };
+    reply: string;
+    usedLlm: boolean;
+    usedVision: boolean;
+    patch: Partial<ProductFormSnapshot>;
+    appliedChanges: Array<{ field: string; label: string; value: string }>;
+    draft: ProductFormSnapshot;
   }>('/admin/products/ai-draft', {
     method: 'POST',
+    timeoutMs: 30000,
     body: JSON.stringify(payload),
   });
 }
@@ -969,6 +1038,35 @@ export interface AdminCampaignsResponse {
 
 export function fetchAdminCampaigns(tab: 'active' | 'coupons' | 'ended' = 'active') {
   return apiRequest<AdminCampaignsResponse>(`/admin/campaigns?tab=${tab}`);
+}
+
+export interface CampaignFormSnapshot {
+  name: string;
+  destinationPath: string;
+  objective: string;
+  budgetCrc: number;
+  couponCode: string | null;
+  discountPct: number;
+  maxUses: number | null;
+}
+
+export function draftAdminCampaignWithLucas(payload: {
+  message: string;
+  currentForm?: Partial<CampaignFormSnapshot>;
+}) {
+  return apiRequest<{
+    agentCode: string;
+    agentName: string;
+    usedLlm: boolean;
+    reply: string;
+    patch: Partial<CampaignFormSnapshot>;
+    appliedChanges: Array<{ field: string; label: string; value: string }>;
+    aiUsage?: AiUsageInfo;
+  }>('/admin/campaigns/ai-draft', {
+    method: 'POST',
+    timeoutMs: 30000,
+    body: JSON.stringify(payload),
+  });
 }
 
 export function createAdminCampaign(payload: {
@@ -1250,4 +1348,38 @@ export function retryAdminWebhook(logId: string) {
 
 export function getAuditExportCsvUrl(range = '30d') {
   return `/api/v1/admin/audit/export.csv?range=${encodeURIComponent(range)}`;
+}
+
+// Moderación de Preguntas de Clientes (Pantalla 04 -> Panel 12)
+export interface AdminProductQuestion {
+  id: string;
+  questionText: string;
+  answerText: string | null;
+  isPublished: boolean;
+  authorName: string;
+  targetName: string | null;
+  createdAt: string;
+  answeredAt: string | null;
+}
+
+export function fetchAdminQuestions(pendingOnly = false) {
+  return apiRequest<{ items: AdminProductQuestion[] }>(
+    `/admin/questions?pendingOnly=${pendingOnly ? 'true' : 'false'}`
+  );
+}
+
+export function moderateAdminQuestion(
+  questionId: string,
+  payload: { answerText: string; isPublished: boolean }
+) {
+  return apiRequest<{
+    id: string;
+    questionText: string;
+    answerText: string;
+    isPublished: boolean;
+    answeredAt: string;
+  }>(`/admin/questions/${encodeURIComponent(questionId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }

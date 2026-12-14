@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ChevronRight,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Sparkles,
@@ -15,10 +16,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  chatAdminQuoteCalculatorWithAi,
   fetchAdminOrders,
   estimateAdminQuoteWithAi,
   fetchAdminQuotes,
   QUOTE_QUEUE_FILTERS,
+  type QuoteAiChatResponse,
+  type QuoteFormPatch,
+  type QuoteFormSnapshot,
   type QuoteQueueTab,
   fetchAdminSupplies,
   getAdminQuoteAttachmentUrl,
@@ -32,6 +37,7 @@ import {
   type AdminOrder,
   type AdminQuoteRequest,
   type AdminSupply,
+  type AiUsageInfo,
   type QuoteAiEstimateResponse,
   type QuoteWorkshopRates,
 } from '../../api/adminApi';
@@ -122,9 +128,9 @@ export default function AdminQuotesPage() {
   const [quantityDraft, setQuantityDraft] = useState<string>('1');
   const [weightDraft, setWeightDraft] = useState<string>('58');
   const [hoursDraft, setHoursDraft] = useState<string>('2.4');
-  const [wasteDraft, setWasteDraft] = useState<string>('8');
+  const [wasteDraft, setWasteDraft] = useState<string>('10');
   const [cadDraft, setCadDraft] = useState<string>('0');
-  const [marginDraft, setMarginDraft] = useState<string>('55');
+  const [marginDraft, setMarginDraft] = useState<string>('35');
   const [validityDraft, setValidityDraft] = useState<string>('7');
   const [manualTotalInput, setManualTotalInput] = useState<string>('');
   const [clientNote, setClientNote] = useState<string>('');
@@ -133,6 +139,16 @@ export default function AdminQuotesPage() {
 
   const [aiEstimate, setAiEstimate] = useState<QuoteAiEstimateResponse | null>(null);
   const [estimating, setEstimating] = useState(false);
+  const [aiChatInput, setAiChatInput] = useState('');
+  const [aiChatBusy, setAiChatBusy] = useState(false);
+  const [aiChatTurns, setAiChatTurns] = useState<Array<{
+    role: 'user' | 'assistant';
+    content: string;
+    appliedChanges?: QuoteAiChatResponse['appliedChanges'];
+    aiUsage?: AiUsageInfo;
+  }>>([]);
+  const [aiPreviousForm, setAiPreviousForm] = useState<QuoteFormSnapshot | null>(null);
+  const [highlightedFields, setHighlightedFields] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [uploadingPreview, setUploadingPreview] = useState(false);
   const [showReject, setShowReject] = useState(false);
@@ -220,6 +236,10 @@ export default function AdminQuotesPage() {
   useEffect(() => {
     if (!selected) return;
     setAiEstimate(null);
+    setAiChatTurns([]);
+    setAiChatInput('');
+    setAiPreviousForm(null);
+    setHighlightedFields({});
     setShowReject(false);
     setRejectReason('');
     setConfirmLossOpen(false);
@@ -259,9 +279,11 @@ export default function AdminQuotesPage() {
     if (latest?.supplyId) {
       setSupplyId(latest.supplyId);
     } else {
-      const matching = supplies.find(
+      const polyMatches = supplies.filter(
         (s) => String(s.polymer || '').toUpperCase() === validPoly && s.stockQty > 0
       );
+      const specialty = /carbono|\bCF\b|silk|metali|madera|compuesto/i;
+      const matching = polyMatches.find((s) => !specialty.test(s.name)) || polyMatches[0];
       setSupplyId(matching?.id || '');
     }
   }, [selected?.id, selected?.updatedAt, supplies, workshopRates]);
@@ -310,6 +332,115 @@ export default function AdminQuotesPage() {
       realMarginPct,
     };
   }, [polyRate, machineRate, quantity, weightGrams, wastePct, printHours, cadFixedCrc, marginPct, exchangeRate, manualTotalInput]);
+
+  const buildCurrentFormSnapshot = (): QuoteFormSnapshot => {
+    const manualNum = Number(manualTotalInput);
+    const manualTotalCrc =
+      manualTotalInput.trim() !== '' && Number.isFinite(manualNum) && manualNum >= 500
+        ? Math.round(manualNum)
+        : null;
+    return {
+      polymer,
+      supplyId: supplyId || null,
+      quantity,
+      weightGrams,
+      printHours,
+      wastePct,
+      cadFixedCrc,
+      marginPct,
+      validityDays,
+      manualTotalCrc,
+      clientNote,
+    };
+  };
+
+  const applyAiFormPatch = (patch: QuoteFormPatch) => {
+    const keys = Object.keys(patch);
+    if (keys.length === 0) return;
+    setAiPreviousForm(buildCurrentFormSnapshot());
+    if (patch.polymer !== undefined) setPolymer(patch.polymer);
+    if (patch.supplyId !== undefined) setSupplyId(patch.supplyId || '');
+    if (patch.quantity !== undefined) setQuantityDraft(String(patch.quantity));
+    if (patch.weightGrams !== undefined) setWeightDraft(String(patch.weightGrams));
+    if (patch.printHours !== undefined) setHoursDraft(String(patch.printHours));
+    if (patch.wastePct !== undefined) setWasteDraft(String(patch.wastePct));
+    if (patch.cadFixedCrc !== undefined) setCadDraft(String(patch.cadFixedCrc));
+    if (patch.marginPct !== undefined) setMarginDraft(String(patch.marginPct));
+    if (patch.validityDays !== undefined) setValidityDraft(String(patch.validityDays));
+    if (patch.manualTotalCrc !== undefined) {
+      setManualTotalInput(patch.manualTotalCrc === null ? '' : String(Math.round(patch.manualTotalCrc)));
+    }
+    if (patch.clientNote !== undefined) setClientNote(patch.clientNote);
+
+    const flash: Record<string, boolean> = {};
+    for (const k of keys) flash[k] = true;
+    setHighlightedFields(flash);
+    window.setTimeout(() => setHighlightedFields({}), 3000);
+  };
+
+  const handleUndoAiPatch = () => {
+    if (!aiPreviousForm) return;
+    const prev = aiPreviousForm;
+    setPolymer(prev.polymer);
+    setSupplyId(prev.supplyId || '');
+    setQuantityDraft(String(prev.quantity));
+    setWeightDraft(String(prev.weightGrams));
+    setHoursDraft(String(prev.printHours));
+    setWasteDraft(String(prev.wastePct));
+    setCadDraft(String(prev.cadFixedCrc));
+    setMarginDraft(String(prev.marginPct));
+    setValidityDraft(String(prev.validityDays));
+    setManualTotalInput(prev.manualTotalCrc === null ? '' : String(prev.manualTotalCrc));
+    setClientNote(prev.clientNote);
+    setAiPreviousForm(null);
+    setHighlightedFields({});
+    setFeedback({ type: 'ok', text: 'Se restauraron los valores anteriores de la calculadora.' });
+  };
+
+  const handleAskTomasChat = async (overrideMessage?: string) => {
+    if (!selected || !canEdit || aiChatBusy) return;
+    const text = (overrideMessage ?? aiChatInput).trim();
+    if (text.length < 2) return;
+    setAiChatBusy(true);
+    setFeedback(null);
+    if (!overrideMessage) setAiChatInput('');
+    const historyForApi = aiChatTurns.slice(-6).map((t) => ({ role: t.role, content: t.content }));
+    setAiChatTurns((prev) => [...prev, { role: 'user', content: text }]);
+    try {
+      const res = await chatAdminQuoteCalculatorWithAi(selected.id, {
+        message: text,
+        currentForm: buildCurrentFormSnapshot(),
+        conversation: historyForApi,
+      });
+      if (res.patch && Object.keys(res.patch).length > 0) {
+        applyAiFormPatch(res.patch);
+      }
+      setAiChatTurns((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: res.reply,
+          appliedChanges: res.appliedChanges,
+          aiUsage: res.aiUsage,
+        },
+      ]);
+      if (res.appliedChanges.length > 0) {
+        setFeedback({
+          type: 'ok',
+          text: `Tomás actualizó ${res.appliedChanges.length} campo(s) en el cálculo de producción.`,
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No pudimos consultar a Tomás en este momento.';
+      setAiChatTurns((prev) => [...prev, { role: 'assistant', content: msg }]);
+      setFeedback({ type: 'err', text: msg });
+    } finally {
+      setAiChatBusy(false);
+    }
+  };
+
+  const fieldRing = (key: string) =>
+    highlightedFields[key] ? 'ring-2 ring-[var(--accent)]/80 border-[var(--accent)]' : '';
 
   const handleEstimateWithAi = async () => {
     if (!selected || !canEdit) return;
@@ -904,7 +1035,105 @@ export default function AdminQuotesPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+            {/* Asistente IA Tomás (AG-03) — editor directo de campos JSON */}
+            <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--bg-elevated)]/85 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>Tomás IA · Editor de parámetros</span>
+                </div>
+                {aiPreviousForm && (
+                  <button
+                    type="button"
+                    onClick={handleUndoAiPatch}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Deshacer cambio
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ['Recalcular pieza', 'Recalculá toda esta pieza con polímero, bobina estándar, peso, horas, CAD y nota según la descripción y medidas.'],
+                  ['Quitar CAD', 'Quitá el costo de diseño CAD fijo (dejalo en 0).'],
+                  ['Margen 40 %', 'Cambiá el margen de ganancia a 40 % y dejá el cálculo automático.'],
+                ].map(([label, prompt]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={aiChatBusy || isTerminal}
+                    onClick={() => handleAskTomasChat(prompt)}
+                    className="rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/60 hover:text-[var(--text-primary)] disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {aiChatTurns.length > 0 && (
+                <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2.5">
+                  {aiChatTurns.map((turn, idx) => (
+                    <div
+                      key={idx}
+                      className={`rounded-lg px-2.5 py-2 text-xs ${
+                        turn.role === 'user'
+                          ? 'ml-6 bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                          : 'mr-2 border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      <AiMarkdownText content={turn.content} />
+                      {turn.appliedChanges && turn.appliedChanges.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {turn.appliedChanges.map((ch) => (
+                            <span
+                              key={`${ch.field}-${ch.value}`}
+                              className="inline-flex items-center rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
+                            >
+                              {ch.label}: {ch.value}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {turn.aiUsage && (
+                        <div className="mt-1.5">
+                          <AiUsageBadge usage={turn.aiUsage} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAskTomasChat();
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  maxLength={600}
+                  disabled={aiChatBusy || isTerminal}
+                  value={aiChatInput}
+                  onChange={(e) => setAiChatInput(e.target.value)}
+                  placeholder="Ej: Pasalo a PETG, 3 uds, 120 g, 4.5 h, sin CAD y nota de 3 días"
+                  aria-label="Instrucción para Tomás IA"
+                  className="input-matte min-w-0 flex-1 rounded-xl px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={aiChatBusy || isTerminal || aiChatInput.trim().length < 2}
+                  className="btn-accent shrink-0 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                >
+                  {aiChatBusy ? 'Aplicando…' : 'Aplicar'}
+                </button>
+              </form>
+            </div>
+
+            <div className={`grid grid-cols-3 gap-1.5 rounded-xl sm:grid-cols-5 ${fieldRing('polymer')}`}>
               {polymerOptions.map((p) => (
                 <button
                   key={p.key}
@@ -933,7 +1162,7 @@ export default function AdminQuotesPage() {
 
             {/* Filamento en bodega + Cantidad */}
             <div className="grid grid-cols-[minmax(0,1fr)_118px] gap-2.5">
-              <div>
+              <div className={`rounded-xl ${fieldRing('supplyId')}`}>
                 <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
                   Filamento en bodega
                 </label>
@@ -951,7 +1180,7 @@ export default function AdminQuotesPage() {
                 <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
                   Cantidad (máx. 99)
                 </label>
-                <div className="flex h-[38px] items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-1.5">
+                <div className={`flex h-[38px] items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] px-1.5 ${fieldRing('quantity')}`}>
                   <button
                     type="button"
                     disabled={isTerminal}
@@ -995,7 +1224,7 @@ export default function AdminQuotesPage() {
                   value={weightDraft}
                   onChange={(e) => setWeightDraft(e.target.value)}
                   onBlur={() => setWeightDraft(String(weightGrams))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('weightGrams')}`}
                 />
               </div>
               <div>
@@ -1008,7 +1237,7 @@ export default function AdminQuotesPage() {
                   value={hoursDraft}
                   onChange={(e) => setHoursDraft(e.target.value)}
                   onBlur={() => setHoursDraft(String(printHours))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('printHours')}`}
                 />
               </div>
               <div>
@@ -1021,7 +1250,7 @@ export default function AdminQuotesPage() {
                   value={wasteDraft}
                   onChange={(e) => setWasteDraft(e.target.value)}
                   onBlur={() => setWasteDraft(String(wastePct))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('wastePct')}`}
                 />
               </div>
               <div>
@@ -1034,7 +1263,7 @@ export default function AdminQuotesPage() {
                   value={cadDraft}
                   onChange={(e) => setCadDraft(e.target.value)}
                   onBlur={() => setCadDraft(String(cadFixedCrc))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('cadFixedCrc')}`}
                 />
               </div>
               <div>
@@ -1047,7 +1276,7 @@ export default function AdminQuotesPage() {
                   value={marginDraft}
                   onChange={(e) => setMarginDraft(e.target.value)}
                   onBlur={() => setMarginDraft(String(marginPct))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('marginPct')}`}
                 />
               </div>
               <div>
@@ -1060,7 +1289,7 @@ export default function AdminQuotesPage() {
                   value={validityDraft}
                   onChange={(e) => setValidityDraft(e.target.value)}
                   onBlur={() => setValidityDraft(String(validityDays))}
-                  className="input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold"
+                  className={`input-matte w-full rounded-xl px-2.5 py-2 text-sm font-semibold ${fieldRing('validityDays')}`}
                 />
               </div>
             </div>
@@ -1089,7 +1318,7 @@ export default function AdminQuotesPage() {
                 value={manualTotalInput}
                 onChange={(e) => setManualTotalInput(e.target.value)}
                 placeholder={`Automático: ${calc.autoTotal} (dejá vacío para calcular por fórmula)`}
-                className="input-matte mt-1.5 w-full rounded-xl px-3 py-2 text-sm font-semibold"
+                className={`input-matte mt-1.5 w-full rounded-xl px-3 py-2 text-sm font-semibold ${fieldRing('manualTotalCrc')}`}
               />
             </div>
 
@@ -1221,7 +1450,7 @@ export default function AdminQuotesPage() {
                 value={clientNote}
                 onChange={(e) => setClientNote(e.target.value)}
                 placeholder="Ej: Incluye impresión en PETG negro mate. Producción en 2 días hábiles tras aprobar."
-                className="input-matte h-24 w-full resize-none rounded-xl px-3 py-2 text-xs"
+                className={`input-matte h-24 w-full resize-none rounded-xl px-3 py-2 text-xs ${fieldRing('clientNote')}`}
               />
             </div>
 

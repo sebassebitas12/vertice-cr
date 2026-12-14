@@ -82,6 +82,27 @@ const quoteModelChatSchema = z.object({
   })).max(8).optional(),
 });
 
+const quoteAiChatSchema = z.object({
+  message: z.string().trim().min(2).max(600),
+  currentForm: z.object({
+    polymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']).optional(),
+    supplyId: z.string().uuid().nullable().optional(),
+    quantity: z.coerce.number().int().min(1).max(99).optional(),
+    weightGrams: z.coerce.number().min(0).max(5000).optional(),
+    printHours: z.coerce.number().min(0).max(200).optional(),
+    wastePct: z.coerce.number().min(0).max(100).optional(),
+    cadFixedCrc: z.coerce.number().min(0).max(500000).optional(),
+    marginPct: z.coerce.number().min(0).max(500).optional(),
+    validityDays: z.coerce.number().int().min(1).max(30).optional(),
+    manualTotalCrc: z.union([z.null(), z.coerce.number().min(0).max(50000000)]).optional(),
+    clientNote: z.string().max(1000).optional(),
+  }).optional().default({}),
+  conversation: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(1000),
+  })).max(8).optional().default([]),
+});
+
 const createSupplySchema = z.object({
   sku: z.string().trim().min(2).max(40),
   name: z.string().trim().min(2).max(140),
@@ -130,8 +151,35 @@ const createProductSchema = z.object({
 });
 
 const aiProductDraftSchema = z.object({
-  name: z.string().trim().min(2).max(140),
-  notes: z.string().trim().max(500).optional(),
+  name: z.string().trim().max(140).optional().default(''),
+  notes: z.string().trim().max(500).optional().default(''),
+  instruction: z.string().trim().max(600).optional().default(''),
+  imageUrl: z.string().trim().max(500).optional().default(''),
+  imageBase64: z.string().max(6000000).optional().default(''),
+  imageMimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
+  currentForm: z.object({
+    name: z.string().max(140).optional(),
+    sku: z.string().max(40).optional(),
+    description: z.string().max(1000).optional(),
+    category: z.string().max(80).optional(),
+    defaultPolymer: z.string().max(30).optional(),
+    estHours: z.coerce.number().optional(),
+    unitCostCrc: z.coerce.number().optional(),
+    basePriceCrc: z.coerce.number().optional(),
+  }).optional().default({}),
+});
+
+const campaignAiDraftSchema = z.object({
+  message: z.string().trim().min(2).max(600),
+  currentForm: z.object({
+    name: z.string().max(120).optional(),
+    destinationPath: z.string().max(80).optional(),
+    objective: z.string().max(80).optional(),
+    budgetCrc: z.coerce.number().optional(),
+    couponCode: z.string().max(32).nullable().optional(),
+    discountPct: z.coerce.number().optional(),
+    maxUses: z.union([z.null(), z.coerce.number()]).optional(),
+  }).optional().default({}),
 });
 
 const updateProductSchema = createProductSchema.partial();
@@ -434,6 +482,14 @@ router.post(
   validateUuidParam('id'),
   adminController.estimateQuoteWithAi
 );
+router.post(
+  '/quotes/:id/ai-chat',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(quoteAiChatSchema),
+  adminController.chatQuoteCalculatorWithAi
+);
 
 // Catálogo e Inventario / Kardex (Pantalla 12)
 router.post(
@@ -607,6 +663,14 @@ router.patch(
 
 // Pantalla 15 · Campañas y Meta Ads (Solo admin)
 router.get('/campaigns', requierePermiso(['admin']), adminController.listCampaigns);
+router.post(
+  '/campaigns/ai-draft',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  requierePermiso(['admin']),
+  validateBody(campaignAiDraftSchema),
+  adminController.draftCampaignWithLucas
+);
 router.post(
   '/campaigns',
   csrfProtection,
