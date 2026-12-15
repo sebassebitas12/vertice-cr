@@ -43,7 +43,6 @@ function buildGoogleAuthStart() {
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    access_type: 'offline',
     prompt: 'select_account',
   });
 
