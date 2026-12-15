@@ -446,7 +446,7 @@ export function getAdminQuoteAttachmentUrl(requestId: string, attachmentId: stri
   return `/api/v1/admin/quotes/${requestId}/attachments/${attachmentId}`;
 }
 
-export type QuoteModelProvider = 'trellis2' | 'trellis';
+export type QuoteModelProvider = 'hunyuan3d' | 'trellis2' | 'trellis';
 export type QuoteModelDetail = 'fast' | 'detailed';
 export type QuoteModelPlan = { provider: QuoteModelProvider; detail: QuoteModelDetail };
 

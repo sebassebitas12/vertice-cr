@@ -2238,11 +2238,11 @@ export default function AdminCatalogPage() {
           <div
             role="dialog"
             aria-label={`Editar ${editSupply.name}`}
-            className="matte-card w-full max-w-md rounded-2xl p-5"
+            className="matte-card max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl p-5 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between">
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
                 Editar datos de {editSupply.sku}
               </h3>
               <button
@@ -2253,11 +2253,12 @@ export default function AdminCatalogPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               Las existencias solo se modifican desde Ajustar stock para proteger el Kardex.
             </p>
-            <div className="mt-4 space-y-3">
-              {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+            {modalError && <div className="alert-danger mt-3 text-xs">{modalError}</div>}
+            <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="space-y-3.5 lg:col-span-5">
               <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
                 {editImageUrl ? (
                   <img
@@ -2356,6 +2357,8 @@ export default function AdminCatalogPage() {
                   </div>
                 )}
               </div>
+              </div>
+              <div className="space-y-3.5 lg:col-span-7">
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
                 <input
@@ -2455,23 +2458,24 @@ export default function AdminCatalogPage() {
                 />
                 <span>Insumo activo y visible en tienda/bodega</span>
               </label>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditSupply(null)}
-                  className="btn-ghost rounded-xl px-4 py-2 text-xs"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleSaveEdit}
-                  className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
-                >
-                  Guardar cambios
-                </button>
               </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2.5 border-t border-[var(--hairline)] pt-4">
+              <button
+                type="button"
+                onClick={() => setEditSupply(null)}
+                className="btn-ghost rounded-xl px-4 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleSaveEdit}
+                className="btn-accent rounded-xl px-5 py-2 text-xs font-semibold"
+              >
+                Guardar cambios
+              </button>
             </div>
           </div>
         </div>
@@ -2487,11 +2491,11 @@ export default function AdminCatalogPage() {
           onClick={() => setEditProduct(null)}
         >
           <div
-            className="matte-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 space-y-3.5"
+            className="matte-card max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+              <h3 className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]">
                 <Edit3 className="h-4 w-4 text-[var(--accent)]" />
                 Editar pieza 3D
               </h3>
@@ -2505,6 +2509,9 @@ export default function AdminCatalogPage() {
             </div>
 
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="space-y-3.5 lg:col-span-5">
 
             <div
               onDragOver={(e) => {
@@ -2562,7 +2569,7 @@ export default function AdminCatalogPage() {
                 </div>
               </div>
               {editProdPhotos.length > 0 && (
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 lg:grid-cols-3">
                   {editProdPhotos.map((ph, idx) => (
                     <div
                       key={`${ph.url}-${idx}`}
@@ -2650,20 +2657,22 @@ export default function AdminCatalogPage() {
                 </button>
               </div>
               {editProdAiReply && (
-                <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2.5 text-xs text-[var(--text-secondary)] space-y-1.5">
                   <AiMarkdownText content={editProdAiReply} />
                   {editProdUsage && <AiUsageBadge usage={editProdUsage} />}
                 </div>
               )}
             </div>
+              </div>
 
+              <div className="space-y-3.5 lg:col-span-7">
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
               <input
                 type="text"
                 value={editProdName}
                 onChange={(e) => setEditProdName(e.target.value)}
-                className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                className="input-matte w-full rounded-xl px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -2695,12 +2704,12 @@ export default function AdminCatalogPage() {
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Descripción y detalles</label>
               <textarea
-                rows={3}
+                rows={5}
                 maxLength={1000}
                 value={editProdDesc}
                 onChange={(e) => setEditProdDesc(e.target.value)}
                 placeholder="Dimensiones, uso recomendado y acabado de la pieza..."
-                className="input-matte w-full resize-none rounded-xl px-3 py-2 text-xs"
+                className="input-matte w-full resize-y rounded-xl px-3.5 py-2.5 text-sm leading-relaxed"
               />
             </div>
 
@@ -2747,8 +2756,10 @@ export default function AdminCatalogPage() {
               />
               <span>Destacar esta pieza en la portada principal</span>
             </label>
+              </div>
+            </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2.5 border-t border-[var(--hairline)] pt-4">
               <button
                 type="button"
                 onClick={() => setEditProduct(null)}
@@ -2760,7 +2771,7 @@ export default function AdminCatalogPage() {
                 type="button"
                 disabled={busy || uploadingImage}
                 onClick={handleSaveEditProduct}
-                className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+                className="btn-accent rounded-xl px-5 py-2 text-xs font-semibold"
               >
                 Guardar cambios
               </button>
@@ -2780,11 +2791,11 @@ export default function AdminCatalogPage() {
         >
           <form
             onSubmit={handleCreateItem}
-            className="matte-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-5 space-y-3"
+            className="matte-card max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+              <h3 className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]">
                 <Boxes className="h-4 w-4 text-[var(--accent)]" />
                 {tab === 'products' ? 'Nueva pieza 3D de catálogo' : 'Nuevo filamento o insumo'}
               </h3>
@@ -2798,6 +2809,9 @@ export default function AdminCatalogPage() {
             </div>
 
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="space-y-3.5 lg:col-span-5">
 
             {tab === 'products' ? (
               <div
@@ -2859,7 +2873,7 @@ export default function AdminCatalogPage() {
                 </div>
 
                 {newProductPhotos.length > 0 ? (
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 lg:grid-cols-3">
                     {newProductPhotos.map((ph, idx) => (
                       <div
                         key={`${ph.url}-${idx}`}
@@ -3032,7 +3046,9 @@ export default function AdminCatalogPage() {
                 </div>
               )}
             </div>
+              </div>
 
+              <div className="space-y-3.5 lg:col-span-7">
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
               <input
@@ -3045,7 +3061,7 @@ export default function AdminCatalogPage() {
                     ? 'Ej: Soporte de pared para controles PS5'
                     : 'Ej: PETG Verde Olivo 1 kg'
                 }
-                className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('name')}`}
+                className={`input-matte w-full rounded-xl px-3.5 py-2.5 text-sm ${pRing('name')}`}
               />
             </div>
 
@@ -3055,12 +3071,12 @@ export default function AdminCatalogPage() {
                   Descripción y detalles
                 </label>
                 <textarea
-                  rows={2}
+                  rows={5}
                   maxLength={1000}
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
                   placeholder="Subí la foto arriba o escribí los detalles aquí..."
-                  className={`input-matte w-full resize-none rounded-xl px-3 py-2 text-xs ${pRing('description')}`}
+                  className={`input-matte w-full resize-y rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${pRing('description')}`}
                 />
               </div>
             ) : (
@@ -3189,8 +3205,10 @@ export default function AdminCatalogPage() {
                 </div>
               </div>
             )}
+              </div>
+            </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2.5 border-t border-[var(--hairline)] pt-4">
               <button
                 type="button"
                 onClick={closeCreateModal}
@@ -3201,7 +3219,7 @@ export default function AdminCatalogPage() {
               <button
                 type="submit"
                 disabled={busy || uploadingImage}
-                className="btn-accent rounded-xl px-4 py-2 text-xs font-semibold"
+                className="btn-accent rounded-xl px-5 py-2 text-xs font-semibold"
               >
                 {tab === 'products' ? 'Crear pieza 3D' : 'Crear insumo'}
               </button>
