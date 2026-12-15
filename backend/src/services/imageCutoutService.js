@@ -167,9 +167,11 @@ async function runSingleProvider(provider, buffer, mimeType, filename) {
   };
 }
 
-async function removeImageBackgroundSafe({ buffer, mimeType, filename }) {
+async function removeImageBackgroundSafe({ buffer, mimeType, filename, beforeUpload }) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
   for (const provider of CUTOUT_PROVIDERS) {
+    // Una revocación debe detener también los reintentos con otros proveedores.
+    if (beforeUpload) await beforeUpload();
     try {
       return await runSingleProvider(provider, buffer, mimeType, filename);
     } catch {

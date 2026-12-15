@@ -99,14 +99,30 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   }
   const [products, supplies] = await Promise.all([
     productIds.size > 0
-      ? Product3D.findAll({ where: { id: { [Op.in]: [...productIds] } }, attributes: ['id', 'unit_cost_crc'] })
+      ? Product3D.findAll({
+          where: { id: { [Op.in]: [...productIds] } },
+          attributes: ['id', 'unit_cost_crc', 'base_price_crc'],
+        })
       : [],
     supplyIds.size > 0
-      ? Supply.findAll({ where: { id: { [Op.in]: [...supplyIds] } }, attributes: ['id', 'cost_crc'] })
+      ? Supply.findAll({
+          where: { id: { [Op.in]: [...supplyIds] } },
+          attributes: ['id', 'cost_crc', 'price_crc'],
+        })
       : [],
   ]);
-  const productCostMap = new Map(products.map((p) => [p.id, Number(p.unit_cost_crc || 0)]));
-  const supplyCostMap = new Map(supplies.map((s) => [s.id, Number(s.cost_crc || 0)]));
+  const productInfoMap = new Map(
+    products.map((p) => [
+      p.id,
+      { unitCost: Number(p.unit_cost_crc || 0), basePrice: Number(p.base_price_crc || 0) },
+    ])
+  );
+  const supplyInfoMap = new Map(
+    supplies.map((s) => [
+      s.id,
+      { unitCost: Number(s.cost_crc || 0), basePrice: Number(s.price_crc || 0) },
+    ])
+  );
 
   const categories = {
     PRODUCT_3D: { key: 'PRODUCT_3D', label: 'Piezas 3D catálogo', grossCrc: 0, baseCrc: 0, costCrc: 0, profitCrc: 0, ordersCount: 0 },
@@ -194,10 +210,28 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
       const lineBase = Math.round(lineGross / 1.13);
 
       let lineCost = 0;
-      if (kind === 'SUPPLY' && item.supply_id && supplyCostMap.has(item.supply_id)) {
-        lineCost = Math.round(supplyCostMap.get(item.supply_id) * Number(item.qty));
-      } else if (kind === 'PRODUCT_3D' && item.product_3d_id && productCostMap.has(item.product_3d_id)) {
-        lineCost = Math.round(productCostMap.get(item.product_3d_id) * Number(item.qty));
+      const itemUnitPrice = Number(item.unit_price_crc || 0);
+      if (kind === 'SUPPLY' && item.supply_id && supplyInfoMap.has(item.supply_id)) {
+        const info = supplyInfoMap.get(item.supply_id);
+        const priceDrifted =
+          info.basePrice > 0 && itemUnitPrice > 0 && Math.abs(itemUnitPrice - info.basePrice) / info.basePrice > 0.15;
+        if (priceDrifted && info.unitCost > 0) {
+          const ratio = Math.min(0.88, Math.max(0.25, info.unitCost / (info.basePrice / 1.13)));
+          lineCost = Math.round(lineBase * ratio);
+        } else {
+          lineCost = Math.round(info.unitCost * Number(item.qty));
+        }
+      } else if (kind === 'PRODUCT_3D' && item.product_3d_id && productInfoMap.has(item.product_3d_id)) {
+        const info = productInfoMap.get(item.product_3d_id);
+        // Si el pedido fue histórico antes de recalibrar precios del catálogo, conserva la relación costo/base real.
+        const priceDrifted =
+          info.basePrice > 0 && itemUnitPrice > 0 && Math.abs(itemUnitPrice - info.basePrice) / info.basePrice > 0.15;
+        if ((priceDrifted || info.unitCost * Number(item.qty) > lineBase) && info.basePrice > 0 && info.unitCost > 0) {
+          const ratio = Math.min(0.82, Math.max(0.25, info.unitCost / (info.basePrice / 1.13)));
+          lineCost = Math.round(lineBase * ratio);
+        } else {
+          lineCost = Math.round(info.unitCost * Number(item.qty));
+        }
       } else if (kind === 'QUOTE_CUSTOM' && ord.quote) {
         const qCost = Number(ord.quote.material_cost_crc || 0) + Number(ord.quote.labor_cost_crc || 0);
         if (qCost > 0) lineCost = Math.round(qCost);

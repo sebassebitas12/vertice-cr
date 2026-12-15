@@ -36,7 +36,7 @@ const AGENT_NAMES: Record<string, string> = {
   'AG-06': 'Valeria · Analista de finanzas',
   'AG-07': 'Lucas · Redactor de campañas',
   'AG-08': 'Dante · Escudo de seguridad',
-  'CATALOG-DRAFT': 'Borrador de catálogo',
+  'CATALOG-DRAFT': 'Bruno · Fichas de catálogo',
 };
 
 const ACTIVITY_STATUS_LABELS: Record<string, string> = {
@@ -163,7 +163,7 @@ export default function AdminAgentsPage() {
       <button
         type="button"
         onClick={() => setTab('roster')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'roster'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -174,7 +174,7 @@ export default function AdminAgentsPage() {
       <button
         type="button"
         onClick={() => setTab('activity')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'activity'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -185,7 +185,7 @@ export default function AdminAgentsPage() {
       <button
         type="button"
         onClick={() => setTab('alerts')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'alerts'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -279,31 +279,31 @@ export default function AdminAgentsPage() {
       )}
 
       {/* 4 KPIs (Mockup 16) */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="matte-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             <span>Tareas resueltas (30 d)</span>
             <span className="font-semibold text-[var(--status-ok)]">
               {data?.kpis.activeAgentsCount ?? 8} activos
             </span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {(data?.kpis.totalTasks30d ?? 0).toLocaleString('es-CR')}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">Dudas, borradores y lecturas</p>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">Dudas, borradores y lecturas</p>
         </div>
 
-        <div className="matte-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             <span>Consumo mensual IA</span>
             <span className="font-semibold text-[var(--status-ok)]">
               {data?.kpis.budgetUsedPct ?? 0} % usado
             </span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             ${(data?.kpis.monthlyCostUsd ?? 0).toFixed(2)} / ${data?.kpis.monthlyBudgetUsd ?? 15}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 break-words font-mono text-[10px] text-[var(--text-muted)] sm:text-[11px]">
             {(data?.kpis.totalTokens30d ?? 0).toLocaleString('es-CR')} tokens (
             {(data?.kpis.totalTokensIn30d ?? 0).toLocaleString('es-CR')} in ·{' '}
             {(data?.kpis.totalTokensOut30d ?? 0).toLocaleString('es-CR')} out)
@@ -316,25 +316,25 @@ export default function AdminAgentsPage() {
           </div>
         </div>
 
-        <div className="matte-card rounded-2xl border-[var(--accent)]/45 bg-[var(--accent-soft)]/15 p-4">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <div className="matte-card min-w-0 rounded-2xl border-[var(--accent)]/45 bg-[var(--accent-soft)]/15 p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             <span>Ataques frenados (Dante)</span>
-            <ShieldAlert className="h-4 w-4 text-[var(--accent)]" />
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[var(--accent)]">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--accent)] sm:mt-2 sm:text-2xl">
             {data?.kpis.blockedCount ?? 0} bloqueos
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             Alertas al correo {data?.controls.securityAlertsEnabled ? 'activas' : 'desactivadas'}
           </p>
         </div>
 
-        <div className="matte-card rounded-2xl p-4">
-          <p className="text-xs text-[var(--text-muted)]">Velocidad promedio</p>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-[var(--text-muted)] sm:text-xs">Velocidad promedio</p>
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {data?.kpis.avgLatencySec ?? 0.4} seg
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">Sesiones aisladas en paralelo</p>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">Sesiones aisladas en paralelo</p>
         </div>
       </section>
 

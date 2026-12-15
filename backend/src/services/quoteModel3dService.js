@@ -4,6 +4,7 @@ const { AiAgentLog, RequestAttachment } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const storageService = require('./storageService');
+const { removeImageBackgroundSafe } = require('./imageCutoutService');
 
 const quoteService = require('./quoteService');
 const { MAX_QUOTE_PREVIEW_BYTES } = require('../utils/quotePreviewGlb');
@@ -166,7 +167,7 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast') {
       1024,
     ];
   }
-  return [imageFile, [], 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
+  return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
 }
 
 async function fetchGradioConfig(provider) {
@@ -365,7 +366,7 @@ function getOutputUrl(provider, result) {
 async function downloadGlb(provider, result, detail = 'fast') {
   let selectedResult = result;
   if (provider.code === 'trellis' && Array.isArray(result)) {
-    selectedResult = result[2] || result[1];
+    selectedResult = result[3] || result[2];
   } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
     selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
   }
@@ -474,12 +475,22 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
     if (imageBuffer.length > MAX_REFERENCE_BYTES) {
       throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
     }
-    await require('./legalService').requirePhoto(request.user_id, requestId);
+    const checkPermission = () => require('./legalService').requirePhoto(request.user_id, requestId);
+    const cleanCutout = await removeImageBackgroundSafe({
+      buffer: imageBuffer,
+      mimeType: sourceAttachment.mime_type,
+      filename: 'referencia.' + extension,
+      beforeUpload: checkPermission,
+    });
+    const uploadBuffer = cleanCutout?.buffer || imageBuffer;
+    const uploadMime = cleanCutout?.mime || sourceAttachment.mime_type;
+    const uploadExt = cleanCutout?.ext || extension;
+    await checkPermission();
     const imageFile = await uploadImage(
       provider,
-      imageBuffer,
-      sourceAttachment.mime_type,
-      'referencia.' + extension
+      uploadBuffer,
+      uploadMime,
+      'referencia.' + uploadExt
     );
     const spaceConfig = await fetchGradioConfig(provider);
     const sessionHash = crypto.randomUUID().replace(/-/g, '');

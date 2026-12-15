@@ -178,7 +178,7 @@ export default function AdminSettingsPage() {
       <button
         type="button"
         onClick={() => setTab('general')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'general'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -189,7 +189,7 @@ export default function AdminSettingsPage() {
       <button
         type="button"
         onClick={() => setTab('emails')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'emails'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'

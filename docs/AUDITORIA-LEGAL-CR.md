@@ -1,6 +1,6 @@
 # Vértice CR · Auditoría del 15 de diciembre de 2026
 
-Rama feature/legal-consentimientos-cr sobre develop. Propuesta para revisión técnica y jurídica. No certifica cumplimiento ni aplica una migración a producción.
+Rama codex/legal-cr-93 sobre develop, incluidos los cambios de los PR #91 y #92. Propuesta para revisión técnica y jurídica. No certifica cumplimiento ni aplica una migración a producción.
 
 ## Decisiones y fuentes
 
@@ -21,4 +21,4 @@ Rama feature/legal-consentimientos-cr sobre develop. Propuesta para revisión t�
 
 [Escritorio oscuro](../evidence/1366-dark.png) · [Escritorio claro](../evidence/1366-light.png) · [Celular oscuro](../evidence/390-dark.png) · [Celular claro](../evidence/390-light.png)
 
-Compilación con TypeScript, sintaxis JS y Oxlint sin errores. Hay advertencias de lint y tamaño de paquetes. ESLint no está configurado. Las cuatro suites específicas pasaron 32 pruebas, con dobles de proveedores y persistencia. En la corrida general pasaron 103 de 127. Fallaron 24 en commercial.hacienda, auth.security, hardening.arco, ai.advisor, security.hibp.rls y db.models. PostgreSQL aislado no disponible y verificación HIBP omitida. Investigar cada fallo en integración antes de aprobar. Sin cambios en producción.
+Compilación con TypeScript, sintaxis JS y Oxlint sin errores. Hay advertencias de lint y tamaño de paquetes. ESLint no está configurado. Las cinco suites específicas pasaron 34 pruebas tras integrar el recorte de fondo del PR #92, con dobles de proveedores y persistencia. En la corrida general anterior al PR #92 pasaron 103 de 127. Fallaron 24 en commercial.hacienda, auth.security, hardening.arco, ai.advisor, security.hibp.rls y db.models. PostgreSQL aislado no disponible y verificación HIBP omitida. Investigar cada fallo en integración antes de aprobar. Sin cambios en producción.

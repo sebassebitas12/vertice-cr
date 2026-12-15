@@ -1154,7 +1154,7 @@ export default function QuotePage() {
           </div>
 
           <aside className="lg:col-span-5 space-y-4">
-            {photos.length > 0 && !modelFiles.length && <label className="block matte-card p-4 text-sm"><input type="checkbox" checked={allowPhoto3d} onChange={e => setPhoto3d(e.target.checked)} /> Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores del generador para crear una vista 3D (opcional). Podés retirarlo en Mi perfil antes del envío. <PolicyLink /></label>}
+            {photos.length > 0 && !modelFiles.length && <label className="block matte-card p-4 text-sm"><input type="checkbox" checked={allowPhoto3d} onChange={e => setPhoto3d(e.target.checked)} /> Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D (opcional). Podés retirarlo en Mi perfil antes del envío. <PolicyLink /></label>}
             <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">

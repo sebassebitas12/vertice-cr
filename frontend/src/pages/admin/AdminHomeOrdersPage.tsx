@@ -282,7 +282,7 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
           key={val}
           type="button"
           onClick={() => setRange(val)}
-          className={`rounded-full px-3.5 py-1 font-semibold transition ${
+          className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
             range === val
               ? 'bg-[var(--accent)] text-white shadow-xs'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -351,24 +351,24 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
       )}
 
       {mode === 'overview' && (
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <button
           type="button"
           onClick={() =>
             navigate(isAdmin ? '/panel/reportes' : '/panel/pedidos?stage=production')
           }
-          className="matte-card group rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+          className="matte-card group min-w-0 rounded-2xl p-3.5 text-left transition hover:border-[var(--accent)]/40 sm:p-4"
         >
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>Ventas confirmadas ({range === '1d' ? 'hoy' : range === '7d' ? '7 d' : '30 d'})</span>
-            <Wallet className="h-4 w-4 text-[var(--accent)]" />
+          <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
+            <span className="truncate">Ventas ({range === '1d' ? 'hoy' : range === '7d' ? '7 d' : '30 d'})</span>
+            <Wallet className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           </div>
-          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {summary ? formatCrc(summary.kpis.salesCrc) : '—'}
           </p>
-          <div className="mt-1.5 flex items-center justify-between text-xs">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
             <span className="text-[var(--text-muted)]">
-              {summary?.kpis.paidOrdersCount ?? 0} pedidos pagados
+              {summary?.kpis.paidOrdersCount ?? 0} pagados
             </span>
             <span className="font-semibold text-[var(--status-ok)]">
               {isAdmin ? 'Reportes →' : 'Ver →'}
@@ -379,23 +379,23 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
         <button
           type="button"
           onClick={() => handleStageChange('sinpe')}
-          className={`matte-card rounded-2xl p-4 text-left transition ${
+          className={`matte-card min-w-0 rounded-2xl p-3.5 text-left transition sm:p-4 ${
             (summary?.kpis.sinpePendingCount ?? 0) > 0
               ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)]/25'
               : 'hover:border-[var(--accent)]/40'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>SINPE por validar</span>
-            <AlertTriangle className="h-4 w-4 text-[var(--accent)]" />
+          <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
+            <span className="truncate">SINPE por validar</span>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           </div>
-          <p className="mt-2 text-xl font-bold text-[var(--accent)] sm:text-2xl">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--accent)] sm:mt-2 sm:text-2xl">
             {summary?.kpis.sinpePendingCount ?? 0} pagos
           </p>
-          <div className="mt-1.5 flex items-center justify-between text-xs">
-            <span className="text-[var(--text-muted)]">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
+            <span className="truncate text-[var(--text-muted)]">
               {sinpePendingTotalCrc > 0
-                ? `${formatCrc(sinpePendingTotalCrc)} por confirmar`
+                ? `${formatCrc(sinpePendingTotalCrc)}`
                 : 'Cola al día'}
             </span>
             <span className="font-semibold text-[var(--accent)]">Revisar</span>
@@ -404,33 +404,33 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
 
         <Link
           to="/panel/cotizaciones"
-          className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+          className="matte-card min-w-0 rounded-2xl p-3.5 text-left transition hover:border-[var(--accent)]/40 sm:p-4"
         >
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>Cotizaciones pendientes</span>
-            <ClipboardList className="h-4 w-4 text-[var(--accent)]" />
+          <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
+            <span className="truncate">Cotizaciones</span>
+            <ClipboardList className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           </div>
-          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {summary?.kpis.quotesPendingCount ?? 0} casos
           </p>
-          <div className="mt-1.5 flex items-center justify-between text-xs">
-            <span className="text-[var(--text-muted)]">Solicitudes por revisar</span>
-            <span className="font-semibold text-[var(--accent)]">Abrir cola →</span>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
+            <span className="text-[var(--text-muted)]">Por revisar</span>
+            <span className="font-semibold text-[var(--accent)]">Abrir →</span>
           </div>
         </Link>
 
         <Link
           to="/panel/catalogo?stock=low"
-          className="matte-card rounded-2xl p-4 text-left transition hover:border-[var(--accent)]/40"
+          className="matte-card min-w-0 rounded-2xl p-3.5 text-left transition hover:border-[var(--accent)]/40 sm:p-4"
         >
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>Stock bajo mínimo</span>
-            <AlertTriangle className="h-4 w-4 text-[var(--status-danger)]" />
+          <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
+            <span className="truncate">Stock bajo mínimo</span>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--status-danger)]" />
           </div>
-          <p className="mt-2 text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {summary?.kpis.lowStockCount ?? 0} insumos
           </p>
-          <div className="mt-1.5 flex items-center justify-between text-xs">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
             <span className="truncate text-[var(--text-muted)]">
               {summary?.lowStockAlerts[0]?.name || 'Bodega saludable'}
             </span>
