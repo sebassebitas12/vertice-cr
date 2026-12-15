@@ -16,8 +16,8 @@ interface QuoteModelToolsProps {
 }
 
 const PROVIDER_OPTIONS = [
-  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · recomendado (40 s GPU, ideal cupo gratis)' },
-  { value: 'trellis', label: 'TRELLIS · alternativa (120 s GPU)' },
+  { value: 'trellis', label: 'TRELLIS · recomendado (120 s GPU, más estable)' },
+  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · liviano (40 s GPU, puede saturarse)' },
   { value: 'trellis2', label: 'TRELLIS.2 · ultra detalle (240 s GPU)' },
 ];
 
@@ -27,7 +27,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     [attachments]
   );
   const [sourceAttachmentId, setSourceAttachmentId] = useState(() => photos[0]?.id || '');
-  const [provider, setProvider] = useState<QuoteModelProvider>('hunyuan3d');
+  const [provider, setProvider] = useState<QuoteModelProvider>('trellis');
   const [detail, setDetail] = useState<QuoteModelDetail>('fast');
   const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false);
   const [highlightAuth, setHighlightAuth] = useState(false);

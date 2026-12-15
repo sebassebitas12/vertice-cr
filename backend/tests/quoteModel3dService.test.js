@@ -230,3 +230,38 @@ test('genera vista 3D con Hunyuan3D-2 en una sola llamada de 40 s GPU sin prepro
     gpuQuotaMaxSeconds: 40,
   });
 });
+
+test('convierte AbortError de Hugging Face en AppError 504 claro y nunca en error 500 genérico', async () => {
+  jest.replaceProperty(env, 'huggingFaceToken', 'hf_fixture_token');
+  jest.spyOn(quoteService, 'getEditableQuotePreviewRequest').mockResolvedValue({
+    id: 'quote-id-timeout',
+    code: 'COT-2026-TMO',
+    status: 'RECIBIDA',
+  });
+  jest.spyOn(RequestAttachment, 'findOne').mockResolvedValue({
+    id: 'photo-id-tmo',
+    storage_path: 'quote-photos/cerdito.jpg',
+    mime_type: 'image/jpeg',
+    original_filename: 'cerdito.jpg',
+  });
+  jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+  jest.spyOn(storage, 'readPrivateFile').mockResolvedValue(Buffer.from('fixture image'));
+  const abortErr = new Error('The operation was aborted');
+  abortErr.name = 'AbortError';
+  safeExternalFetch.mockRejectedValue(abortErr);
+
+  await expect(
+    generateQuotePreview({
+      requestId: 'quote-id-timeout',
+      sourceAttachmentId: 'photo-id-tmo',
+      providerCode: 'hunyuan3d',
+      detail: 'fast',
+      customerAuthorizationConfirmed: true,
+      actorId: 'admin-id',
+      actorRole: 'admin',
+    })
+  ).rejects.toMatchObject({
+    statusCode: 504,
+    code: '3D_PROVIDER_TIMEOUT',
+  });
+});
