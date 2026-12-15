@@ -154,8 +154,8 @@ export default function AdvisorPanel({
           </p>
           <h2 className="mt-1 font-display text-lg font-bold text-[var(--text-primary)]">
             {isEs
-              ? 'Contanos qué ocupás o compará los 5 materiales'
-              : 'Describe what you need or compare all 5 materials'}
+              ? 'Contanos qué ocupás o compará los materiales FDM'
+              : 'Describe what you need or compare FDM materials'}
           </h2>
         </div>
 
@@ -183,7 +183,7 @@ export default function AdvisorPanel({
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>{isEs ? 'Comparar los 5 materiales' : 'Compare 5 polymers'}</span>
+              <span>{isEs ? 'Comparar materiales' : 'Compare materials'}</span>
             </button>
           </div>
 

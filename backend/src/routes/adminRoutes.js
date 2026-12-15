@@ -70,7 +70,7 @@ const quoteCalcSchema = z.object({
 
 const quoteModelPreviewSchema = z.object({
   sourceAttachmentId: z.string().uuid(),
-  provider: z.enum(['hunyuan3d', 'trellis2', 'trellis']),
+  provider: z.enum(['tripo3d', 'hunyuan3d', 'trellis2', 'trellis']),
   detail: z.enum(['fast', 'detailed']).optional(),
   customerAuthorizationConfirmed: z.literal(true),
 });

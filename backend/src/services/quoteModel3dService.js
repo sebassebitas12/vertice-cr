@@ -17,8 +17,16 @@ const REFERENCE_EXTENSIONS = {
 };
 const activeGenerations = new Set();
 const PROVIDERS = {
+  tripo3d: {
+    code: 'tripo3d',
+    kind: 'tripo3d',
+    model: 'tripo3d/v2.5-image-to-3d',
+    baseUrl: 'https://api.tripo3d.ai',
+    quotaSeconds: 0,
+  },
   hunyuan3d: {
     code: 'hunyuan3d',
+    kind: 'gradio',
     model: 'tencent/Hunyuan3D-2',
     baseUrl: 'https://tencent-hunyuan3d-2.hf.space',
     preprocessEndpoint: null,
@@ -29,6 +37,7 @@ const PROVIDERS = {
   },
   trellis2: {
     code: 'trellis2',
+    kind: 'gradio',
     model: 'microsoft/TRELLIS.2',
     baseUrl: 'https://microsoft-trellis-2.hf.space',
     preprocessEndpoint: 'preprocess_image',
@@ -37,6 +46,7 @@ const PROVIDERS = {
   },
   trellis: {
     code: 'trellis',
+    kind: 'gradio',
     model: 'trellis-community/TRELLIS',
     baseUrl: 'https://trellis-community-trellis.hf.space',
     preprocessEndpoint: 'preprocess_image',
@@ -44,6 +54,19 @@ const PROVIDERS = {
     quotaSeconds: 120,
   },
 };
+
+function tripoAuthHeaders() {
+  if (!env.tripo3dApiKey) {
+    throw new AppError(
+      'Falta TRIPO3D_API_KEY en Railway (podés generarla gratis en platform.tripo3d.ai/api-keys). También podés probar Hunyuan3D-2 o adjuntar un archivo .GLB manualmente.',
+      503,
+      'TRIPO3D_API_KEY_MISSING'
+    );
+  }
+  return {
+    Authorization: `Bearer ${env.tripo3dApiKey}`,
+  };
+}
 
 function authHeaders() {
   if (!env.huggingFaceToken) {
@@ -59,11 +82,11 @@ function authHeaders() {
   };
 }
 
-function makeMultipartFile(buffer, filename, mimeType) {
+function makeMultipartFile(buffer, filename, mimeType, fieldName = 'files') {
   const boundary = `----Vertice3D${crypto.randomUUID().replace(/-/g, '')}`;
   const safeFilename = String(filename || 'referencia.png').replace(/[^a-zA-Z0-9._-]/g, '_');
   const head = Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="files"; filename="${safeFilename}"\r\nContent-Type: ${mimeType}\r\n\r\n`
+    `--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${safeFilename}"\r\nContent-Type: ${mimeType}\r\n\r\n`
   );
   const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
   return {
@@ -363,19 +386,8 @@ function getOutputUrl(provider, result) {
   if (typeof path !== 'string' || !path.startsWith('/')) throw new AppError('El proveedor devolvió una ruta inválida.', 502, '3D_OUTPUT_INVALID_URL');
   return provider.baseUrl + '/gradio_api/file=' + encodeURI(path);
 }
-async function downloadGlb(provider, result, detail = 'fast') {
-  let selectedResult = result;
-  if (provider.code === 'trellis' && Array.isArray(result)) {
-    selectedResult = result[3] || result[2];
-  } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
-    selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
-  }
-  const response = await fetchProvider(
-    getOutputUrl(provider, selectedResult),
-    { headers: authHeaders() },
-    60000,
-    provider.model
-  );
+async function downloadGlbFromUrl(url, headers, providerModel) {
+  const response = await fetchProvider(url, { headers }, 60000, providerModel);
   if (!response.ok) throw new AppError('No se pudo descargar la previsualización 3D.', 502, '3D_DOWNLOAD_FAILED');
   const reader = response.body?.getReader();
   if (!reader) throw new AppError('El proveedor devolvió un modelo vacío.', 502, '3D_DOWNLOAD_FAILED');
@@ -401,6 +413,132 @@ async function downloadGlb(provider, result, detail = 'fast') {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+async function generateWithTripo3d(provider, imageBuffer, mimeType, extension, detail = 'fast') {
+  const headers = tripoAuthHeaders();
+  const multipart = makeMultipartFile(imageBuffer, 'referencia.' + extension, mimeType, 'file');
+  const uploadRes = await fetchProvider(
+    `${provider.baseUrl}/v2/openapi/upload`,
+    {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': `multipart/form-data; boundary=${multipart.boundary}`,
+        'Content-Length': String(multipart.body.length),
+      },
+      body: multipart.body,
+    },
+    30000,
+    provider.model
+  );
+  const uploadJson = await uploadRes.json().catch(() => ({}));
+  if (!uploadRes.ok || uploadJson?.code !== 0 || !uploadJson?.data?.image_token) {
+    if (uploadRes.status === 401 || uploadRes.status === 403) {
+      throw new AppError(
+        'TRIPO3D_API_KEY fue rechazada por Tripo3D. Verificá que la clave esté activa en Railway.',
+        502,
+        '3D_AUTH_FAILED'
+      );
+    }
+    throw new AppError(
+      `Tripo3D no aceptó la imagen (${uploadJson?.message || 'HTTP ' + uploadRes.status}).`,
+      502,
+      '3D_UPLOAD_FAILED'
+    );
+  }
+
+  const imageToken = uploadJson.data.image_token;
+  const taskPayload = {
+    type: 'image_to_model',
+    model_version: 'v2.5-20250123',
+    file: {
+      type: extension === 'jpg' ? 'jpg' : extension,
+      file_token: imageToken,
+    },
+    texture: true,
+    pbr: true,
+    texture_quality: detail === 'detailed' ? 'detailed' : 'standard',
+  };
+
+  const taskRes = await fetchProvider(
+    `${provider.baseUrl}/v2/openapi/task`,
+    {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(taskPayload),
+    },
+    30000,
+    provider.model
+  );
+  const taskJson = await taskRes.json().catch(() => ({}));
+  if (!taskRes.ok || taskJson?.code !== 0 || !taskJson?.data?.task_id) {
+    const rawMsg = String(taskJson?.message || '');
+    if (taskRes.status === 402 || taskRes.status === 429 || /credit|balance|quota/i.test(rawMsg)) {
+      throw new AppError(
+        'Tripo3D indicó que se agotaron los créditos de esta clave API. Podés recargar créditos, cambiar de motor o adjuntar un archivo .GLB.',
+        429,
+        '3D_GPU_QUOTA_LIMIT'
+      );
+    }
+    throw new AppError(
+      `Tripo3D rechazó la generación (${rawMsg || 'HTTP ' + taskRes.status}).`,
+      502,
+      '3D_JOB_FAILED'
+    );
+  }
+
+  const taskId = taskJson.data.task_id;
+  const deadline = Date.now() + 150_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const pollRes = await fetchProvider(
+      `${provider.baseUrl}/v2/openapi/task/${encodeURIComponent(taskId)}`,
+      { headers },
+      20000,
+      provider.model
+    );
+    const pollJson = await pollRes.json().catch(() => ({}));
+    if (!pollRes.ok || pollJson?.code !== 0) continue;
+
+    const status = String(pollJson?.data?.status || '').toLowerCase();
+    if (status === 'success') {
+      const out = pollJson?.data?.output || {};
+      const resObj = pollJson?.data?.result || {};
+      const glbUrl =
+        out.pbr_model ||
+        out.pbr_model_url ||
+        out.model ||
+        out.model_url ||
+        out.base_model ||
+        out.base_model_url ||
+        resObj?.pbr_model?.url ||
+        resObj?.model?.url ||
+        null;
+      if (!glbUrl || typeof glbUrl !== 'string') {
+        throw new AppError('Tripo3D terminó sin entregar archivo GLB.', 502, '3D_OUTPUT_MISSING');
+      }
+      return await downloadGlbFromUrl(glbUrl, {}, provider.model);
+    }
+    if (['failed', 'cancelled', 'banned', 'expired'].includes(status)) {
+      throw new AppError(
+        `Tripo3D no pudo completar la figura 3D (estado: ${status}).`,
+        502,
+        '3D_PROVIDER_FAILED'
+      );
+    }
+  }
+  throw new AppError('Tripo3D tardó más del tiempo permitido. Intentá de nuevo.', 504, '3D_PROVIDER_TIMEOUT');
+}
+
+async function downloadGlb(provider, result, detail = 'fast') {
+  let selectedResult = result;
+  if (provider.code === 'trellis' && Array.isArray(result)) {
+    selectedResult = result[3] || result[2];
+  } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
+    selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
+  }
+  return await downloadGlbFromUrl(getOutputUrl(provider, selectedResult), authHeaders(), provider.model);
 }
 
 async function generateQuotePreview(params) {
@@ -433,7 +571,11 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
   if (Number(sourceAttachment.size_bytes) > MAX_REFERENCE_BYTES) {
     throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
   }
-  authHeaders();
+  if (provider.kind === 'tripo3d') {
+    tripoAuthHeaders();
+  } else {
+    authHeaders();
+  }
   const { assertCommercialAiActive } = require('./aiGuardService');
   if (!(await assertCommercialAiActive())) {
     throw new AppError('El uso comercial de IA está pausado.', 503, 'AI_COMMERCIAL_PAUSED');
@@ -476,53 +618,66 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
     }
     const checkPermission = () => require('./legalService').requirePhoto(request.user_id, requestId);
-    const cleanCutout = await removeImageBackgroundSafe({
-      buffer: imageBuffer,
-      mimeType: sourceAttachment.mime_type,
-      filename: 'referencia.' + extension,
-      beforeUpload: checkPermission,
-    });
-    const uploadBuffer = cleanCutout?.buffer || imageBuffer;
-    const uploadMime = cleanCutout?.mime || sourceAttachment.mime_type;
-    const uploadExt = cleanCutout?.ext || extension;
-    await checkPermission();
-    const imageFile = await uploadImage(
-      provider,
-      uploadBuffer,
-      uploadMime,
-      'referencia.' + uploadExt
-    );
-    const spaceConfig = await fetchGradioConfig(provider);
-    const sessionHash = crypto.randomUUID().replace(/-/g, '');
-
-    // Los Spaces TRELLIS / TRELLIS.2 crean su carpeta temporal por session_hash en start_session.
-    const startSessionFn = resolveFunctionIdFromConfig(spaceConfig, 'start_session', false);
-    if (startSessionFn !== null) {
-      await postGradioJob(provider, 'start_session', [], { config: spaceConfig, sessionHash });
-      await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000 }).catch(() => {});
-    }
-
-    let inputForGeneration = imageFile;
-    if (provider.preprocessEndpoint) {
-      const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile], {
-        config: spaceConfig,
-        sessionHash,
+    let glbBuffer;
+    if (provider.kind === 'tripo3d') {
+      await checkPermission();
+      glbBuffer = await generateWithTripo3d(
+        provider,
+        imageBuffer,
+        sourceAttachment.mime_type,
+        extension,
+        detail
+      );
+    } else {
+      const cleanCutout = await removeImageBackgroundSafe({
+        buffer: imageBuffer,
+        mimeType: sourceAttachment.mime_type,
+        filename: 'referencia.' + extension,
+        beforeUpload: checkPermission,
+        preferCpu: true,
       });
-      const processedResult = await awaitGradioJob(provider, preprocessedEvent);
-      const processedImage = findFileResult(processedResult);
-      if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
-      inputForGeneration = processedImage;
+      const uploadBuffer = cleanCutout?.buffer || imageBuffer;
+      const uploadMime = cleanCutout?.mime || sourceAttachment.mime_type;
+      const uploadExt = cleanCutout?.ext || extension;
+      await checkPermission();
+      const imageFile = await uploadImage(
+        provider,
+        uploadBuffer,
+        uploadMime,
+        'referencia.' + uploadExt
+      );
+      const spaceConfig = await fetchGradioConfig(provider);
+      const sessionHash = crypto.randomUUID().replace(/-/g, '');
+
+      // Los Spaces TRELLIS / TRELLIS.2 crean su carpeta temporal por session_hash en start_session.
+      const startSessionFn = resolveFunctionIdFromConfig(spaceConfig, 'start_session', false);
+      if (startSessionFn !== null) {
+        await postGradioJob(provider, 'start_session', [], { config: spaceConfig, sessionHash });
+        await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000 }).catch(() => {});
+      }
+
+      let inputForGeneration = imageFile;
+      if (provider.preprocessEndpoint) {
+        const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile], {
+          config: spaceConfig,
+          sessionHash,
+        });
+        const processedResult = await awaitGradioJob(provider, preprocessedEvent);
+        const processedImage = findFileResult(processedResult);
+        if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
+        inputForGeneration = processedImage;
+      }
+      const generateEvent = await postGradioJob(
+        provider,
+        effectiveGenerationEndpoint,
+        buildGenerationInputs(provider, inputForGeneration, detail),
+        { config: spaceConfig, sessionHash }
+      );
+      const modelResult = await awaitGradioJob(provider, generateEvent, {
+        timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
+      });
+      glbBuffer = await downloadGlb(provider, modelResult, detail);
     }
-    const generateEvent = await postGradioJob(
-      provider,
-      effectiveGenerationEndpoint,
-      buildGenerationInputs(provider, inputForGeneration, detail),
-      { config: spaceConfig, sessionHash }
-    );
-    const modelResult = await awaitGradioJob(provider, generateEvent, {
-      timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
-    });
-    const glbBuffer = await downloadGlb(provider, modelResult, detail);
     const preview = await quoteService.saveQuotePreview(
       request.id, { buffer: glbBuffer, originalname: 'vista-previa.glb' }, { actorId, actorRole, ip }
     );

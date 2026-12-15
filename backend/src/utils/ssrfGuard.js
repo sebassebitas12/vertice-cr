@@ -10,6 +10,7 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'openidconnect.googleapis.com',
   'api.pwnedpasswords.com',
   'api.deepseek.com',
+  'api.tripo3d.ai',
   'tencent-hunyuan3d-2.hf.space',
   'microsoft-trellis-2.hf.space',
   'trellis-community-trellis.hf.space',
@@ -18,6 +19,12 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'briaai-bria-rmbg-1-4.hf.space',
   'generativelanguage.googleapis.com',
 ]);
+
+const ALLOWED_EXTERNAL_SUFFIXES = [
+  '.tripo3d.ai',
+  '.tripo3d.com',
+  '.cdn.bcebos.com',
+];
 
 if (env.supabaseUrl) {
   try {
@@ -77,7 +84,8 @@ function assertAllowedExternalUrl(rawUrl) {
     );
   }
 
-  if (!ALLOWED_EXTERNAL_HOSTS.has(host)) {
+  const isSuffixAllowed = ALLOWED_EXTERNAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  if (!ALLOWED_EXTERNAL_HOSTS.has(host) && !isSuffixAllowed) {
     throw new AppError(
       `Host externo no autorizado: ${host}`,
       403,
