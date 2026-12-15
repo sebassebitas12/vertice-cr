@@ -15,6 +15,11 @@ const { validateImageBuffer } = require('../utils/fileValidator');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
 const storageService = require('./storageService');
+const {
+  FDM_POLYMERS,
+  normalizePolymer,
+  buildPolymerSkuCode,
+} = require('../constants/polymers');
 
 const AGENT_CODE = 'AG-04';
 const ELENA_TIMEOUT_MS = 22000;
@@ -326,7 +331,7 @@ function detectLineSpecs(raw) {
   }
 
   const isFilamentText =
-    /\b(filamento|bobina|rollo|pla\+?|petg|asa|abs|tpu|silk|1\.75\s*mm)\b/.test(n) &&
+    /\b(filamento|bobina|rollo|pla\+?|pla-cf|petg|petg-cf|asa|abs|tpu|pa-cf|nylon|silk|matte|1\.75\s*mm)\b/.test(n) &&
     !/\b(hotend|boquilla|nozzle|tornillo|inserto|iman|neodimio|cama\s*pei|adhesivo|fijador)\b/.test(n);
 
   let supplyType = 'REPUESTO';
@@ -344,15 +349,11 @@ function detectLineSpecs(raw) {
 
   let polymer = null;
   if (supplyType === 'FILAMENTO') {
-    if (/\basa\b/.test(n)) polymer = 'ASA';
-    else if (/\bpetg\b/.test(n)) polymer = 'PETG';
-    else if (/\btpu\b|\b95a\b|flexible/.test(n)) polymer = 'TPU';
-    else if (/\babs\b/.test(n)) polymer = 'ABS';
-    else if (/\bpla\b|pla\+/.test(n)) polymer = 'PLA+';
+    polymer = normalizePolymer(n, null);
   }
 
-  const hasCarbon = /\b(pla-cf|petg-cf|asa-cf|abs-cf|carbono|carbon\s*fiber|\bcf\b)\b/.test(n);
-  const hasSilk = /\b(silk|seda|tricrom|bicolor|arcoiris|rainbow)\b/.test(n);
+  const hasCarbon = /\b(pla-cf|petg-cf|pa-cf|asa-cf|abs-cf|carbono|carbon\s*fiber|\bcf\b)\b/.test(n);
+  const hasSilk = /\b(silk|seda|sedos|tricrom|bicolor|arcoiris|rainbow)\b/.test(n);
   const color = detectColorGroup(n);
 
   return {
@@ -366,10 +367,7 @@ function detectLineSpecs(raw) {
 }
 
 function normalizePolymerCode(p) {
-  const up = String(p || '').trim().toUpperCase();
-  if (up === 'PLA' || up === 'PLA+') return 'PLA+';
-  if (['PETG', 'ASA', 'ABS', 'TPU'].includes(up)) return up;
-  return up || null;
+  return normalizePolymer(p, null) || (String(p || '').trim() || null);
 }
 
 function suggestLineDestination(line, supplies) {
@@ -497,16 +495,17 @@ function buildCleanSupplyFromInvoiceLine(item, seqIndex = 1) {
     .slice(0, 140);
 
   if (supplyType === 'FILAMENTO' && polymer) {
-    const mod = specs.hasCarbon ? ' CF' : specs.hasSilk ? ' Silk' : '';
     const weightMatch = rawDesc.match(/\b(\d+(?:[.,]\d+)?\s*(?:kg|g))\b/i);
     const weight = weightMatch ? weightMatch[1].replace(/\s+/g, ' ') : '1 kg';
-    const parts = [`Filamento ${polymer}${mod}`, colorLabel || '', weight, brand ? `(${brand})` : ''].filter(Boolean);
+    const parts = [`Filamento ${polymer}`, colorLabel || '', weight, brand ? `(${brand})` : ''].filter(Boolean);
     cleanName = parts.join(' ').slice(0, 140);
   }
 
   const rawSku = String(item.sku || '').trim();
   const useRawSku = rawSku && !/^(doc|prov|item|ins|fil-nuevo)-?\d*$/i.test(rawSku);
-  const polyCode = (polymer || supplyType || 'INS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4);
+  const polyCode = supplyType === 'FILAMENTO'
+    ? buildPolymerSkuCode(polymer || 'PLA')
+    : String(supplyType || 'INS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4);
   const colCode = normText(colorLabel || rawSku || 'STD').replace(/[^a-z0-9]/g, '').toUpperCase().slice(0, 5) || 'STD';
   const sku = useRawSku
     ? `${rawSku.replace(/[^a-zA-Z0-9-]+/g, '-').toUpperCase().slice(0, 26)}-${seqIndex}`
@@ -536,7 +535,7 @@ function buildNewSupplyDraft(item, seqIndex = 1) {
     : spec.supply_type;
   const polymer =
     supplyType === 'FILAMENTO'
-      ? (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(existing?.polymer) ? existing.polymer : (spec.polymer || 'PLA+'))
+      ? (FDM_POLYMERS.includes(existing?.polymer) ? existing.polymer : (spec.polymer || 'PLA'))
       : null;
 
   return {

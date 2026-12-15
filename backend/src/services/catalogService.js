@@ -12,6 +12,7 @@ const {
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
+const { expandPolymerFilter } = require('../constants/polymers');
 
 const REASON_CODE_RULES = {
   SUPPLIER_RESTOCK: { movementType: 'IN', sign: 1 },
@@ -84,7 +85,8 @@ async function listProducts3d({
     where.is_featured = true;
   }
   if (polymer) {
-    where.default_polymer = polymer;
+    const expanded = expandPolymerFilter(polymer);
+    where.default_polymer = expanded && expanded.length > 1 ? { [Op.in]: expanded } : (expanded?.[0] || polymer);
   }
   if (category) {
     where.category = category;
@@ -147,7 +149,8 @@ async function listSupplies({
 } = {}) {
   const where = { is_active: true };
   if (polymer) {
-    where.polymer = polymer;
+    const expanded = expandPolymerFilter(polymer);
+    where.polymer = expanded && expanded.length > 1 ? { [Op.in]: expanded } : (expanded?.[0] || polymer);
   }
   if (supplyType) {
     where.supply_type = supplyType;

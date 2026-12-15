@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
@@ -47,26 +47,24 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import AdminOrderDetails, { ORDER_STATUS_LABELS, statusBadgeClass } from '../../components/admin/AdminOrderDetails';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import {
+  DEFAULT_POLYMER_RATES_CRC,
+  POLYMER_CATALOG,
+  normalizePolymerValue,
+  type FdmPolymer,
+} from '../../constants/polymers';
 
-const QuoteModelPreview = lazy(() => import('../../components/three/QuoteModelPreview'));
+const QuoteModelPreview = lazyWithRetry(() => import('../../components/three/QuoteModelPreview'));
 
-type PolymerKey = 'PLA+' | 'PETG' | 'ASA' | 'TPU' | 'ABS';
+type PolymerKey = FdmPolymer;
 
-const DEFAULT_POLYMER_RATES: Record<PolymerKey, number> = {
-  'PLA+': 14,
-  PETG: 18,
-  ABS: 22,
-  ASA: 24,
-  TPU: 28,
-};
+const DEFAULT_POLYMER_RATES: Record<PolymerKey, number> = DEFAULT_POLYMER_RATES_CRC;
 
-const POLYMER_META: Array<{ key: PolymerKey; dotClass: string }> = [
-  { key: 'PLA+', dotClass: 'bg-emerald-400' },
-  { key: 'PETG', dotClass: 'bg-sky-400' },
-  { key: 'ABS', dotClass: 'bg-rose-400' },
-  { key: 'ASA', dotClass: 'bg-amber-400' },
-  { key: 'TPU', dotClass: 'bg-violet-400' },
-];
+const POLYMER_META: Array<{ key: PolymerKey; dotClass: string }> = POLYMER_CATALOG.map((p) => ({
+  key: p.id,
+  dotClass: p.dotClass,
+}));
 
 const QUOTE_VERSION_STATUS_LABELS: Record<string, string> = {
   BORRADOR: 'Borrador',
@@ -251,11 +249,8 @@ export default function AdminQuotesPage() {
 
     const latest = selected.latestQuote;
     const params = (latest?.calcParams || {}) as Record<string, unknown>;
-    const rawPoly = String(params.polymer || selected.desiredPolymer || 'PETG').toUpperCase();
-    const validPoly: PolymerKey =
-      rawPoly === 'PLA+' || rawPoly === 'PETG' || rawPoly === 'ASA' || rawPoly === 'TPU' || rawPoly === 'ABS'
-        ? (rawPoly as PolymerKey)
-        : 'PETG';
+    const rawPoly = String(params.polymer || selected.desiredPolymer || 'PETG');
+    const validPoly: PolymerKey = normalizePolymerValue(rawPoly) ?? 'PETG';
 
     setPolymer(validPoly);
     setQuantityDraft(String(Math.min(99, Math.max(1, Number(latest?.quantity || selected.quantity || 1)))));
@@ -285,7 +280,7 @@ export default function AdminQuotesPage() {
       setSupplyId(latest.supplyId);
     } else {
       const polyMatches = supplies.filter(
-        (s) => String(s.polymer || '').toUpperCase() === validPoly && s.stockQty > 0
+        (s) => normalizePolymerValue(s.polymer) === validPoly && s.stockQty > 0
       );
       const specialty = /carbono|\bCF\b|silk|metali|madera|compuesto/i;
       const matching = polyMatches.find((s) => !specialty.test(s.name)) || polyMatches[0];

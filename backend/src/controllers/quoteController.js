@@ -2,11 +2,12 @@ const { z } = require('zod');
 const quoteService = require('../services/quoteService');
 const n8nWebhookService = require('../services/n8nWebhookService');
 const { AppError } = require('../utils/errors');
+const { ALL_ALLOWED_POLYMERS } = require('../constants/polymers');
 
 const createQuoteBodySchema = z.object({
   description: z.string().trim().min(10).max(2000),
   desiredPolymer: z
-    .enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA'])
+    .enum(ALL_ALLOWED_POLYMERS)
     .optional()
     .nullable(),
   quantity: z.coerce.number().int().min(1).max(99).optional().default(1),

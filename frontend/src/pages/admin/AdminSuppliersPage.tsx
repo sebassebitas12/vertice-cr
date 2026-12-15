@@ -36,6 +36,10 @@ import {
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
+import {
+  POLYMER_SELECT_OPTIONS,
+  normalizePolymerValue,
+} from '../../constants/polymers';
 import { formatCrc } from '../../utils/format';
 
 type SupplierTab = 'draft' | 'confirmed' | 'directory';
@@ -386,15 +390,7 @@ export default function AdminSuppliersPage() {
       : 'REPUESTO';
     const polymer: SupplierNewSupplyDraft['polymer'] = !isFilament
       ? null
-      : /\basa\b/.test(norm)
-      ? 'ASA'
-      : /\bpetg\b/.test(norm)
-      ? 'PETG'
-      : /\btpu\b/.test(norm)
-      ? 'TPU'
-      : /\babs\b/.test(norm)
-      ? 'ABS'
-      : 'PLA+';
+      : normalizePolymerValue(raw) ?? 'PLA';
     const cleanName = raw
       .replace(/\s*Promo\s*:\s*\d+\s*-\s*3dpaintcr/gi, '')
       .replace(/\s*-\s*3dpaintcr\b/gi, '')
@@ -1196,19 +1192,13 @@ export default function AdminSuppliersPage() {
                                           Polímero
                                         </label>
                                         <CustomSelect
-                                          value={draft.polymer || 'PLA+'}
+                                          value={draft.polymer || 'PLA'}
                                           onChange={(v) =>
                                             handleNewSupplyDraftChange(idx, {
                                               polymer: v as SupplierNewSupplyDraft['polymer'],
                                             })
                                           }
-                                          options={[
-                                            { value: 'PLA+', label: 'PLA+' },
-                                            { value: 'PETG', label: 'PETG' },
-                                            { value: 'ASA', label: 'ASA' },
-                                            { value: 'ABS', label: 'ABS' },
-                                            { value: 'TPU', label: 'TPU' },
-                                          ]}
+                                          options={POLYMER_SELECT_OPTIONS}
                                         />
                                       </div>
                                     )}

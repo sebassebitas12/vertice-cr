@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { z } = require('zod');
 const adminController = require('../controllers/adminController');
+const { ALL_ALLOWED_POLYMERS, FDM_POLYMERS } = require('../constants/polymers');
 const { MAX_QUOTE_PREVIEW_BYTES } = require('../utils/quotePreviewGlb');
 const quotePreviewUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: MAX_QUOTE_PREVIEW_BYTES } });
 
@@ -51,7 +52,7 @@ const rejectReasonSchema = z.object({
 
 const quoteCalcSchema = z.object({
   polymer: z
-    .enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA'])
+    .enum(ALL_ALLOWED_POLYMERS)
     .optional(),
   supplyId: z.string().uuid().optional().nullable(),
   quantity: z.coerce.number().int().min(1).max(99).optional(),
@@ -85,7 +86,7 @@ const quoteModelChatSchema = z.object({
 const quoteAiChatSchema = z.object({
   message: z.string().trim().min(2).max(600),
   currentForm: z.object({
-    polymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']).optional(),
+    polymer: z.enum(ALL_ALLOWED_POLYMERS).optional(),
     supplyId: z.string().uuid().nullable().optional(),
     quantity: z.coerce.number().int().min(1).max(99).optional(),
     weightGrams: z.coerce.number().min(0).max(5000).optional(),
@@ -139,7 +140,7 @@ const createProductSchema = z.object({
   name: z.string().trim().min(2).max(140),
   description: z.string().max(2000).optional(),
   category: z.enum(ALLOWED_PRODUCT_CATEGORIES),
-  defaultPolymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
+  defaultPolymer: z.enum(ALL_ALLOWED_POLYMERS),
   basePriceCrc: z.coerce.number().min(0),
   unitCostCrc: z.coerce.number().min(0).optional(),
   estHours: z.coerce.number().positive(),
@@ -260,7 +261,7 @@ const inventoryAssistantSchema = z.object({
 });
 
 const polymerRateSchema = z.object({
-  polymer: z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
+  polymer: z.enum(ALL_ALLOWED_POLYMERS),
   newRateCrcG: z.coerce.number().positive().max(500),
 });
 
@@ -333,7 +334,7 @@ const updateSettingsSchema = z.object({
   aiMonthlyBudgetUsd: z.coerce.number().min(0).max(1000).optional(),
   polymerRatesCrc: z
     .record(
-      z.enum(['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']),
+      z.enum(ALL_ALLOWED_POLYMERS),
       z.coerce.number().positive().max(1000)
     )
     .optional(),
@@ -350,7 +351,7 @@ const newSupplyDraftSchema = z
     name: z.string().trim().min(2).max(140).optional(),
     sku: z.string().trim().min(2).max(40).optional(),
     supplyType: z.enum(['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO']).optional(),
-    polymer: z.union([z.enum(['PLA+', 'PETG', 'ASA', 'ABS', 'TPU']), z.null()]).optional(),
+    polymer: z.union([z.enum(FDM_POLYMERS), z.null()]).optional(),
     colorName: z.union([z.string().trim().max(60), z.null()]).optional(),
     priceCrc: z.coerce.number().min(0).max(10000000).optional(),
     minStock: z.coerce.number().int().min(0).max(500).optional(),

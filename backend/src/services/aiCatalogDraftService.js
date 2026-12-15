@@ -11,6 +11,13 @@ const {
   assertCommercialAiActive,
   isMonthlyAiBudgetAvailable,
 } = require('./aiGuardService');
+const {
+  FDM_POLYMERS,
+  DEFAULT_SUPPLY_COST_CRC,
+  DEFAULT_SUPPLY_PRICE_CRC,
+  normalizePolymer: normalizeCanonicalPolymer,
+  buildPolymerSkuCode,
+} = require('../constants/polymers');
 
 const ALLOWED_CATEGORIES = [
   'Escritorio y Setup',
@@ -22,7 +29,7 @@ const ALLOWED_CATEGORIES = [
   'Accesorios y Llaveros',
   'Repuestos Técnicos',
 ];
-const ALLOWED_POLYMERS = ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'];
+const ALLOWED_POLYMERS = FDM_POLYMERS;
 const ALLOWED_SUPPLY_TYPES = ['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO'];
 const MAX_VISION_BYTES = 4 * 1024 * 1024;
 const PROVIDER_TIMEOUT_MS = 18000;
@@ -84,14 +91,8 @@ function normalizeCategory(raw) {
 }
 
 function normalizePolymer(raw) {
-  const n = normalizeText(raw);
-  if (!n) return undefined;
-  if (/\btpu\b|flex/.test(n)) return 'TPU';
-  if (/\basa\b/.test(n)) return 'ASA';
-  if (/\babs\b/.test(n)) return 'ABS';
-  if (/\bpetg\b/.test(n)) return 'PETG';
-  if (/\bpla\b/.test(n)) return 'PLA+';
-  return undefined;
+  const canonical = normalizeCanonicalPolymer(raw, null);
+  return canonical && ALLOWED_POLYMERS.includes(canonical) ? canonical : undefined;
 }
 
 function normalizeSupplyType(raw) {
@@ -227,7 +228,7 @@ function buildSkuFromName(name) {
 function buildSupplySku({ supplyType, polymer, colorName, name }) {
   const prefix = supplyType === 'FILAMENTO' ? 'FIL' : 'REP';
   const polyToken = supplyType === 'FILAMENTO'
-    ? String(polymer || 'PLA').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4)
+    ? buildPolymerSkuCode(polymer || 'PLA')
     : String(supplyType || 'INS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4);
   const colorRaw = colorName || name || 'STD';
   const colorToken = String(colorRaw)
@@ -284,12 +285,7 @@ function extractSupplyTypeAndPolymer(text) {
     return { supplyType, polymer: null };
   }
 
-  let polymer = 'PLA+';
-  if (/\basa\b/.test(norm)) polymer = 'ASA';
-  else if (/\bpetg\b/.test(norm)) polymer = 'PETG';
-  else if (/\btpu\b|flexible|95a/.test(norm)) polymer = 'TPU';
-  else if (/\babs\b/.test(norm)) polymer = 'ABS';
-  else if (/\bpla\b|\bpla\+/.test(norm)) polymer = 'PLA+';
+  const polymer = normalizePolymer(norm) || 'PLA+';
 
   return { supplyType, polymer };
 }
@@ -445,22 +441,8 @@ function buildDeterministicSupplyPatch({ name, instruction, currentForm, forEdit
   if (!isInstructionEdit) {
     const { supplyType, polymer } = extractSupplyTypeAndPolymer(combined || currentForm?.name || '');
     const color = extractColorFromText(combined) || currentForm?.colorName || (supplyType === 'FILAMENTO' ? 'Negro Mate' : 'Estándar');
-    const defaultCostByPolymer = {
-      'PLA+': 9200,
-      PETG: 10200,
-      ABS: 9800,
-      ASA: 11800,
-      TPU: 13800,
-    };
-    const defaultPriceByPolymer = {
-      'PLA+': 14500,
-      PETG: 15900,
-      ABS: 15200,
-      ASA: 17500,
-      TPU: 21900,
-    };
-    const baseCost = supplyType === 'FILAMENTO' ? (defaultCostByPolymer[polymer] || 9200) : 5500;
-    const basePrice = supplyType === 'FILAMENTO' ? (defaultPriceByPolymer[polymer] || 14500) : 9500;
+    const baseCost = supplyType === 'FILAMENTO' ? (DEFAULT_SUPPLY_COST_CRC[polymer] || 9200) : 5500;
+    const basePrice = supplyType === 'FILAMENTO' ? (DEFAULT_SUPPLY_PRICE_CRC[polymer] || 14500) : 9500;
 
     const cleanName =
       String(name || '').trim() ||
@@ -499,17 +481,14 @@ function buildDeterministicSupplyPatch({ name, instruction, currentForm, forEdit
     } else if (/repuesto|extrusor|hotend|correa|termistor/.test(nInst)) {
       patch.supplyType = 'REPUESTO';
       patch.polymer = null;
-    } else if (/filamento|bobina|\bpla|\bpetg|\basa|\babs|\btpu/.test(nInst)) {
+    } else if (/filamento|bobina|\bpla|\bpetg|\basa|\babs|\btpu|\bpa-?cf|\bnylon|silk|matte/.test(nInst)) {
       patch.supplyType = 'FILAMENTO';
     }
 
     const effectiveType = patch.supplyType || currentForm?.supplyType || 'FILAMENTO';
     if (effectiveType === 'FILAMENTO') {
-      if (/\basa\b/.test(nInst)) patch.polymer = 'ASA';
-      else if (/\bpetg\b/.test(nInst)) patch.polymer = 'PETG';
-      else if (/\btpu\b|flexible/.test(nInst)) patch.polymer = 'TPU';
-      else if (/\babs\b/.test(nInst)) patch.polymer = 'ABS';
-      else if (/\bpla\b|\bpla\+/.test(nInst)) patch.polymer = 'PLA+';
+      const detectedPoly = normalizePolymer(instruction);
+      if (detectedPoly) patch.polymer = detectedPoly;
     }
 
     const colorFound = extractColorFromText(instruction);

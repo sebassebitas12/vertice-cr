@@ -44,9 +44,16 @@ if (fs.existsSync(FRONTEND_INDEX_HTML)) {
     })
   );
 
-  app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(FRONTEND_INDEX_HTML);
+  app.get(/^\/assets(?:\/|$)/, (_req, res) => {
+    res.status(404).type('text/plain').send('Asset not found');
+  });
+
+  app.get(/^(?!\/api(?:\/|$)).*/, (req, res, next) => {
+    if (/\.[a-z0-9]{2,8}$/i.test(req.path) && !req.path.endsWith('.html')) {
+      return next();
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.sendFile(FRONTEND_INDEX_HTML);
   });
 }
 

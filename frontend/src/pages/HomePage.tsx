@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { Suspense, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Plus, RotateCcw } from 'lucide-react';
 import {
@@ -15,8 +15,14 @@ import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { ExchangeRate, Product3D, Supply } from '../types/catalog';
 import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  POLYMER_FAMILY_CARDS,
+  getPolymerFamily,
+  type PolymerFamilyKey,
+} from '../constants/polymers';
 
-const Ps3HeroWave = lazy(() => import('../components/three/Ps3HeroWave'));
+const Ps3HeroWave = lazyWithRetry(() => import('../components/three/Ps3HeroWave'));
 
 interface SpotlightSlide {
   badge: string;
@@ -27,14 +33,6 @@ interface SpotlightSlide {
   imageUrl: string;
   href: string;
 }
-
-const POLYMER_CARDS = [
-  { key: 'ASA', subtitleEs: 'Exterior y sol UV', subtitleEn: 'Outdoor & UV resistant' },
-  { key: 'PETG', subtitleEs: 'Esfuerzo mecánico', subtitleEn: 'Mechanical strength' },
-  { key: 'PLA+', subtitleEs: 'Detalle y rigidez', subtitleEn: 'Sharp detail & rigid' },
-  { key: 'ABS', subtitleEs: 'Alta temperatura', subtitleEn: 'High temperature' },
-  { key: 'TPU', subtitleEs: 'Elástico e impacto', subtitleEn: 'Flexible & impact' },
-] as const;
 
 export default function HomePage() {
   const { locale, reducedMotion, resolvedTheme } = usePreferences();
@@ -54,7 +52,7 @@ export default function HomePage() {
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [hoverPause, setHoverPause] = useState(false);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const [selectedPolymer, setSelectedPolymer] = useState<string | null>(null);
+  const [selectedPolymer, setSelectedPolymer] = useState<PolymerFamilyKey | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,10 +173,11 @@ export default function HomePage() {
   }, [products]);
 
   const polymerCounts = useMemo(() => {
-    const map: Record<string, number> = { ASA: 0, PETG: 0, 'PLA+': 0, ABS: 0, TPU: 0 };
+    const map: Record<PolymerFamilyKey, number> = { PLA: 0, PETG: 0, ASA: 0, ABS: 0, TPU: 0, PA: 0 };
     for (const s of supplies) {
-      if (s.polymer && s.polymer in map) {
-        map[s.polymer] += 1;
+      const fam = getPolymerFamily(s.polymer);
+      if (fam && fam in map) {
+        map[fam] += 1;
       }
     }
     return map;
@@ -186,7 +185,7 @@ export default function HomePage() {
 
   const visibleSupplies = useMemo(() => {
     if (selectedPolymer) {
-      return supplies.filter((s) => s.polymer === selectedPolymer).slice(0, 4);
+      return supplies.filter((s) => getPolymerFamily(s.polymer) === selectedPolymer).slice(0, 4);
     }
     const defaultSkus = [
       'FIL-PETG-BLK-1KG',
@@ -630,8 +629,8 @@ export default function HomePage() {
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {POLYMER_CARDS.map((poly) => {
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {POLYMER_FAMILY_CARDS.map((poly) => {
             const active = selectedPolymer === poly.key;
             const count = polymerCounts[poly.key] ?? 0;
             return (
@@ -645,7 +644,7 @@ export default function HomePage() {
                     : 'border-[var(--hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]'
                 }`}
               >
-                <p className="font-display text-lg font-bold text-[var(--accent)]">{poly.key}</p>
+                <p className="font-display text-base font-bold text-[var(--accent)]">{poly.label}</p>
                 <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">
                   {isEs ? poly.subtitleEs : poly.subtitleEn}
                 </p>
@@ -653,7 +652,7 @@ export default function HomePage() {
                   {count} {isEs ? 'disponibles' : 'items'}
                 </p>
                 <span className="mt-2 inline-block text-[11px] font-semibold text-[var(--accent)]">
-                  {active ? (isEs ? 'Activo ✓' : 'Active ✓') : isEs ? 'Filtrar →' : 'Filter →'}
+                  {active ? (isEs ? 'Activo' : 'Active') : isEs ? 'Filtrar →' : 'Filter →'}
                 </span>
               </button>
             );

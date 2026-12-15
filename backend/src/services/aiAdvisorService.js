@@ -9,6 +9,7 @@ const {
 } = require('../models');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { NEUTRAL_REJECTION_MESSAGE } = require('../middlewares/moderationGuard');
+const { FDM_POLYMERS, normalizePolymer: normalizeCanonicalPolymer } = require('../constants/polymers');
 
 const AGENT_CODE = 'AG-02';
 const MAX_STEPS = 4;
@@ -16,11 +17,53 @@ const PROVIDER_TIMEOUT_MS = 10000;
 
 const POLYMER_SPECS = [
   {
-    polymer: 'PLA+',
+    polymer: 'PLA',
     maxTempC: 55,
-    strength: 'Media-alta (rigidez estética)',
+    strength: 'Estándar (precisión y costo eficiente)',
+    bestFor: 'Prototipos, maquetas, figuras y decoración bajo techo.',
+    avoidFor: 'Calor superior a 55 °C, golpes repetidos o exterior al sol.',
+  },
+  {
+    polymer: 'PLA+',
+    maxTempC: 58,
+    strength: 'Media-alta (mayor resistencia al impacto que PLA común)',
     bestFor: 'Escritorio, organizadores, decoración, exhibidores y coleccionables bajo techo.',
-    avoidFor: 'Interior de vehículos al sol, contacto con agua caliente o piezas sometidas a golpes fuertes.',
+    avoidFor: 'Interior de vehículos al sol, contacto con agua caliente o carga pesada.',
+  },
+  {
+    polymer: 'PLA Silk',
+    maxTempC: 55,
+    strength: 'Decorativa con brillo sedoso metalizado',
+    bestFor: 'Regalos, trofeos, figuras y piezas exhibibles con acabado brillante tipo seda.',
+    avoidFor: 'Piezas mecánicas o sometidas a torsión/calor.',
+  },
+  {
+    polymer: 'PLA Matte',
+    maxTempC: 55,
+    strength: 'Estética mate (oculta líneas de capa)',
+    bestFor: 'Macetas, escritorio, arquitectura y decoración moderna sin brillo.',
+    avoidFor: 'Exterior al sol o esfuerzos mecánicos altos.',
+  },
+  {
+    polymer: 'PLA-CF',
+    maxTempC: 62,
+    strength: 'Muy rígido con fibra de carbono y acabado mate técnico',
+    bestFor: 'Soportes livianos muy rígidos, carcasas técnicas y prototipos dimensionales.',
+    avoidFor: 'Temperaturas altas (> 60 °C) o flexibilidad.',
+  },
+  {
+    polymer: 'PLA High Speed',
+    maxTempC: 58,
+    strength: 'Media-alta optimizada para alto flujo y velocidad',
+    bestFor: 'Producción rápida de lotes y prototipos funcionales en interior.',
+    avoidFor: 'Exterior al sol o calor superior a 58 °C.',
+  },
+  {
+    polymer: 'PLA Especial',
+    maxTempC: 55,
+    strength: 'Estética especial (glow, madera, mármol o bicolor)',
+    bestFor: 'Regalos llamativos, piezas decorativas y efectos visuales únicos.',
+    avoidFor: 'Esfuerzos estructurales o calor.',
   },
   {
     polymer: 'PETG',
@@ -28,6 +71,20 @@ const POLYMER_SPECS = [
     strength: 'Alta tenacidad y resistencia química',
     bestFor: 'Soportes de pared, carcasas electrónicas, adaptadores mecánicos, cocina y taller.',
     avoidFor: 'Exposición prolongada a sol intenso dentro de carro cerrado (> 80 °C).',
+  },
+  {
+    polymer: 'PETG-CF',
+    maxTempC: 82,
+    strength: 'Alta rigidez con fibra de carbono y baja deformación',
+    bestFor: 'Soportes estructurales de taller, drones, robótica y adaptadores firmes.',
+    avoidFor: 'Impacto seco extremo o sol de verano prolongado (mejor ASA).',
+  },
+  {
+    polymer: 'PA-CF',
+    maxTempC: 120,
+    strength: 'Ingeniería: alta carga mecánica, desgaste y rigidez',
+    bestFor: 'Engranajes, bujes, repuestos industriales y soportes estructurales exigentes.',
+    avoidFor: 'Piezas puramente decorativas donde PLA o PETG es más económico.',
   },
   {
     polymer: 'ASA',
@@ -215,10 +272,10 @@ const SEED_KNOWLEDGE_CHUNKS = [
   {
     source_type: 'FAQ',
     source_id: 'polymer-comparison-guide',
-    title: 'Guía comparativa de materiales FDM: PLA+, PETG, ASA, ABS y TPU',
+    title: 'Guía comparativa de materiales FDM: familia PLA (PLA, PLA+, Silk, Matte, PLA-CF, High Speed), PETG/PETG-CF, ASA, ABS, TPU y PA-CF',
     content:
-      'PLA+ soporta hasta 55 °C con excelente detalle mate para escritorio y hogar. PETG aguanta hasta 78 °C y golpes mecánicos. ASA resiste sol directo, lluvia y calor dentro de vehículos hasta 95 °C con protección UV. ABS resiste hasta 100 °C en interiores técnicos. TPU 95A es flexible para topes y absorción de impactos.',
-    metadata: { keywords: ['material', 'polimero', 'pla', 'petg', 'asa', 'abs', 'tpu', 'sol', 'calor', 'carro'] },
+      'La familia PLA ofrece PLA Estándar (económico y preciso hasta 55 °C), PLA+ (mayor resistencia al impacto), PLA Silk (brillo sedoso metalizado para regalos/figuras), PLA Matte (acabado opaco que disimula capas), PLA-CF (fibra de carbono rígido y mate técnico), PLA High Speed (alto flujo) y PLA Especial (glow/madera/mármol). PETG aguanta hasta 78 °C y golpes mecánicos, y PETG-CF suma rigidez con fibra de carbono. ASA resiste sol directo, lluvia y calor dentro de vehículos hasta 95 °C con protección UV. ABS resiste hasta 100 °C en interiores técnicos. TPU 95A es flexible para topes y absorción de impactos. PA-CF (Nylon con fibra de carbono) es de ingeniería para carga mecánica y desgaste.',
+    metadata: { keywords: ['material', 'polimero', 'pla', 'silk', 'seda', 'matte', 'mate', 'carbono', 'cf', 'petg', 'asa', 'abs', 'tpu', 'nylon', 'pa-cf', 'sol', 'calor', 'carro'] },
   },
   {
     source_type: 'FAQ',
@@ -252,9 +309,7 @@ function normalizeText(raw) {
 }
 
 function normalizePolymer(raw) {
-  if (!raw) return null;
-  const upper = String(raw).trim().toUpperCase();
-  return upper === 'PLA' ? 'PLA+' : upper;
+  return normalizeCanonicalPolymer(raw, null);
 }
 
 function expandSearchTokens(query) {
@@ -526,8 +581,8 @@ const OPENAI_TOOLS = [
           category: { type: 'string', description: 'Categoría exacta opcional' },
           polymer: {
             type: 'string',
-            enum: ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'],
-            description: 'Polímero opcional',
+            enum: FDM_POLYMERS,
+            description: 'Polímero o subtipo opcional (ej. PLA, PLA+, PLA Silk, PLA Matte, PLA-CF, PETG, PETG-CF, ASA, ABS, TPU, PA-CF)',
           },
           onlyInStock: { type: 'boolean', description: 'Si true, filtra solo entrega inmediata' },
           maxPriceCrc: { type: 'number', description: 'Precio máximo en colones' },
@@ -554,7 +609,7 @@ const OPENAI_TOOLS = [
     function: {
       name: 'comparar_polimeros',
       description:
-        'Compara propiedades térmicas, resistencia y disponibilidad real de PLA+, PETG, ASA, ABS y TPU según el uso.',
+        'Compara propiedades térmicas, resistencia y disponibilidad real de la familia PLA (PLA, PLA+, Silk, Matte, PLA-CF), PETG/PETG-CF, ASA, ABS, TPU y PA-CF según el uso.',
       parameters: {
         type: 'object',
         properties: {
@@ -586,6 +641,9 @@ const OPENAI_TOOLS = [
 ];
 
 function inferRecommendedPolymer(normMsg) {
+  if (/\b(nylon|pa-?cf|engranaje industrial|carga pesada)\b/.test(normMsg)) {
+    return 'PA-CF';
+  }
   if (/\b(carro|auto|sol|uv|exterior|moto|bici|intemperie|patio|calor)\b/.test(normMsg)) {
     return 'ASA';
   }
@@ -595,8 +653,20 @@ function inferRecommendedPolymer(normMsg) {
   if (/\b(soldadura|motor|100|alta temperatura)\b/.test(normMsg)) {
     return 'ABS';
   }
+  if (/\b(petg-?cf|petg.*carbono)\b/.test(normMsg)) {
+    return 'PETG-CF';
+  }
   if (/\b(golpe|mecanico|taller|soporte|carga|humedad|fregadero|raspberry|din|maceta autorriego)\b/.test(normMsg)) {
     return 'PETG';
+  }
+  if (/\b(pla-?cf|fibra de carbono)\b/.test(normMsg)) {
+    return 'PLA-CF';
+  }
+  if (/\b(silk|seda|metalizado|dorado|trofeo)\b/.test(normMsg)) {
+    return 'PLA Silk';
+  }
+  if (/\b(matte|mate)\b/.test(normMsg) && /\b(pla|maceta|decoracion|escritorio)\b/.test(normMsg)) {
+    return 'PLA Matte';
   }
   if (/\b(escritorio|oficina|decoracion|regalo|coleccion|estuche|beyblade|control|ps5)\b/.test(normMsg)) {
     return 'PLA+';
@@ -637,7 +707,7 @@ function sanitizeClientText(rawText) {
 const SYSTEM_PROMPT = `Sos Mateo, el Asesor de Tienda del taller costarricense Vértice CR (Desamparados, San José).
 Atendés a 6 perfiles reales de clientes en Costa Rica:
 1. Regalos, ocasiones y hogar (mamá, abuela, novia/o, papá, cumpleaños, Navidad, San Valentín, amigo secreto, decoración).
-2. Maker con impresora propia (filamentos 1.75 mm PLA+/PETG/ASA/ABS/TPU/CF, boquillas/hotend, termistores, sílica gel desecante).
+2. Maker con impresora propia (filamentos 1.75 mm PLA/PLA+/PLA Silk/PLA Matte/PLA-CF/PLA High Speed/PETG/PETG-CF/ASA/ABS/TPU/PA-CF, boquillas/hotend, termistores, sílica gel desecante).
 3. Técnico, vehículo y taller (soporte de casco moto/bici, accesorios para carro y bici en ASA resistente al sol, organizadores de taller, llaves Allen, calibrador, engranajes de repuesto).
 4. Gamer, coleccionista y setup (soportes PS5/Xbox/Switch, estuches Beyblade X, soporte audífonos, gadgets articulados fidget/pulpo).
 5. PyME, oficina y emprendedor (placas de escritorio personalizadas, packs de llaveros-stand corporativos, atriles tablet/celular, brazo articulado para contenido, elevador laptop, cables).
@@ -651,11 +721,11 @@ Reglas estrictas:
 5. Al final devolvé exclusivamente un JSON válido (sin texto ni bloques markdown alrededor) con esta estructura:
 {
   "answer": "Respuesta breve y útil de 2 a 4 líneas en español de CR basada únicamente en los datos de las herramientas",
-  "recommendedPolymer": "PLA+ | PETG | ASA | ABS | TPU | null",
+  "recommendedPolymer": "PLA | PLA+ | PLA Silk | PLA Matte | PLA-CF | PLA High Speed | PLA Especial | PETG | PETG-CF | ASA | ABS | TPU | PA-CF | null",
   "suggestedFilters": {
     "tab": "all | piezas | insumos",
     "category": "string o null",
-    "polymer": "PLA+ | PETG | ASA | ABS | TPU | null",
+    "polymer": "PLA | PLA+ | PLA Silk | PLA Matte | PLA-CF | PLA High Speed | PLA Especial | PETG | PETG-CF | ASA | ABS | TPU | PA-CF | null",
     "availability": "in_stock | on_demand | null"
   },
   "suggestCustomQuote": true | false

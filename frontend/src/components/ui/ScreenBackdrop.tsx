@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-const Ps3HeroWave = lazy(() => import('../three/Ps3HeroWave'));
+const Ps3HeroWave = lazyWithRetry(() => import('../three/Ps3HeroWave'));
 
 export type BackdropVariant =
   | 'portada'

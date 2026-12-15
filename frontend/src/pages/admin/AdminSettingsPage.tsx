@@ -17,6 +17,7 @@ import {
   type AdminWorkshopSettings,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import { FDM_POLYMER_IDS, POLYMER_CATALOG } from '../../constants/polymers';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { getInitials } from '../../utils/format';
 
@@ -334,27 +335,36 @@ export default function AdminSettingsPage() {
 
             <div className="space-y-2 border-t border-[var(--hairline)] pt-3">
               <p className="text-xs font-bold text-[var(--text-primary)]">
-                Tarifa por gramo según material (₡/g)
+                Tarifa por gramo según material y subtipo (₡/g)
               </p>
-              {(['PLA+', 'PETG', 'ABS', 'ASA', 'TPU'] as const).map((poly) => (
-                <div
-                  key={poly}
-                  className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2"
-                >
-                  <span className="text-xs font-bold text-[var(--text-primary)]">{poly}</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-[var(--text-muted)]">₡</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={draft.polymerRatesCrc[poly] ?? 20}
-                      onChange={(e) => setPolyRate(poly, Number(e.target.value) || 1)}
-                      className="input-matte w-20 rounded-lg px-2 py-1 text-right text-xs font-bold"
-                    />
-                    <span className="text-xs text-[var(--text-muted)]">/ g</span>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {POLYMER_CATALOG.map((poly) => (
+                  <div
+                    key={poly.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
+                        {poly.id}
+                      </span>
+                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                        {poly.tagEs}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-xs text-[var(--text-muted)]">₡</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={draft.polymerRatesCrc[poly.id] ?? poly.defaultRateCrcG}
+                        onChange={(e) => setPolyRate(poly.id, Number(e.target.value) || 1)}
+                        className="input-matte w-16 rounded-lg px-2 py-1 text-right text-xs font-bold"
+                      />
+                      <span className="text-[11px] text-[var(--text-muted)]">/g</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </section>
 
@@ -619,7 +629,7 @@ export default function AdminSettingsPage() {
               addIfChanged('Colchón merma', `${cur.defaultWastePct} %`, `${draft.defaultWastePct} %`);
               addIfChanged('Vigencia cotizaciones', `${cur.quoteValidityDays} d`, `${draft.quoteValidityDays} d`);
               addIfChanged('Pedido mínimo', `₡${cur.minOrderCrc}`, `₡${draft.minOrderCrc}`);
-              for (const poly of ['PLA+', 'PETG', 'ABS', 'ASA', 'TPU'] as const) {
+              for (const poly of FDM_POLYMER_IDS) {
                 addIfChanged(
                   `Tarifa ${poly}/g`,
                   `₡${cur.polymerRatesCrc[poly] ?? '—'}`,

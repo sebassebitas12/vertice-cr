@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/database');
+const { DEFAULT_POLYMER_RATES } = require('../constants/polymers');
 
 const WorkshopSetting = sequelize.define(
   'WorkshopSetting',
@@ -43,15 +44,7 @@ const WorkshopSetting = sequelize.define(
     polymer_rates_crc: {
       type: DataTypes.JSONB,
       allowNull: false,
-      defaultValue: {
-        PLA: 18,
-        'PLA+': 20,
-        PETG: 22,
-        ABS: 23,
-        ASA: 26,
-        TPU: 30,
-        RESINA: 42,
-      },
+      defaultValue: { ...DEFAULT_POLYMER_RATES },
     },
     sinpe_phone: {
       type: DataTypes.TEXT,
