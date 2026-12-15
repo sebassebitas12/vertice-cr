@@ -996,6 +996,12 @@ export default function AdminSuppliersPage() {
                   <span>Subtotal</span>
                   <span>{formatCrc(liveTotals.subtotal)}</span>
                 </div>
+                {selected.discountCrc > 0 && (
+                  <div className="flex justify-between text-[var(--status-ok)]">
+                    <span>Descuento factura</span>
+                    <span>−{formatCrc(selected.discountCrc)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[var(--text-secondary)]">
                   <span>IVA 13 % factura</span>
                   <span>{formatCrc(liveTotals.tax)}</span>

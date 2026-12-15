@@ -482,22 +482,63 @@ function sanitizeSupplyPatch(rawPatch, { forEdit = false } = {}) {
   return patch;
 }
 
+async function resolveVisionImages({
+  imageUrl = '',
+  galleryUrls = [],
+  imageBase64 = '',
+  imageMimeType = '',
+  imagesBase64 = [],
+}) {
+  const resolved = [];
+  if (Array.isArray(imagesBase64) && imagesBase64.length > 0) {
+    for (const item of imagesBase64.slice(0, 5)) {
+      if (!item?.base64) continue;
+      const img = await resolveVisionImage({
+        imageBase64: item.base64,
+        imageMimeType: item.mimeType || 'image/jpeg',
+      });
+      if (img) resolved.push(img);
+    }
+  } else if (imageBase64) {
+    const img = await resolveVisionImage({ imageBase64, imageMimeType });
+    if (img) resolved.push(img);
+  }
+
+  if (resolved.length === 0) {
+    const uniqueUrls = [...new Set([imageUrl, ...(Array.isArray(galleryUrls) ? galleryUrls : [])].filter(Boolean))].slice(0, 5);
+    for (const u of uniqueUrls) {
+      const img = await resolveVisionImage({ imageUrl: u });
+      if (img) resolved.push(img);
+    }
+  }
+  return resolved;
+}
+
 async function generateOrPatchCatalogProduct({
   name = '',
   notes = '',
   instruction = '',
   imageUrl = '',
+  galleryUrls = [],
   imageBase64 = '',
   imageMimeType = '',
+  imagesBase64 = [],
   currentForm = {},
   actorId,
   actorRole,
 }) {
   const startedAt = Date.now();
-  const visionImage = await resolveVisionImage({ imageUrl, imageBase64, imageMimeType });
+  const visionImages = await resolveVisionImages({
+    imageUrl,
+    galleryUrls,
+    imageBase64,
+    imageMimeType,
+    imagesBase64,
+  });
+  const hasVision = visionImages.length > 0;
 
   if (
-    !visionImage &&
+    !hasVision &&
     !String(name || '').trim() &&
     !String(instruction || '').trim() &&
     !String(currentForm?.name || '').trim()
@@ -532,11 +573,11 @@ async function generateOrPatchCatalogProduct({
         modelName
       )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
 
-      const isEditMode = Boolean(instruction && (currentForm?.name || '').trim().length >= 2 && !visionImage);
+      const isEditMode = Boolean(instruction && (currentForm?.name || '').trim().length >= 2 && !hasVision);
       const prompt = [
         'Sos Bruno (AG-05), asistente de catálogo de Vértice CR (taller de impresión 3D en Desamparados, San José, Costa Rica).',
-        visionImage
-          ? 'Observá cuidadosamente la foto adjunta de la pieza impresa en 3D y prepará TODA la ficha comercial del producto (nombre atractivo y preciso, SKU, descripción clara, categoría exacta, polímero adecuado, horas realistas, costo real y precio de venta en colones de Costa Rica).'
+        hasVision
+          ? `Observá cuidadosamente ${visionImages.length > 1 ? `las ${visionImages.length} fotos adjuntas (distintos ángulos/vistas)` : 'la foto adjunta'} de la pieza impresa en 3D y prepará TODA la ficha comercial del producto (nombre atractivo y preciso, SKU, descripción clara con medidas/uso si se notan, categoría exacta, polímero adecuado, horas realistas, costo real y precio de venta en colones de Costa Rica).`
           : 'Prepará o actualizá la ficha comercial del producto de catálogo 3D.',
         `Categorías válidas EXACTAS: ${ALLOWED_CATEGORIES.join(' | ')}`,
         `Polímeros válidos EXACTOS: ${ALLOWED_POLYMERS.join(' | ')}`,
@@ -553,11 +594,11 @@ async function generateOrPatchCatalogProduct({
       ].filter(Boolean).join('\n');
 
       const parts = [];
-      if (visionImage) {
+      for (const vImg of visionImages) {
         parts.push({
           inlineData: {
-            mimeType: visionImage.mimeType,
-            data: visionImage.base64,
+            mimeType: vImg.mimeType,
+            data: vImg.base64,
           },
         });
       }
@@ -588,13 +629,13 @@ async function generateOrPatchCatalogProduct({
         if (checked.success) {
           llmResult = checked.data;
           usedLlm = true;
-          usedVision = Boolean(visionImage);
+          usedVision = hasVision;
           usageLog = {
             provider_model: data.modelVersion || modelName,
             tokens_in: tokensIn,
             tokens_out: tokensOut,
             cost_usd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
-            metadata: { usageAvailable, usedVision },
+            metadata: { usageAvailable, usedVision, visionImagesCount: visionImages.length },
           };
         }
       }

@@ -255,6 +255,7 @@ export interface AdminProduct {
   stockMode: string;
   stockQty: number;
   imageUrl?: string | null;
+  galleryUrls?: string[];
   isFeatured: boolean;
   isPublished: boolean;
 }
@@ -782,6 +783,7 @@ export function createAdminProduct(payload: {
   stockMode?: 'ON_DEMAND' | 'STOCK';
   stockQty?: number;
   imageUrl?: string | null;
+  galleryUrls?: string[];
   isFeatured?: boolean;
   isPublished?: boolean;
 }) {
@@ -805,6 +807,7 @@ export function updateAdminProduct(
     stockMode: 'ON_DEMAND' | 'STOCK';
     stockQty: number;
     imageUrl: string | null;
+    galleryUrls: string[];
     isFeatured: boolean;
     isPublished: boolean;
   }>
@@ -864,8 +867,10 @@ export function generateAdminProductAiDraft(payload: {
   notes?: string;
   instruction?: string;
   imageUrl?: string;
+  galleryUrls?: string[];
   imageBase64?: string;
   imageMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  imagesBase64?: Array<{ base64: string; mimeType?: 'image/jpeg' | 'image/png' | 'image/webp' }>;
   currentForm?: Partial<ProductFormSnapshot>;
 }) {
   return apiRequest<{

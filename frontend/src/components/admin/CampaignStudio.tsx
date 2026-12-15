@@ -19,6 +19,7 @@ import CampaignReferencePicker, { type ReferencePhoto } from './CampaignReferenc
 import {
   composeCampaignAdPng,
   type CampaignAdLayoutMode,
+  type CampaignAdPhotoEnhance,
   type CampaignAdPhotoFit,
 } from '../../utils/campaignAdCanvas';
 
@@ -86,6 +87,7 @@ export default function CampaignStudio({
   const [style, setStyle] = useState<CampaignImageStyle>('workshop');
   const [layoutMode, setLayoutMode] = useState<CampaignAdLayoutMode>('hero');
   const [photoFit, setPhotoFit] = useState<CampaignAdPhotoFit>('cover');
+  const [photoEnhance, setPhotoEnhance] = useState<CampaignAdPhotoEnhance>('enhanced');
 
   const defaultDestination = initialDestination(campaign);
   const [destinationSelection, setDestinationSelection] = useState(() => ({
@@ -279,6 +281,7 @@ export default function CampaignStudio({
         couponBadge,
         layoutMode,
         photoFit,
+        photoEnhance,
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -409,7 +412,7 @@ export default function CampaignStudio({
                         alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'}
                         className={`h-full w-full ${
                           photoFit === 'cover' ? 'object-cover' : 'object-contain p-2.5'
-                        }`}
+                        } ${photoEnhance === 'enhanced' ? 'brightness-110 contrast-105 saturate-110' : ''}`}
                       />
                     </div>
 
@@ -423,7 +426,9 @@ export default function CampaignStudio({
                             <img
                               src={photo.url}
                               alt={photo.name}
-                              className="h-full w-full object-cover"
+                              className={`h-full w-full object-cover ${
+                                photoEnhance === 'enhanced' ? 'brightness-110 contrast-105 saturate-110' : ''
+                              }`}
                             />
                           </div>
                         ))}
@@ -519,6 +524,15 @@ export default function CampaignStudio({
                   Composición y texto en vivo (sin gastar otra generación)
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPhotoEnhance((prev) => (prev === 'enhanced' ? 'natural' : 'enhanced'))
+                    }
+                    className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Luz de foto: {photoEnhance === 'enhanced' ? 'Realzada' : 'Original'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPhotoFit((prev) => (prev === 'cover' ? 'contain' : 'cover'))}

@@ -43,6 +43,7 @@ function authHeaders() {
     );
   }
   return {
+    Authorization: `Bearer ${env.huggingFaceToken}`,
     'X-HF-Authorization': `Bearer ${env.huggingFaceToken}`,
   };
 }
@@ -76,6 +77,13 @@ async function uploadImage(provider, buffer, mimeType, filename) {
     45000
   );
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        'El token de Hugging Face fue rechazado (HTTP ' + response.status + '). Revisá HUGGINGFACE_TOKEN en Railway.',
+        502,
+        '3D_AUTH_FAILED'
+      );
+    }
     throw new AppError(`Hugging Face no aceptó la imagen (HTTP ${response.status}).`, 502, '3D_UPLOAD_FAILED');
   }
   const result = await response.json();
@@ -112,30 +120,42 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast') {
   return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
 }
 
-async function getGradioFunctionId(provider, endpoint) {
+async function fetchGradioConfig(provider) {
   const response = await safeExternalFetch(
-    provider.baseUrl + "/config",
+    provider.baseUrl + '/config',
     { headers: authHeaders() },
     20000
   );
   if (!response.ok) {
-    throw new AppError("No se pudo leer la API del proveedor 3D (HTTP " + response.status + ").", 502, '3D_API_SCHEMA_FAILED');
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        'El token de Hugging Face fue rechazado por el Space (HTTP ' + response.status + '). Revisá HUGGINGFACE_TOKEN en Railway.',
+        502,
+        '3D_AUTH_FAILED'
+      );
+    }
+    throw new AppError('No se pudo leer la API del proveedor 3D (HTTP ' + response.status + ').', 502, '3D_API_SCHEMA_FAILED');
   }
-  const config = await response.json();
+  return response.json();
+}
+
+function resolveFunctionIdFromConfig(config, endpoint, required = true) {
   const dependency = (config.dependencies || []).find(
-    (item) => item.api_name === endpoint || item.api_name === "/" + endpoint
+    (item) => item.api_name === endpoint || item.api_name === '/' + endpoint
   );
   if (!Number.isInteger(dependency?.id)) {
+    if (!required) return null;
     throw new AppError('El proveedor 3D no publica la operación ' + endpoint + '.', 502, '3D_API_SCHEMA_FAILED');
   }
   return dependency.id;
 }
 
-async function postGradioJob(provider, endpoint, data) {
-  const functionId = await getGradioFunctionId(provider, endpoint);
-  const sessionHash = crypto.randomUUID().replace(/-/g, '');
+async function postGradioJob(provider, endpoint, data, options = {}) {
+  const config = options.config || (await fetchGradioConfig(provider));
+  const functionId = resolveFunctionIdFromConfig(config, endpoint, true);
+  const sessionHash = options.sessionHash || crypto.randomUUID().replace(/-/g, '');
   const response = await safeExternalFetch(
-    provider.baseUrl + "/gradio_api/queue/join",
+    provider.baseUrl + '/gradio_api/queue/join',
     {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -144,6 +164,13 @@ async function postGradioJob(provider, endpoint, data) {
     30000
   );
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        'Hugging Face rechazó el token al encolar la tarea (HTTP ' + response.status + '). Revisá HUGGINGFACE_TOKEN en Railway.',
+        502,
+        '3D_AUTH_FAILED'
+      );
+    }
     throw new AppError('El servicio 3D rechazó la tarea (HTTP ' + response.status + ').', 502, '3D_JOB_FAILED');
   }
   return sessionHash;
@@ -168,9 +195,14 @@ function parseEventStream(raw) {
         (payload?.msg === 'process_completed' && payload.success === false)) {
       const detail = String(payload?.output?.error || payload?.message || '');
       if (/quota|zerogpu.*limit|maximum allowed/i.test(detail)) {
-        throw new AppError('Hugging Face agotó el cupo de GPU o esta tarea supera el tiempo permitido. Probá con el otro modelo o esperá a que se renueve el cupo.', 429, '3D_GPU_QUOTA_LIMIT');
+        throw new AppError('Hugging Face agotó el cupo diario gratuito de GPU o esta tarea supera el tiempo permitido. Probá con el otro motor o esperá a que se renueve el cupo.', 429, '3D_GPU_QUOTA_LIMIT');
       }
-      throw new AppError('La generación 3D falló en el proveedor.', 502, '3D_PROVIDER_FAILED');
+      const cleanDetail = detail.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      throw new AppError(
+        cleanDetail ? `La generación 3D falló en Hugging Face: ${cleanDetail}` : 'La generación 3D falló en el proveedor.',
+        502,
+        '3D_PROVIDER_FAILED'
+      );
     }
     if (payload?.msg === 'process_completed') {
       const result = payload.output?.data;
@@ -376,14 +408,28 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       sourceAttachment.mime_type,
       'referencia.' + extension
     );
-    const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile]);
+    const spaceConfig = await fetchGradioConfig(provider);
+    const sessionHash = crypto.randomUUID().replace(/-/g, '');
+
+    // Los Spaces TRELLIS / TRELLIS.2 crean su carpeta temporal por session_hash en start_session.
+    const startSessionFn = resolveFunctionIdFromConfig(spaceConfig, 'start_session', false);
+    if (startSessionFn !== null) {
+      await postGradioJob(provider, 'start_session', [], { config: spaceConfig, sessionHash });
+      await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000 }).catch(() => {});
+    }
+
+    const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile], {
+      config: spaceConfig,
+      sessionHash,
+    });
     const processedResult = await awaitGradioJob(provider, preprocessedEvent);
     const processedImage = findFileResult(processedResult);
     if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
     const generateEvent = await postGradioJob(
       provider,
       provider.generationEndpoint,
-      buildGenerationInputs(provider, processedImage, detail)
+      buildGenerationInputs(provider, processedImage, detail),
+      { config: spaceConfig, sessionHash }
     );
     const modelResult = await awaitGradioJob(provider, generateEvent);
     const glbBuffer = await downloadGlb(provider, modelResult);

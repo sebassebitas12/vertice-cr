@@ -715,6 +715,7 @@ async function updateProduct3d(productId, payload, { actorId, actorRole, ip }) {
     ...(payload.isFeatured !== undefined ? { is_featured: Boolean(payload.isFeatured) } : {}),
     ...(payload.isPublished !== undefined ? { is_published: Boolean(payload.isPublished) } : {}),
     ...(payload.imageUrl !== undefined ? { image_url: payload.imageUrl } : {}),
+    ...(payload.galleryUrls !== undefined ? { gallery_urls: payload.galleryUrls } : {}),
   });
 
   await recordAudit({

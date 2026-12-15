@@ -41,11 +41,27 @@ const RATE_SOURCE_LABELS: Record<string, string> = {
   MANUAL: 'Registro manual',
 };
 
+const RANGE_OPTIONS = [
+  { key: '7d', label: '7 días', title: 'Últimos 7 días', days: 7 },
+  { key: '30d', label: '30 días', title: 'Últimos 30 días', days: 30 },
+  { key: '90d', label: 'Trimestre', title: 'Último trimestre (90 días)', days: 90 },
+  { key: '365d', label: 'Año', title: 'Último año (365 días)', days: 365 },
+] as const;
+
+function formatPeriodWindow(days: number): string {
+  const end = new Date();
+  const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const fmt = (d: Date) =>
+    d.toLocaleDateString('es-CR', { day: '2-digit', month: 'short', year: days >= 365 ? 'numeric' : undefined });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
 export default function AdminReportsPage() {
   const [range, setRange] = useState<'7d' | '30d' | '90d' | '365d'>('30d');
   const [category, setCategory] = useState('all');
   const [report, setReport] = useState<FinancialReportResponse | null>(null);
   const [valeria, setValeria] = useState<ValeriaBriefResponse | null>(null);
+  const [valeriaRange, setValeriaRange] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [runningAi, setRunningAi] = useState(false);
@@ -77,6 +93,7 @@ export default function AdminReportsPage() {
     try {
       const res = await runValeriaBrief(range);
       setValeria(res);
+      setValeriaRange(range);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -131,23 +148,28 @@ export default function AdminReportsPage() {
     }
   };
 
+  const activeRangeMeta = RANGE_OPTIONS.find((r) => r.key === range) || RANGE_OPTIONS[1];
+  const activeCategoryLabel =
+    CATEGORY_OPTIONS.find((c) => c.value === category)?.label.replace(/^Categoría:\s*/i, '') || 'Todas';
+
   const headerCenter = (
-    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
-      {(
-        [
-          ['7d', '7 días'],
-          ['30d', '30 días'],
-          ['90d', 'Trimestre'],
-          ['365d', 'Año'],
-        ] as const
-      ).map(([key, label]) => (
+    <div
+      role="group"
+      aria-label="Período del reporte"
+      className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-surface)] p-1 text-xs"
+    >
+      <span className="hidden pl-2.5 pr-1 text-[11px] font-medium text-[var(--text-muted)] sm:inline">
+        Período:
+      </span>
+      {RANGE_OPTIONS.map(({ key, label }) => (
         <button
           key={key}
           type="button"
+          aria-pressed={range === key}
           onClick={() => setRange(key)}
           className={`rounded-full px-3.5 py-1 font-semibold transition ${
             range === key
-              ? 'bg-[var(--accent)] text-white shadow-xs'
+              ? 'bg-[var(--accent)] text-white shadow-sm'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -202,8 +224,31 @@ export default function AdminReportsPage() {
         </div>
       )}
 
+      {/* Franja clara del período y categoría activos */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-block h-2 w-2 rounded-full bg-[var(--accent)]" />
+          <span className="font-semibold text-[var(--text-primary)]">
+            {activeRangeMeta.title}
+          </span>
+          <span className="text-[var(--text-muted)]">
+            ({formatPeriodWindow(activeRangeMeta.days)}) · Categoría: <strong className="text-[var(--text-secondary)]">{activeCategoryLabel}</strong>
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+          {loading ? (
+            <>
+              <RefreshCw className="h-3 w-3 animate-spin text-[var(--accent)]" />
+              Actualizando cifras...
+            </>
+          ) : (
+            `${report?.kpis.paidOrdersCount ?? 0} pedido(s) confirmado(s) en este corte`
+          )}
+        </span>
+      </div>
+
       {/* 4 KPIs Financieros (Mockup 14) */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className={`grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4 ${loading ? 'opacity-60' : 'opacity-100'}`}>
         <div className="matte-card rounded-2xl p-4">
           <p className="text-xs text-[var(--text-muted)]">Ingresos brutos (IVA inc.)</p>
           <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
@@ -295,6 +340,11 @@ export default function AdminReportsPage() {
 
         {valeria ? (
           <div className="mt-3 space-y-3">
+            {valeriaRange && valeriaRange !== range && (
+              <p className="text-[11px] font-medium text-[var(--accent)]">
+                Este diagnóstico se generó para el período anterior ({RANGE_OPTIONS.find((r) => r.key === valeriaRange)?.title || valeriaRange}). Tocá Regenerar diagnóstico para actualizarlo a {activeRangeMeta.title.toLowerCase()}.
+              </p>
+            )}
             <AiMarkdownText
               content={valeria.summary}
               className="text-xs leading-relaxed text-[var(--text-primary)]"

@@ -153,6 +153,7 @@ export default function AdminCatalogPage() {
   const [editProdHours, setEditProdHours] = useState(2);
   const [editProdImageUrl, setEditProdImageUrl] = useState('');
   const [editProdImageBase64, setEditProdImageBase64] = useState('');
+  const [editProdPhotos, setEditProdPhotos] = useState<Array<{ url: string; base64?: string }>>([]);
   const [editProdFeatured, setEditProdFeatured] = useState(false);
   const [editProdAiInput, setEditProdAiInput] = useState('');
   const [editProdAiReply, setEditProdAiReply] = useState<string | null>(null);
@@ -179,6 +180,8 @@ export default function AdminCatalogPage() {
   const [draftUsage, setDraftUsage] = useState<AiUsageInfo | null>(null);
   const [newImageBase64, setNewImageBase64] = useState('');
   const [newImageMime, setNewImageMime] = useState<'image/jpeg' | 'image/png' | 'image/webp' | undefined>(undefined);
+  const [newProductPhotos, setNewProductPhotos] = useState<Array<{ url: string; base64?: string }>>([]);
+  const [photoDragActive, setPhotoDragActive] = useState(false);
   const [productAiInput, setProductAiInput] = useState('');
   const [productAiReply, setProductAiReply] = useState<string | null>(null);
   const [productAiChanges, setProductAiChanges] = useState<Array<{ field: string; label: string; value: string }>>([]);
@@ -236,6 +239,8 @@ export default function AdminCatalogPage() {
     setDraftUsage(null);
     setNewImageBase64('');
     setNewImageMime(undefined);
+    setNewProductPhotos([]);
+    setPhotoDragActive(false);
     setProductAiInput('');
     setProductAiReply(null);
     setProductAiChanges([]);
@@ -452,6 +457,10 @@ export default function AdminCatalogPage() {
     setEditProdHours(p.estHours || 2);
     setEditProdImageUrl(p.imageUrl || '');
     setEditProdImageBase64('');
+    const existingGallery = Array.from(
+      new Set([p.imageUrl, ...(p.galleryUrls || [])].filter((u): u is string => Boolean(u && u.trim())))
+    ).slice(0, 5);
+    setEditProdPhotos(existingGallery.map((url) => ({ url })));
     setEditProdFeatured(Boolean(p.isFeatured));
     setEditProdAiInput('');
     setEditProdAiReply(null);
@@ -469,6 +478,8 @@ export default function AdminCatalogPage() {
     setModalError(null);
     setFeedback(null);
     try {
+      const finalPhotos = editProdPhotos.map((ph) => ph.url).filter(Boolean);
+      const primaryImg = finalPhotos[0] || editProdImageUrl.trim() || null;
       await updateAdminProduct(editProduct.id, {
         name: editProdName.trim(),
         description: editProdDesc.trim(),
@@ -477,7 +488,8 @@ export default function AdminCatalogPage() {
         basePriceCrc: editProdPrice,
         unitCostCrc: editProdCost,
         estHours: editProdHours,
-        imageUrl: editProdImageUrl.trim() || null,
+        imageUrl: primaryImg,
+        galleryUrls: finalPhotos.length > 0 ? finalPhotos : primaryImg ? [primaryImg] : [],
         isFeatured: editProdFeatured,
       });
       setFeedback({ type: 'ok', text: `Pieza 3D "${editProdName.trim()}" actualizada.` });
@@ -490,6 +502,87 @@ export default function AdminCatalogPage() {
     }
   };
 
+  const resizeImageToJpegBase64 = async (file: File): Promise<string | undefined> => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return undefined;
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No pudimos leer la imagen'));
+        el.src = objectUrl;
+      });
+      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('No pudimos procesar la imagen');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
+  const handleUploadMultipleProductPhotos = async (
+    filesInput: FileList | File[] | null | undefined,
+    mode: 'create' | 'edit'
+  ) => {
+    const files = Array.from(filesInput || []).filter((f) =>
+      ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
+    );
+    if (files.length === 0) return;
+
+    const currentList = mode === 'create' ? newProductPhotos : editProdPhotos;
+    const slotsLeft = Math.max(0, 5 - currentList.length);
+    if (slotsLeft === 0) {
+      setModalError('Podés subir hasta 5 fotos por pieza 3D. Quitá una para agregar otra.');
+      return;
+    }
+    const batch = files.slice(0, slotsLeft);
+    setUploadingImage(true);
+    setModalError(null);
+    try {
+      const uploaded: Array<{ url: string; base64?: string }> = [];
+      for (const file of batch) {
+        const [b64, res] = await Promise.all([
+          resizeImageToJpegBase64(file),
+          uploadAdminCatalogImage(file),
+        ]);
+        uploaded.push({ url: res.imageUrl, base64: b64 });
+      }
+      if (mode === 'create') {
+        const merged = [...currentList, ...uploaded].slice(0, 5);
+        setNewProductPhotos(merged);
+        if (merged[0]) {
+          setNewImageUrl(merged[0].url);
+          if (merged[0].base64) {
+            setNewImageBase64(merged[0].base64);
+            setNewImageMime('image/jpeg');
+          }
+        }
+      } else {
+        const merged = [...currentList, ...uploaded].slice(0, 5);
+        setEditProdPhotos(merged);
+        if (merged[0]) {
+          setEditProdImageUrl(merged[0].url);
+          if (merged[0].base64) setEditProdImageBase64(merged[0].base64);
+        }
+      }
+      setFeedback({
+        type: 'ok',
+        text: `${uploaded.length} foto(s) subida(s). Tocá "Preparar todo desde fotos" para que Bruno las analice juntas.`,
+      });
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'No pudimos subir las fotos');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handleUploadImageFile = async (
     file: File | undefined,
     onUrl: (url: string) => void,
@@ -499,29 +592,11 @@ export default function AdminCatalogPage() {
     setUploadingImage(true);
     setModalError(null);
     try {
-      if (onBase64 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        // Redimensiona a 1280 px en JPEG para que una foto de celular no supere el límite del backend.
-        const objectUrl = URL.createObjectURL(file);
-        try {
-          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error('No pudimos leer la imagen'));
-            el.src = objectUrl;
-          });
-          const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.round(img.naturalWidth * scale);
-          canvas.height = Math.round(img.naturalHeight * scale);
-          const ctx = canvas.getContext('2d');
-          if (!ctx) throw new Error('No pudimos procesar la imagen');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          onBase64(canvas.toDataURL('image/jpeg', 0.85));
+      if (onBase64) {
+        const b64 = await resizeImageToJpegBase64(file);
+        if (b64) {
+          onBase64(b64);
           setNewImageMime('image/jpeg');
-        } finally {
-          URL.revokeObjectURL(objectUrl);
         }
       }
       const res = await uploadAdminCatalogImage(file);
@@ -594,11 +669,14 @@ export default function AdminCatalogPage() {
 
   const handleAiFillCreateModal = async (overrideInstruction?: string) => {
     const instruction = (overrideInstruction ?? productAiInput).trim();
-    const hasPhoto = Boolean(newImageBase64 || newImageUrl.trim());
+    const hasPhoto =
+      tab === 'products'
+        ? newProductPhotos.length > 0 || Boolean(newImageBase64 || newImageUrl.trim())
+        : Boolean(newImageBase64 || newImageUrl.trim());
     if (!hasPhoto && newName.trim().length < 2 && instruction.length < 2) {
       setModalError(
         tab === 'products'
-          ? 'Subí una foto de la pieza o escribí un nombre o instrucción para que la IA prepare la ficha.'
+          ? 'Subí una o más fotos de la pieza (hasta 5) o escribí un nombre o instrucción para que la IA prepare la ficha.'
           : 'Subí una foto del insumo o escribí qué bobina o repuesto querés que Bruno prepare.'
       );
       return;
@@ -609,13 +687,19 @@ export default function AdminCatalogPage() {
     try {
       if (tab === 'products') {
         const prev = buildProductFormSnapshot();
+        const batchBase64 = newProductPhotos
+          .filter((ph) => Boolean(ph.base64))
+          .map((ph) => ({ base64: ph.base64 as string, mimeType: 'image/jpeg' as const }));
+        const gallery = newProductPhotos.map((ph) => ph.url).filter(Boolean);
         const res = await generateAdminProductAiDraft({
           name: newName.trim() || undefined,
           notes: newDescription.trim() || undefined,
           instruction: instruction || undefined,
-          imageUrl: newImageUrl.trim() || undefined,
-          imageBase64: newImageBase64 || undefined,
+          imageUrl: gallery[0] || newImageUrl.trim() || undefined,
+          galleryUrls: gallery,
+          imageBase64: batchBase64.length === 0 ? newImageBase64 || undefined : undefined,
           imageMimeType: newImageMime,
+          imagesBase64: batchBase64.length > 0 ? batchBase64 : undefined,
           currentForm: prev,
         });
         setDraftUsage(res.aiUsage);
@@ -749,7 +833,7 @@ export default function AdminCatalogPage() {
   const handleAiPatchEditProduct = async (overrideInstruction?: string) => {
     if (!editProduct) return;
     const instruction = (overrideInstruction ?? editProdAiInput).trim();
-    const hasPhoto = Boolean(editProdImageBase64 || editProdImageUrl.trim());
+    const hasPhoto = editProdPhotos.length > 0 || Boolean(editProdImageBase64 || editProdImageUrl.trim());
     if (!instruction && !hasPhoto) return;
     setAiDrafting(true);
     setModalError(null);
@@ -765,12 +849,18 @@ export default function AdminCatalogPage() {
         unitCostCrc: editProdCost,
         basePriceCrc: editProdPrice,
       };
+      const batchBase64 = editProdPhotos
+        .filter((ph) => Boolean(ph.base64))
+        .map((ph) => ({ base64: ph.base64 as string, mimeType: 'image/jpeg' as const }));
+      const gallery = editProdPhotos.map((ph) => ph.url).filter(Boolean);
       const res = await generateAdminProductAiDraft({
         name: editProdName,
-        instruction: instruction || 'Analizá la foto y mejorá la ficha comercial y precio.',
-        imageUrl: editProdImageUrl.trim() || undefined,
-        imageBase64: editProdImageBase64 || undefined,
+        instruction: instruction || 'Analizá las fotos de esta pieza 3D y mejorá la ficha comercial y precio.',
+        imageUrl: gallery[0] || editProdImageUrl.trim() || undefined,
+        galleryUrls: gallery,
+        imageBase64: batchBase64.length === 0 ? editProdImageBase64 || undefined : undefined,
         imageMimeType: 'image/jpeg',
+        imagesBase64: batchBase64.length > 0 ? batchBase64 : undefined,
         currentForm: prev,
       });
       setEditProdUsage(res.aiUsage);
@@ -835,6 +925,8 @@ export default function AdminCatalogPage() {
           .replace(/^-|-$/g, '');
         const resolvedSku =
           newSku.trim() || `P3D-${slug.slice(0, 12).toUpperCase()}-${Date.now().toString().slice(-3)}`;
+        const allPhotos = newProductPhotos.map((ph) => ph.url).filter(Boolean);
+        const primaryPhoto = allPhotos[0] || newImageUrl.trim() || null;
         await createAdminProduct({
           slug: `${slug}-${Date.now().toString().slice(-4)}`,
           sku: resolvedSku,
@@ -845,7 +937,8 @@ export default function AdminCatalogPage() {
           basePriceCrc: newPrice,
           unitCostCrc: newCost,
           estHours: newEstHours,
-          imageUrl: newImageUrl.trim() || null,
+          imageUrl: primaryPhoto,
+          galleryUrls: allPhotos.length > 0 ? allPhotos : primaryPhoto ? [primaryPhoto] : [],
           isPublished: false,
         });
         setFeedback({ type: 'ok', text: `Pieza 3D "${newName.trim()}" creada en borrador.` });
@@ -909,7 +1002,7 @@ export default function AdminCatalogPage() {
         if (d.supplyType) setNewSupplyType(d.supplyType);
         if (d.polymer) setNewPolymer(d.polymer);
         if (d.colorName) setNewColorName(d.colorName);
-        if (answerText) setProductAiReply(answerText);
+        if (Object.keys(d).length > 0 && answerText) setProductAiReply(answerText);
         setCreateOpen(true);
         if (Object.keys(d).length > 0) flashFields(Object.keys(d));
       } else if (action.type === 'OPEN_CREATE_PRODUCT') {
@@ -924,7 +1017,7 @@ export default function AdminCatalogPage() {
         if (d.category) setNewCategory(d.category);
         if (d.defaultPolymer) setNewPolymer(d.defaultPolymer);
         if (d.description) setNewDescription(d.description);
-        if (answerText) setProductAiReply(answerText);
+        if (Object.keys(d).length > 0 && answerText) setProductAiReply(answerText);
         setCreateOpen(true);
         if (Object.keys(d).length > 0) flashFields(Object.keys(d));
       } else if (action.type === 'OPEN_EDIT_SUPPLY' && action.targetId) {
@@ -1254,11 +1347,11 @@ export default function AdminCatalogPage() {
           </form>
 
           {brunoData && (
-            <div className="mt-3.5 space-y-3">
-              <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-2.5">
+            <div className="mt-3.5 min-w-0 space-y-3">
+              <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-2.5">
                 <AiMarkdownText
                   content={brunoData.answer}
-                  className="text-xs leading-relaxed text-[var(--text-primary)]"
+                  className="break-words text-xs leading-relaxed text-[var(--text-primary)]"
                 />
                 {brunoData.uiAction?.type === 'ASK_ITEM_KIND' && brunoData.uiAction.quickChoices && (
                   <div className="flex flex-wrap gap-2 pt-1">
@@ -2389,55 +2482,106 @@ export default function AdminCatalogPage() {
 
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
 
-            <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3">
-              {editProdImageUrl ? (
-                <img
-                  src={editProdImageUrl}
-                  alt={editProdName}
-                  className="h-16 w-16 shrink-0 rounded-xl border border-[var(--hairline)] object-cover"
-                />
-              ) : (
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
-                  <Boxes className="h-6 w-6" />
-                </div>
-              )}
-              <div className="flex-1 space-y-1.5">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setPhotoDragActive(true);
+              }}
+              onDragLeave={() => setPhotoDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setPhotoDragActive(false);
+                if (!uploadingImage) void handleUploadMultipleProductPhotos(e.dataTransfer.files, 'edit');
+              }}
+              className={`rounded-xl border p-3 space-y-2.5 transition ${
+                photoDragActive
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25'
+                  : 'border-[var(--hairline)] bg-[var(--bg-elevated)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[var(--text-primary)]">
+                  Galería de la pieza ({editProdPhotos.length}/5 fotos)
+                </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
                     <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    {uploadingImage ? 'Subiendo foto...' : 'Cambiar / subir foto'}
+                    {uploadingImage ? 'Subiendo...' : 'Agregar fotos (hasta 5)'}
                     <input
                       type="file"
+                      multiple
                       accept="image/jpeg,image/png,image/webp"
                       className="hidden"
-                      disabled={uploadingImage}
+                      disabled={uploadingImage || editProdPhotos.length >= 5}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
+                        const fl = e.target.files;
                         e.target.value = '';
-                        handleUploadImageFile(f, setEditProdImageUrl, setEditProdImageBase64);
+                        void handleUploadMultipleProductPhotos(fl, 'edit');
                       }}
                     />
                   </label>
-                  {(editProdImageUrl || editProdImageBase64) && (
+                  {(editProdPhotos.length > 0 || editProdImageUrl) && (
                     <button
                       type="button"
                       disabled={aiDrafting || uploadingImage}
-                      onClick={() => handleAiPatchEditProduct('Analizá la foto de esta pieza 3D y mejorá la ficha comercial y precio.')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                      onClick={() =>
+                        handleAiPatchEditProduct(
+                          'Analizá todas las fotos de esta pieza 3D y mejorá la ficha comercial y precio.'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
                     >
                       <Sparkles className="h-3 w-3" />
-                      {aiDrafting ? 'Analizando...' : 'Analizar foto con IA'}
+                      {aiDrafting ? 'Analizando...' : `Analizar ${Math.max(1, editProdPhotos.length)} foto(s)`}
                     </button>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={editProdImageUrl}
-                  onChange={(e) => setEditProdImageUrl(e.target.value)}
-                  placeholder="O pegá una URL de imagen..."
-                  className="input-matte w-full rounded-lg px-2.5 py-1.5 text-[11px]"
-                />
               </div>
+              {editProdPhotos.length > 0 && (
+                <div className="grid grid-cols-5 gap-2">
+                  {editProdPhotos.map((ph, idx) => (
+                    <div
+                      key={`${ph.url}-${idx}`}
+                      className={`group relative aspect-square overflow-hidden rounded-lg border ${
+                        idx === 0 ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/60' : 'border-[var(--hairline)]'
+                      }`}
+                    >
+                      <img
+                        src={ph.url}
+                        alt={`Foto ${idx + 1}`}
+                        onClick={() => {
+                          if (idx === 0) return;
+                          const reordered = [ph, ...editProdPhotos.filter((_, i) => i !== idx)];
+                          setEditProdPhotos(reordered);
+                          setEditProdImageUrl(reordered[0].url);
+                        }}
+                        title={idx === 0 ? 'Foto principal' : 'Clic para poner como principal'}
+                        className="h-full w-full cursor-pointer object-cover"
+                      />
+                      {idx === 0 && (
+                        <span className="absolute bottom-1 left-1 rounded bg-[var(--accent)] px-1 py-0.5 text-[9px] font-bold text-white">
+                          Portada
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Quitar foto"
+                        onClick={() => {
+                          const next = editProdPhotos.filter((_, i) => i !== idx);
+                          setEditProdPhotos(next);
+                          setEditProdImageUrl(next[0]?.url || '');
+                        }}
+                        className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-[var(--status-danger)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="text-[10px] text-[var(--text-muted)]">
+                Podés arrastrar varias fotos a la vez (máx. 5). Tocá cualquier foto para marcarla como portada.
+              </p>
             </div>
 
             <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
@@ -2631,66 +2775,167 @@ export default function AdminCatalogPage() {
 
             {modalError && <div className="alert-danger text-xs">{modalError}</div>}
 
-            <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
-              {newImageUrl ? (
-                <img
-                  src={newImageUrl}
-                  alt={newName || 'Vista previa'}
-                  className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--accent)]">
-                  <Upload className="h-4 w-4" />
+            {tab === 'products' ? (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setPhotoDragActive(true);
+                }}
+                onDragLeave={() => setPhotoDragActive(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setPhotoDragActive(false);
+                  if (!uploadingImage) void handleUploadMultipleProductPhotos(e.dataTransfer.files, 'create');
+                }}
+                className={`rounded-xl border p-3 space-y-2.5 transition ${
+                  photoDragActive
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25'
+                    : 'border-[var(--hairline)] bg-[var(--bg-elevated)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[var(--text-primary)]">
+                    Fotos reales de la pieza ({newProductPhotos.length}/5)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                      <Upload className="h-3 w-3 text-[var(--accent)]" />
+                      {uploadingImage ? 'Subiendo...' : 'Subir fotos (hasta 5)'}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage || newProductPhotos.length >= 5}
+                        onChange={(e) => {
+                          const fl = e.target.files;
+                          e.target.value = '';
+                          void handleUploadMultipleProductPhotos(fl, 'create');
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={aiDrafting || uploadingImage}
+                      onClick={() =>
+                        handleAiFillCreateModal(
+                          'Analizá todas las fotos adjuntas de la pieza 3D y prepará la ficha comercial completa con precio realista para Costa Rica.'
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                    >
+                      <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
+                      {aiDrafting
+                        ? 'Preparando...'
+                        : newProductPhotos.length > 0
+                        ? `Preparar todo desde ${newProductPhotos.length} foto(s)`
+                        : 'Completar con Bruno IA'}
+                    </button>
+                  </div>
                 </div>
-              )}
-              <div className="flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
-                    <Upload className="h-3 w-3 text-[var(--accent)]" />
-                    {uploadingImage
-                      ? 'Subiendo...'
-                      : tab === 'products'
-                      ? 'Subir foto de la pieza'
-                      : 'Subir foto del insumo'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      disabled={uploadingImage}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        handleUploadImageFile(f, setNewImageUrl, setNewImageBase64);
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={aiDrafting || uploadingImage}
-                    onClick={() =>
-                      handleAiFillCreateModal(
-                        tab === 'products'
-                          ? 'Analizá la foto y prepará toda la ficha del producto con precio realista para Costa Rica.'
-                          : 'Analizá la foto del insumo y completá nombre, SKU, tipo, polímero, color, costo y precio de venta realista para Costa Rica.'
-                      )
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
-                  >
-                    <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
-                    {aiDrafting
-                      ? 'Preparando...'
-                      : newImageUrl || newImageBase64
-                      ? 'Preparar todo desde foto'
-                      : 'Completar con Bruno IA'}
-                  </button>
-                </div>
-                <p className="text-[10px] text-[var(--text-muted)]">
-                  {tab === 'products'
-                    ? 'Subí la foto y tocá "Preparar todo desde foto": Bruno rellena nombre, categoría, material y precio.'
-                    : 'Subí foto de la bobina o repuesto y tocá "Preparar todo desde foto": Bruno rellena SKU, polímero, color y precios.'}
-                </p>
+
+                {newProductPhotos.length > 0 ? (
+                  <div className="grid grid-cols-5 gap-2">
+                    {newProductPhotos.map((ph, idx) => (
+                      <div
+                        key={`${ph.url}-${idx}`}
+                        className={`relative aspect-square overflow-hidden rounded-lg border ${
+                          idx === 0 ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/60' : 'border-[var(--hairline)]'
+                        }`}
+                      >
+                        <img
+                          src={ph.url}
+                          alt={`Foto ${idx + 1}`}
+                          onClick={() => {
+                            if (idx === 0) return;
+                            const reordered = [ph, ...newProductPhotos.filter((_, i) => i !== idx)];
+                            setNewProductPhotos(reordered);
+                            setNewImageUrl(reordered[0].url);
+                          }}
+                          title={idx === 0 ? 'Portada principal' : 'Clic para marcar como portada'}
+                          className="h-full w-full cursor-pointer object-cover"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 rounded bg-[var(--accent)] px-1 py-0.5 text-[9px] font-bold text-white">
+                            Portada
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Quitar foto"
+                          onClick={() => {
+                            const next = newProductPhotos.filter((_, i) => i !== idx);
+                            setNewProductPhotos(next);
+                            setNewImageUrl(next[0]?.url || '');
+                            setNewImageBase64(next[0]?.base64 || '');
+                          }}
+                          className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-[var(--status-danger)]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-[var(--hairline-strong)] px-3 py-3 text-center text-[11px] text-[var(--text-muted)]">
+                    Arrastrá hasta 5 fotos aquí o tocá "Subir fotos (hasta 5)". Bruno analiza todos los ángulos juntos y rellena toda la ficha.
+                  </p>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+                {newImageUrl ? (
+                  <img
+                    src={newImageUrl}
+                    alt={newName || 'Vista previa'}
+                    className="h-14 w-14 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                    <Upload className="h-4 w-4" />
+                  </div>
+                )}
+                <div className="flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                      <Upload className="h-3 w-3 text-[var(--accent)]" />
+                      {uploadingImage ? 'Subiendo...' : 'Subir foto del insumo'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadImageFile(f, setNewImageUrl, setNewImageBase64);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={aiDrafting || uploadingImage}
+                      onClick={() =>
+                        handleAiFillCreateModal(
+                          'Analizá la foto del insumo y completá nombre, SKU, tipo, polímero, color, costo y precio de venta realista para Costa Rica.'
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                    >
+                      <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
+                      {aiDrafting
+                        ? 'Preparando...'
+                        : newImageUrl || newImageBase64
+                        ? 'Preparar todo desde foto'
+                        : 'Completar con Bruno IA'}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    Subí foto de la bobina o repuesto y tocá "Preparar todo desde foto": Bruno rellena SKU, polímero, color y precios.
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
