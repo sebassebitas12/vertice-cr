@@ -166,7 +166,7 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast') {
       1024,
     ];
   }
-  return [imageFile, [], false, 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
+  return [imageFile, [], 17, 7.5, 12, 3.0, 12, 'stochastic', highDetail ? 0.97 : 0.95, 1024];
 }
 
 async function fetchGradioConfig(provider) {
@@ -365,7 +365,7 @@ function getOutputUrl(provider, result) {
 async function downloadGlb(provider, result, detail = 'fast') {
   let selectedResult = result;
   if (provider.code === 'trellis' && Array.isArray(result)) {
-    selectedResult = result[3] || result[2];
+    selectedResult = result[2] || result[1];
   } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
     selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
   }
