@@ -163,7 +163,7 @@ async function listQuotes(req, res, next) {
     const [items, settings, rateInfo] = await Promise.all([
       quoteService.listAdminQuoteRequests(req.query),
       WorkshopSetting.findByPk(1),
-      haciendaService.getCurrentSellRate().catch(() => null),
+      haciendaService.getExchangeRate().catch(() => null),
     ]);
     res.status(200).json({
       items,
