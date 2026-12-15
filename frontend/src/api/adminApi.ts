@@ -367,6 +367,7 @@ export interface QuoteWorkshopRates {
   defaultWastePct: number;
   quoteValidityDays: number;
   polymerRatesCrc: Record<string, number>;
+  exchangeRateSell?: number | null;
 }
 
 export const QUOTE_QUEUE_FILTERS = [

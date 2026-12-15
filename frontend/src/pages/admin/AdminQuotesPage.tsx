@@ -187,6 +187,9 @@ export default function AdminQuotesPage() {
       setQuotes(items);
       if (qRes.workshopRates) {
         setWorkshopRates(qRes.workshopRates);
+        if (qRes.workshopRates.exchangeRateSell && qRes.workshopRates.exchangeRateSell > 0) {
+          setExchangeRate(qRes.workshopRates.exchangeRateSell);
+        }
       }
       setSupplies(sRes.items.filter((s) => s.supplyType === 'FILAMENTO' && s.isActive));
       setTrackingError(false);
@@ -1407,7 +1410,7 @@ export default function AdminQuotesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-[11px] text-[var(--text-secondary)] sm:grid-cols-2">
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-sky-400" />
@@ -1450,7 +1453,7 @@ export default function AdminQuotesPage() {
                 </div>
               </div>
 
-              <div className="flex items-end justify-between border-t border-[var(--hairline)] pt-2.5">
+              <div className="flex flex-wrap items-end justify-between gap-2 border-t border-[var(--hairline)] pt-2.5">
                 <div>
                   <p className="text-xs font-semibold text-[var(--text-primary)]">
                     Total cotización cliente ({quantity} ud.)
