@@ -266,6 +266,7 @@ export default function QuotePage() {
       accepted.push({ file, url: URL.createObjectURL(file) });
     }
     if (accepted.length > 0) {
+      setVision(false); setPhoto3d(false);
       setPhotos((prev) => [...prev, ...accepted]);
     }
   };
@@ -282,6 +283,7 @@ export default function QuotePage() {
   };
 
   const handleRemovePhoto = (index: number) => {
+    setVision(false); setPhoto3d(false);
     setPhotos((prev) => {
       const target = prev[index];
       if (target) URL.revokeObjectURL(target.url);

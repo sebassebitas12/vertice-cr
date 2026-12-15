@@ -45,8 +45,8 @@ async function requirePhoto(userId, requestId) {
     throw new AppError('El cliente no autorizó compartir las fotos de esta cotización con Hugging Face o retiró el permiso.', 403, 'PHOTO_PERMISSION_REQUIRED');
   }
 }
-function validatePurchase(body) {
-  if (![true, 'true'].includes(body.acceptPurchase) || body.policyVersion !== VERSION ||
+function validatePurchase(body = {}) {
+  if (!body || ![true, 'true'].includes(body.acceptPurchase) || body.policyVersion !== VERSION ||
       !/^\d{1,12}$/.test(String(body.expectedTotal ?? '')) || !['string','number'].includes(typeof body.expectedTotal)) {
     throw new AppError('Revisá el total y aceptá las condiciones de compra.', 422, 'PURCHASE_TERMS_REQUIRED');
   }

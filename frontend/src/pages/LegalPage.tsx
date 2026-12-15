@@ -477,7 +477,7 @@ export default function LegalPage() {
                 3. Consentimiento y control sobre tus datos
               </h2>
               <p>
-                Podés retirar permisos opcionales desde el perfil. Esto no deshace tratamientos anteriores. La guía puede analizar texto con IA y solo envía fotos a Google Gemini con tu permiso. La vista 3D requiere autorización aparte para Hugging Face y sus proveedores. El procesamiento puede ocurrir fuera de Costa Rica. Evitá subir material confidencial. La baja anonimiza el perfil y retira permisos futuros. Pedidos, comprobantes, reclamos y adjuntos requieren revisión separada. Tenés derecho a{' '}
+                Podés retirar permisos opcionales desde el perfil. Esto no deshace tratamientos anteriores. La guía puede compartir tu descripción y los nombres de archivos con DeepSeek o Google Gemini y solo envía fotos a Google Gemini con tu permiso. La vista 3D requiere autorización aparte para Hugging Face y sus proveedores. El procesamiento puede ocurrir fuera de Costa Rica. Evitá subir material confidencial. La baja anonimiza el perfil y retira permisos futuros. Pedidos, comprobantes, reclamos y adjuntos requieren revisión separada. Tenés derecho a{' '}
                 <strong className="text-[var(--text-primary)]">
                   acceder, corregir, eliminar u oponerte al uso de tus datos personales
                 </strong>{' '}
@@ -627,7 +627,6 @@ export default function LegalPage() {
                 1. Qué cookies utilizamos
               </h2>
               <CookieSettings />
-              <p>Las fuentes se solicitan a Google. Al ingresar con Google o habilitar PayPal, esos proveedores pueden recibir información técnica de tu dispositivo.</p>
 
               {/* Tarjetas apiladas en móvil (< 640 px) */}
               <div className="space-y-3 sm:hidden">
