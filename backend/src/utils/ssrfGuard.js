@@ -13,6 +13,9 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'tencent-hunyuan3d-2.hf.space',
   'microsoft-trellis-2.hf.space',
   'trellis-community-trellis.hf.space',
+  'briaai-bria-rmbg-2-0.hf.space',
+  'not-lain-background-removal.hf.space',
+  'briaai-bria-rmbg-1-4.hf.space',
   'generativelanguage.googleapis.com',
 ]);
 

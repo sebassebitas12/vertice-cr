@@ -1278,9 +1278,20 @@ export function campaignImageUrl(campaignId: string, imageId: string, download =
   return download ? path + '?download=1' : path;
 }
 
-export function campaignImageReferenceUrl(campaignId: string, imageId: string, referenceIndex: number) {
-  return '/api/v1/admin/campaigns/' + encodeURIComponent(campaignId) + '/images/' +
-    encodeURIComponent(imageId) + '/references/' + referenceIndex;
+export function campaignImageReferenceUrl(
+  campaignId: string,
+  imageId: string,
+  referenceIndex: number,
+  cutout = false
+) {
+  const base =
+    '/api/v1/admin/campaigns/' +
+    encodeURIComponent(campaignId) +
+    '/images/' +
+    encodeURIComponent(imageId) +
+    '/references/' +
+    referenceIndex;
+  return cutout ? base + '?cutout=1' : base;
 }
 
 export function generateCampaignImage(

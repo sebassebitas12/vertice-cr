@@ -905,13 +905,16 @@ async function getCampaignImage(req, res, next) {
 
 async function getCampaignImageReference(req, res, next) {
   try {
-    const { mime, filename, buffer } = await campaignCreativeService.getCampaignImageReference(
+    const cutout = req.query.cutout === '1';
+    const { mime, filename, buffer, cutoutApplied } = await campaignCreativeService.getCampaignImageReference(
       req.params.id,
       req.params.imageId,
-      req.params.referenceIndex
+      req.params.referenceIndex,
+      { cutout }
     );
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Vertice-Cutout', cutoutApplied ? 'applied' : 'original');
     res.setHeader('Content-Disposition', 'inline; filename="' + filename.replace(/["\\]/g, '') + '"');
     res.type(mime).send(buffer);
   } catch (error) {

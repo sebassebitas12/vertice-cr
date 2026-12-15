@@ -9,6 +9,7 @@ const EXPORT_SIZES: Record<CampaignImageRatio, { width: number; height: number }
 export type CampaignAdLayoutMode = 'hero' | 'showcase';
 export type CampaignAdPhotoFit = 'cover' | 'contain';
 export type CampaignAdPhotoEnhance = 'enhanced' | 'natural';
+export type CampaignAdCutoutMode = 'cutout' | 'framed';
 
 interface CampaignAdProductPhoto {
   url: string;
@@ -27,6 +28,112 @@ interface CampaignAdArtworkInput {
   layoutMode?: CampaignAdLayoutMode;
   photoFit?: CampaignAdPhotoFit;
   photoEnhance?: CampaignAdPhotoEnhance;
+  cutoutMode?: CampaignAdCutoutMode;
+}
+
+interface TrimMetrics {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hasTransparency: boolean;
+}
+
+function inspectAlphaBounds(image: ImageBitmap): TrimMetrics {
+  const sampleMax = 512;
+  const scale = Math.min(1, sampleMax / Math.max(image.width, image.height));
+  const sw = Math.max(1, Math.round(image.width * scale));
+  const sh = Math.max(1, Math.round(image.height * scale));
+  const probe = document.createElement('canvas');
+  probe.width = sw;
+  probe.height = sh;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    return { x: 0, y: 0, width: image.width, height: image.height, hasTransparency: false };
+  }
+  ctx.drawImage(image, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+
+  let minX = sw;
+  let minY = sh;
+  let maxX = -1;
+  let maxY = -1;
+  let transparentCount = 0;
+
+  for (let py = 0; py < sh; py += 1) {
+    for (let px = 0; px < sw; px += 1) {
+      const alpha = data[(py * sw + px) * 4 + 3];
+      if (alpha < 235) {
+        transparentCount += 1;
+      }
+      if (alpha > 16) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+    }
+  }
+
+  const hasTransparency = transparentCount > sw * sh * 0.04;
+  if (!hasTransparency || maxX <= minX || maxY <= minY) {
+    return { x: 0, y: 0, width: image.width, height: image.height, hasTransparency: false };
+  }
+
+  const inv = 1 / scale;
+  const pad = 4;
+  const x = Math.max(0, Math.floor(minX * inv) - pad);
+  const y = Math.max(0, Math.floor(minY * inv) - pad);
+  const right = Math.min(image.width, Math.ceil((maxX + 1) * inv) + pad);
+  const bottom = Math.min(image.height, Math.ceil((maxY + 1) * inv) + pad);
+  return {
+    x,
+    y,
+    width: Math.max(1, right - x),
+    height: Math.max(1, bottom - y),
+    hasTransparency: true,
+  };
+}
+
+export async function prepareTrimmedCutoutPreview(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ objectUrl: string; hasTransparency: boolean }> {
+  const response = await fetch(url, { credentials: 'same-origin', signal });
+  if (!response.ok) throw new Error('No pudimos recortar la foto del producto.');
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/')) throw new Error('Respuesta de recorte inválida.');
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const bounds = inspectAlphaBounds(bitmap);
+    if (!bounds.hasTransparency) {
+      return { objectUrl: URL.createObjectURL(blob), hasTransparency: false };
+    }
+    const out = document.createElement('canvas');
+    out.width = bounds.width;
+    out.height = bounds.height;
+    const ctx = out.getContext('2d');
+    if (!ctx) {
+      return { objectUrl: URL.createObjectURL(blob), hasTransparency: true };
+    }
+    ctx.drawImage(
+      bitmap,
+      bounds.x,
+      bounds.y,
+      bounds.width,
+      bounds.height,
+      0,
+      0,
+      bounds.width,
+      bounds.height
+    );
+    const trimmedBlob = await new Promise<Blob>((resolve, reject) => {
+      out.toBlob((res) => (res ? resolve(res) : reject(new Error('Error al recortar'))), 'image/png');
+    });
+    return { objectUrl: URL.createObjectURL(trimmedBlob), hasTransparency: true };
+  } finally {
+    bitmap.close();
+  }
 }
 
 async function loadBitmap(url: string): Promise<ImageBitmap> {
@@ -180,6 +287,72 @@ function drawFramedPhoto(
   context.stroke();
 }
 
+function drawCutoutHero(
+  context: CanvasRenderingContext2D,
+  image: ImageBitmap,
+  stageX: number,
+  stageY: number,
+  stageWidth: number,
+  stageHeight: number,
+  scale: number,
+  photoEnhance: CampaignAdPhotoEnhance
+): boolean {
+  const bounds = inspectAlphaBounds(image);
+  if (!bounds.hasTransparency) return false;
+
+  const padX = 16 * scale;
+  const padTop = 10 * scale;
+  const padBottom = 26 * scale;
+  const maxW = Math.max(1, stageWidth - padX * 2);
+  const maxH = Math.max(1, stageHeight - padTop - padBottom);
+  const ratio = Math.min(maxW / bounds.width, maxH / bounds.height);
+  const drawW = bounds.width * ratio;
+  const drawH = bounds.height * ratio;
+  const drawX = stageX + (stageWidth - drawW) / 2;
+  const drawY = stageY + padTop + (maxH - drawH) * 0.58;
+
+  // Sombra de contacto realista sobre la superficie del taller/estudio
+  const shadowCx = drawX + drawW / 2;
+  const shadowCy = drawY + drawH - 4 * scale;
+  const shadowRx = Math.max(drawW * 0.44, 90 * scale);
+  const shadowRy = Math.max(20 * scale, drawH * 0.085);
+  context.save();
+  context.translate(shadowCx, shadowCy);
+  context.scale(1, shadowRy / shadowRx);
+  const groundShadow = context.createRadialGradient(0, 0, shadowRx * 0.08, 0, 0, shadowRx);
+  groundShadow.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+  groundShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
+  groundShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  context.fillStyle = groundShadow;
+  context.beginPath();
+  context.arc(0, 0, shadowRx, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+
+  // Producto 3D real recortado sin marco ni fondo sobrante
+  context.save();
+  context.shadowColor = 'rgba(0, 0, 0, 0.68)';
+  context.shadowBlur = 34 * scale;
+  context.shadowOffsetY = 16 * scale;
+  if (photoEnhance === 'enhanced') {
+    context.filter = 'brightness(1.09) contrast(1.07) saturate(1.1)';
+  }
+  context.drawImage(
+    image,
+    bounds.x,
+    bounds.y,
+    bounds.width,
+    bounds.height,
+    drawX,
+    drawY,
+    drawW,
+    drawH
+  );
+  context.filter = 'none';
+  context.restore();
+  return true;
+}
+
 function drawProductShowcase(
   context: CanvasRenderingContext2D,
   images: ImageBitmap[],
@@ -189,21 +362,22 @@ function drawProductShowcase(
   scale: number,
   layoutMode: CampaignAdLayoutMode,
   photoFit: CampaignAdPhotoFit,
-  photoEnhance: CampaignAdPhotoEnhance
+  photoEnhance: CampaignAdPhotoEnhance,
+  cutoutMode: CampaignAdCutoutMode
 ) {
   if (!images.length) return;
 
-  const sideMargin = (aspectRatio === '1:1' ? 92 : 84) * scale;
-  const topY = (aspectRatio === '9:16' ? 210 : aspectRatio === '1:1' ? 154 : 178) * scale;
-  const bottomReserve = (aspectRatio === '9:16' ? 540 : aspectRatio === '1:1' ? 412 : 458) * scale;
+  const sideMargin = (aspectRatio === '1:1' ? 80 : 72) * scale;
+  const topY = (aspectRatio === '9:16' ? 210 : aspectRatio === '1:1' ? 150 : 174) * scale;
+  const bottomReserve = (aspectRatio === '9:16' ? 540 : aspectRatio === '1:1' ? 404 : 452) * scale;
   const stageWidth = width - sideMargin * 2;
   const stageHeight = Math.max(220 * scale, height - topY - bottomReserve);
 
   // Halo cálido detrás de la pieza protagonista para despegarla del fondo oscuro
   const cx = width / 2;
-  const cy = topY + stageHeight * 0.48;
+  const cy = topY + stageHeight * 0.5;
   const glow = context.createRadialGradient(cx, cy, 30 * scale, cx, cy, stageWidth * 0.62);
-  glow.addColorStop(0, 'rgba(255, 106, 31, 0.24)');
+  glow.addColorStop(0, 'rgba(255, 106, 31, 0.26)');
   glow.addColorStop(0.55, 'rgba(255, 106, 31, 0.08)');
   glow.addColorStop(1, 'rgba(255, 106, 31, 0)');
   context.fillStyle = glow;
@@ -212,19 +386,25 @@ function drawProductShowcase(
   const detailImages = layoutMode === 'showcase' ? images.slice(1, 3) : [];
   const heroHeight = detailImages.length > 0 ? stageHeight * 0.88 : stageHeight;
 
-  drawFramedPhoto(
-    context,
-    images[0],
-    sideMargin,
-    topY,
-    stageWidth,
-    heroHeight,
-    24 * scale,
-    scale,
-    photoFit,
-    true,
-    photoEnhance
-  );
+  const renderedAsCutout =
+    cutoutMode === 'cutout' &&
+    drawCutoutHero(context, images[0], sideMargin, topY, stageWidth, heroHeight, scale, photoEnhance);
+
+  if (!renderedAsCutout) {
+    drawFramedPhoto(
+      context,
+      images[0],
+      sideMargin,
+      topY,
+      stageWidth,
+      heroHeight,
+      24 * scale,
+      scale,
+      photoFit,
+      true,
+      photoEnhance
+    );
+  }
 
   if (detailImages.length > 0) {
     const thumbW = (aspectRatio === '1:1' ? 168 : 188) * scale;
@@ -261,6 +441,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   const layoutMode: CampaignAdLayoutMode = input.layoutMode || 'hero';
   const photoFit: CampaignAdPhotoFit = input.photoFit || 'cover';
   const photoEnhance: CampaignAdPhotoEnhance = input.photoEnhance || 'enhanced';
+  const cutoutMode: CampaignAdCutoutMode = input.cutoutMode || 'cutout';
 
   const [image, logo, ...productImages] = await Promise.all([
     loadBitmap(input.imageUrl),
@@ -343,7 +524,8 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
       scale,
       layoutMode,
       photoFit,
-      photoEnhance
+      photoEnhance,
+      cutoutMode
     );
 
     const textBlockTop =
