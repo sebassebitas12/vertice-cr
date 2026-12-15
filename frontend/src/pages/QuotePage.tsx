@@ -184,7 +184,8 @@ export default function QuotePage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [allowVision, setVision] = useState(false);
   const [allowPhotoReview, setPhotoReview] = useState(false);
-  const [allowPhoto3d, setPhoto3d] = useState(false);
+  const [photo3dChoice, setPhoto3dChoice] = useState<'yes' | 'no' | null>(null);
+  const [photo3dWarning, setPhoto3dWarning] = useState(false);
   const [guideLoading, setGuideLoading] = useState(false);
   const [aiGuide, setAiGuide] = useState<QuoteGuideResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -267,7 +268,7 @@ export default function QuotePage() {
       accepted.push({ file, url: URL.createObjectURL(file) });
     }
     if (accepted.length > 0) {
-      setVision(false); setPhoto3d(false); setPhotoReview(false);
+      setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
       setPhotos((prev) => [...prev, ...accepted]);
     }
   };
@@ -284,7 +285,7 @@ export default function QuotePage() {
   };
 
   const handleRemovePhoto = (index: number) => {
-    setVision(false); setPhoto3d(false); setPhotoReview(false);
+    setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
     setPhotos((prev) => {
       const target = prev[index];
       if (target) URL.revokeObjectURL(target.url);
@@ -430,6 +431,12 @@ export default function QuotePage() {
 
   const handleSubmitQuote = async () => {
     if (!user || submitLock.current) return;
+    if (photos.length > 0 && !modelFiles.length && photo3dChoice === null) {
+      setPhoto3dWarning(true);
+      setFormError('Elegí una opción en "Vista previa 3D desde tu foto" (Sí o No) antes de enviar tu solicitud.');
+      return;
+    }
+    setPhoto3dWarning(false);
     submitLock.current = true;
     setSubmitting(true);
     setFormError(null);
@@ -441,7 +448,7 @@ export default function QuotePage() {
 
       const fd = new FormData();
       fd.append('allowPhotoReview', String(allowPhotoReview));
-      fd.append('allowPhoto3d', String(allowPhoto3d && !modelFiles.length));
+      fd.append('allowPhoto3d', String(photo3dChoice === 'yes' && !modelFiles.length));
       fd.append('policyVersion', VERSION);
       fd.append('description', fullDesc);
       fd.append('quantity', String(Number(quantity) || 1));
@@ -520,7 +527,7 @@ export default function QuotePage() {
     } catch {
       // ignore
     }
-    setVision(false); setPhoto3d(false); setPhotoReview(false);
+    setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
     setStep(1);
   };
 
@@ -1156,10 +1163,86 @@ export default function QuotePage() {
           </div>
 
           <aside className="lg:col-span-5 space-y-4">
-            {photos.length > 0 && <label className="block matte-card p-4 text-sm">
-              <input type="checkbox" checked={allowPhotoReview} onChange={e => setPhotoReview(e.target.checked)} /> Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud (opcional). Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
-            </label>}
-            {photos.length > 0 && !modelFiles.length && <label className="block matte-card p-4 text-sm"><input type="checkbox" checked={allowPhoto3d} onChange={e => setPhoto3d(e.target.checked)} /> Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D (opcional). Podés retirarlo en Mi perfil antes del envío. <PolicyLink /></label>}
+            {photos.length > 0 && !modelFiles.length && (
+              <div
+                className={`rounded-2xl border p-4 space-y-2.5 transition ${
+                  photo3dWarning
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35 ring-2 ring-[var(--accent)]/60'
+                    : 'border-[var(--accent)]/40 bg-[var(--bg-surface)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                    Vista previa 3D desde tu foto *
+                  </p>
+                  <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                    Elegí una opción
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Para que el taller pueda mostrarte un modelo 3D interactivo de tu pieza antes de imprimir, necesitamos que confirmés tu preferencia:
+                </p>
+                <label
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed transition ${
+                    photo3dChoice === 'yes'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 text-[var(--text-primary)]'
+                      : 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)]/45'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="photo3dChoice"
+                    checked={photo3dChoice === 'yes'}
+                    onChange={() => {
+                      setPhoto3dChoice('yes');
+                      setPhoto3dWarning(false);
+                      setFormError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                  />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Sí, autorizo vista previa 3D (recomendado).</strong>{' '}
+                    Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
+                  </span>
+                </label>
+                <label
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed transition ${
+                    photo3dChoice === 'no'
+                      ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--hairline-strong)]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="photo3dChoice"
+                    checked={photo3dChoice === 'no'}
+                    onChange={() => {
+                      setPhoto3dChoice('no');
+                      setPhoto3dWarning(false);
+                      setFormError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                  />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">No, prefiero cotización sin vista previa 3D.</strong>{' '}
+                    El taller revisará las fotos de forma manual sin enviarlas a proveedores externos de 3D.
+                  </span>
+                </label>
+              </div>
+            )}
+            {photos.length > 0 && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={allowPhotoReview}
+                  onChange={(e) => setPhotoReview(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                />
+                <span>
+                  Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud (opcional). Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
+                </span>
+              </label>
+            )}
             <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
