@@ -1,5 +1,6 @@
 jest.mock('../src/utils/ssrfGuard', () => ({ safeExternalFetch: jest.fn() }));
 jest.mock('../src/services/aiGuardService', () => ({ assertCommercialAiActive: jest.fn().mockResolvedValue(true) }));
+jest.mock('../src/services/imageCutoutService', () => ({ removeImageBackgroundSafe: jest.fn().mockResolvedValue(null) }));
 
 const env = require('../src/config/env');
 const { AiAgentLog, QuoteRequest, RequestAttachment } = require('../src/models');
@@ -46,10 +47,10 @@ test('envía los parámetros correctos a ambos Spaces de imagen a GLB', () => {
     12, 3, 1, 0, 12, 3, 100000, 1024,
   ]);
   expect(buildGenerationInputs(PROVIDERS.trellis2, { path: '/tmp/pig.png' }, 'detailed')[2]).toBe('1024');
-  expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' }, 'detailed')[8]).toBe(0.97);
-  expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toHaveLength(10);
+  expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' }, 'detailed')[9]).toBe(0.97);
+  expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toHaveLength(11);
   expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toMatchObject([
-    { path: '/tmp/pig.png' }, [], 17, 7.5, 12, 3, 12, 'stochastic', 0.95, 1024,
+    { path: '/tmp/pig.png' }, [], false, 17, 7.5, 12, 3, 12, 'stochastic', 0.95, 1024,
   ]);
   expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toHaveLength(13);
   expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toMatchObject([

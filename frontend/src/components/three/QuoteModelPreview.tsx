@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
@@ -139,6 +140,7 @@ export default function QuoteModelPreview({
     let controls: OrbitControls | null = null;
     let loadedRoot: THREE.Object3D | null = null;
     let gridHelper: THREE.GridHelper | null = null;
+    let envRenderTarget: THREE.WebGLRenderTarget | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let rafId: number | null = null;
     let settleUntil = 0;
@@ -323,7 +325,17 @@ export default function QuoteModelPreview({
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.05;
+        renderer.toneMappingExposure = isGlb ? 1.18 : 1.05;
+
+        // Entorno de estudio PBR para que texturas metálicas/rugosas de GLB no se vean oscuras
+        if (isGlb) {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const roomEnv = new RoomEnvironment();
+          envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+          scene.environment = envRenderTarget.texture;
+          roomEnv.dispose();
+          pmrem.dispose();
+        }
 
         host.innerHTML = '';
         host.appendChild(renderer.domElement);
@@ -416,6 +428,9 @@ export default function QuoteModelPreview({
       }
       if (controls) {
         controls.dispose();
+      }
+      if (envRenderTarget) {
+        envRenderTarget.dispose();
       }
       disposeObject3D(loadedRoot);
       if (gridHelper) {
