@@ -753,6 +753,19 @@ async function discardSupplierInvoice(req, res, next) {
   }
 }
 
+async function deleteSupplier(req, res, next) {
+  try {
+    const result = await supplierInvoiceService.deleteSupplierRecords({
+      supplierName: req.body.supplierName,
+      supplierTaxId: req.body.supplierTaxId || null,
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function downloadSupplierInvoiceFile(req, res, next) {
   try {
     const file = await supplierInvoiceService.getSupplierInvoiceFile(req.params.id);
@@ -1101,6 +1114,7 @@ module.exports = {
   assistSupplierInvoiceWithAi,
   confirmSupplierInvoice,
   discardSupplierInvoice,
+  deleteSupplier,
   downloadSupplierInvoiceFile,
   getFinancialReport,
   runValeriaReportBrief,

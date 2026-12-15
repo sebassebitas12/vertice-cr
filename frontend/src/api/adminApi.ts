@@ -899,6 +899,16 @@ export function refreshAdminExchangeRate() {
 }
 
 // Pantalla 13 · Proveedores y Facturas (AG-04 Elena)
+export interface SupplierNewSupplyDraft {
+  name: string;
+  sku: string;
+  supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
+  polymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU' | null;
+  colorName: string;
+  priceCrc: number;
+  minStock: number;
+}
+
 export interface SupplierInvoiceItem {
   index: number;
   sku: string;
@@ -910,6 +920,7 @@ export interface SupplierInvoiceItem {
   lineTotalCrc: number;
   action: 'LINK_SUPPLY' | 'CREATE_SUPPLY' | 'EXPENSE_ONLY';
   supplyId: string | null;
+  newSupplyDraft?: SupplierNewSupplyDraft | null;
 }
 
 export interface SupplierInvoice {
@@ -1022,6 +1033,16 @@ export function discardSupplierInvoice(invoiceId: string) {
     {
       method: 'POST',
       body: JSON.stringify({}),
+    }
+  );
+}
+
+export function deleteAdminSupplier(payload: { supplierName: string; supplierTaxId?: string | null }) {
+  return apiRequest<{ deletedCount: number; supplierName: string }>(
+    '/admin/supplier-invoices/supplier',
+    {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
     }
   );
 }

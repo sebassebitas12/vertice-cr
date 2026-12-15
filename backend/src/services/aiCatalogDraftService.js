@@ -6,7 +6,7 @@ const { AiAgentLog } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { validateImageBuffer } = require('../utils/fileValidator');
-const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
+const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const {
   assertCommercialAiActive,
   isMonthlyAiBudgetAvailable,
@@ -65,6 +65,136 @@ function normalizeText(raw) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+function normalizeCategory(raw) {
+  const n = normalizeText(raw);
+  if (!n) return undefined;
+  const exact = ALLOWED_CATEGORIES.find((c) => normalizeText(c) === n);
+  if (exact) return exact;
+  if (/(escritorio|setup|headset|audifon|celular|monitor|teclado|laptop|oficina)/i.test(n)) return 'Escritorio y Setup';
+  if (/(hogar|decora|maceta|lampara|florero|casa|cocina|bano)/i.test(n)) return 'Hogar y Decoración';
+  if (/(gaming|coleccion|beyblade|control|consola|figura|anime|ps5|xbox|switch)/i.test(n)) return 'Coleccionables y Gaming';
+  if (/(organiza|taller|herramienta|caja|bandeja|porta|soporte|rack|gancho)/i.test(n)) return 'Organización y Taller';
+  if (/(electronica|maker|arduino|esp32|raspberry|sensor|circuito|pcb|carcasa)/i.test(n)) return 'Electrónica y Makers';
+  if (/(ciclismo|auto|accion|moto|bici|casco|carro|vehiculo|gopro)/i.test(n)) return 'Ciclismo, Auto y Acción';
+  if (/(accesorio|llavero|etiqueta|tag|identificador)/i.test(n)) return 'Accesorios y Llaveros';
+  if (/(repuesto|tecnico|engrane|pieza|mecanico|acople|adaptador)/i.test(n)) return 'Repuestos Técnicos';
+  return undefined;
+}
+
+function normalizePolymer(raw) {
+  const n = normalizeText(raw);
+  if (!n) return undefined;
+  if (/\btpu\b|flex/.test(n)) return 'TPU';
+  if (/\basa\b/.test(n)) return 'ASA';
+  if (/\babs\b/.test(n)) return 'ABS';
+  if (/\bpetg\b/.test(n)) return 'PETG';
+  if (/\bpla\b/.test(n)) return 'PLA+';
+  return undefined;
+}
+
+function normalizeSupplyType(raw) {
+  const n = normalizeText(raw);
+  if (!n) return undefined;
+  const up = String(raw).trim().toUpperCase();
+  if (ALLOWED_SUPPLY_TYPES.includes(up)) return up;
+  if (/filamento|bobina|rollo|spool/.test(n)) return 'FILAMENTO';
+  if (/boquilla|nozzle/.test(n)) return 'BOQUILLA';
+  if (/cama|pei|placa/.test(n)) return 'CAMA_PEI';
+  if (/adhesivo|pegamento|laca/.test(n)) return 'ADHESIVO';
+  if (/repuesto|hotend|tornillo|iman|tuerca|correa|rodamiento/.test(n)) return 'REPUESTO';
+  return undefined;
+}
+
+function coerceLlmProductOutput(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const rawPatch =
+    parsed.patch && typeof parsed.patch === 'object' && Object.keys(parsed.patch).length > 0
+      ? parsed.patch
+      : parsed;
+  const candidate = {};
+  if (typeof rawPatch.name === 'string' && rawPatch.name.trim().length >= 2) {
+    candidate.name = rawPatch.name.trim().slice(0, 140);
+  }
+  if (typeof rawPatch.sku === 'string' && rawPatch.sku.trim().length >= 2) {
+    candidate.sku = rawPatch.sku.trim().slice(0, 40);
+  }
+  if (typeof rawPatch.description === 'string' && rawPatch.description.trim().length >= 10) {
+    candidate.description = rawPatch.description.trim().slice(0, 1000);
+  }
+  const cat = normalizeCategory(rawPatch.category);
+  if (cat) candidate.category = cat;
+  const pol = normalizePolymer(rawPatch.defaultPolymer ?? rawPatch.polymer);
+  if (pol) candidate.defaultPolymer = pol;
+  const hours = Number(rawPatch.estHours);
+  if (Number.isFinite(hours) && hours >= 0.2 && hours <= 48) {
+    candidate.estHours = Math.round(hours * 10) / 10;
+  }
+  const cost = Number(rawPatch.unitCostCrc);
+  if (Number.isFinite(cost) && cost >= 500 && cost <= 500000) {
+    candidate.unitCostCrc = Math.round(cost);
+  }
+  const price = Number(rawPatch.basePriceCrc);
+  if (Number.isFinite(price) && price >= 1000 && price <= 2000000) {
+    candidate.basePriceCrc = Math.round(price);
+  }
+  const reply = String(parsed.reply || '').trim().slice(0, 600);
+  if (!reply && Object.keys(candidate).length === 0) return null;
+  return {
+    reply: reply || 'Preparé la ficha comercial del producto con base en las fotos y datos enviados.',
+    patch: candidate,
+  };
+}
+
+function coerceLlmSupplyOutput(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const rawPatch =
+    parsed.patch && typeof parsed.patch === 'object' && Object.keys(parsed.patch).length > 0
+      ? parsed.patch
+      : parsed;
+  const candidate = {};
+  if (typeof rawPatch.name === 'string' && rawPatch.name.trim().length >= 2) {
+    candidate.name = rawPatch.name.trim().slice(0, 140);
+  }
+  if (typeof rawPatch.sku === 'string' && rawPatch.sku.trim().length >= 2) {
+    candidate.sku = rawPatch.sku.trim().slice(0, 40);
+  }
+  const sType = normalizeSupplyType(rawPatch.supplyType);
+  if (sType) candidate.supplyType = sType;
+  if (rawPatch.polymer === null) {
+    candidate.polymer = null;
+  } else {
+    const pol = normalizePolymer(rawPatch.polymer);
+    if (pol) candidate.polymer = pol;
+  }
+  if (rawPatch.colorName === null) {
+    candidate.colorName = null;
+  } else if (typeof rawPatch.colorName === 'string' && rawPatch.colorName.trim()) {
+    candidate.colorName = rawPatch.colorName.trim().slice(0, 60);
+  }
+  const cost = Number(rawPatch.costCrc);
+  if (Number.isFinite(cost) && cost >= 200 && cost <= 500000) {
+    candidate.costCrc = Math.round(cost);
+  }
+  const price = Number(rawPatch.priceCrc);
+  if (Number.isFinite(price) && price >= 500 && price <= 2000000) {
+    candidate.priceCrc = Math.round(price);
+  }
+  const stock = Number(rawPatch.stockQty);
+  if (Number.isFinite(stock) && stock >= 0 && stock <= 10000) {
+    candidate.stockQty = Math.round(stock);
+  }
+  const minSt = Number(rawPatch.minStock);
+  if (Number.isFinite(minSt) && minSt >= 0 && minSt <= 500) {
+    candidate.minStock = Math.round(minSt);
+  }
+  const reply = String(parsed.reply || '').trim().slice(0, 600);
+  if (!reply && Object.keys(candidate).length === 0) return null;
+  return {
+    reply: reply || 'Preparé la ficha del insumo para bodega y tienda.',
+    patch: candidate,
+  };
 }
 
 function tryParseJson(rawText) {
@@ -596,8 +726,8 @@ async function generateOrPatchCatalogProduct({
       const parts = [];
       for (const vImg of visionImages) {
         parts.push({
-          inlineData: {
-            mimeType: vImg.mimeType,
+          inline_data: {
+            mime_type: vImg.mimeType,
             data: vImg.base64,
           },
         });
@@ -612,12 +742,11 @@ async function generateOrPatchCatalogProduct({
           body: JSON.stringify({
             contents: [{ role: 'user', parts }],
             generationConfig: {
-              temperature: 0.25,
-              responseMimeType: 'application/json',
+              temperature: 0.2,
             },
           }),
         },
-        PROVIDER_TIMEOUT_MS
+        26000
       );
 
       if (aiRes.ok) {
@@ -625,7 +754,8 @@ async function generateOrPatchCatalogProduct({
         const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
         const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
         const parsed = tryParseJson(raw);
-        const checked = llmOutputSchema.safeParse(parsed);
+        const coerced = coerceLlmProductOutput(parsed);
+        const checked = coerced ? llmOutputSchema.safeParse(coerced) : { success: false };
         if (checked.success) {
           llmResult = checked.data;
           usedLlm = true;
@@ -640,7 +770,70 @@ async function generateOrPatchCatalogProduct({
         }
       }
     } catch {
-      // Fallback determinístico limpio abajo.
+      // Intenta respaldo abajo si aplica.
+    }
+  }
+
+  // Respaldo con DeepSeek cuando es edición/creación por texto y Gemini no respondió
+  if (!llmResult && !hasVision && env.deepseekApiKey && aiActive && budgetOk) {
+    try {
+      const dsRes = await safeExternalFetch(
+        'https://api.deepseek.com/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.deepseekApiKey}`,
+          },
+          body: JSON.stringify({
+            model: env.deepseekModel,
+            temperature: 0.2,
+            response_format: { type: 'json_object' },
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'Sos Bruno (AG-05), especialista de catálogo de Vértice CR (Costa Rica). Devolvé EXCLUSIVAMENTE JSON válido con {"reply":"...","patch":{...}}.',
+              },
+              {
+                role: 'user',
+                content: [
+                  `Categorías válidas: ${ALLOWED_CATEGORIES.join(' | ')}`,
+                  `Polímeros válidos: ${ALLOWED_POLYMERS.join(' | ')}`,
+                  `Estado actual: ${JSON.stringify(currentForm || {})}`,
+                  name ? `Nombre: "${name}"` : '',
+                  notes ? `Notas: "${notes}"` : '',
+                  instruction ? `Instrucción: "${instruction}"` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
+              },
+            ],
+          }),
+        },
+        PROVIDER_TIMEOUT_MS
+      );
+      if (dsRes.ok) {
+        const data = await dsRes.json();
+        const { tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data);
+        const raw = String(data?.choices?.[0]?.message?.content || '').trim();
+        const parsed = tryParseJson(raw);
+        const coerced = coerceLlmProductOutput(parsed);
+        const checked = coerced ? llmOutputSchema.safeParse(coerced) : { success: false };
+        if (checked.success) {
+          llmResult = checked.data;
+          usedLlm = true;
+          usageLog = {
+            provider_model: data.model || env.deepseekModel,
+            tokens_in: tokensIn,
+            tokens_out: tokensOut,
+            cost_usd: (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000,
+            metadata: { usageAvailable, usedVision: false },
+          };
+        }
+      }
+    } catch {
+      // Mantiene fallback determinístico abajo.
     }
   }
 
@@ -786,8 +979,8 @@ async function generateOrPatchCatalogSupply({
       const parts = [];
       if (visionImage) {
         parts.push({
-          inlineData: {
-            mimeType: visionImage.mimeType,
+          inline_data: {
+            mime_type: visionImage.mimeType,
             data: visionImage.base64,
           },
         });
@@ -803,11 +996,10 @@ async function generateOrPatchCatalogSupply({
             contents: [{ role: 'user', parts }],
             generationConfig: {
               temperature: 0.2,
-              responseMimeType: 'application/json',
             },
           }),
         },
-        PROVIDER_TIMEOUT_MS
+        26000
       );
 
       if (aiRes.ok) {
@@ -815,7 +1007,8 @@ async function generateOrPatchCatalogSupply({
         const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
         const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
         const parsed = tryParseJson(raw);
-        const checked = llmSupplyOutputSchema.safeParse(parsed);
+        const coerced = coerceLlmSupplyOutput(parsed);
+        const checked = coerced ? llmSupplyOutputSchema.safeParse(coerced) : { success: false };
         if (checked.success) {
           llmResult = checked.data;
           usedLlm = true;

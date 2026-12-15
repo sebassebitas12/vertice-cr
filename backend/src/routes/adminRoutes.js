@@ -345,6 +345,19 @@ const updateNotificationsSchema = z.object({
   notifyLowStock: z.boolean().optional(),
 });
 
+const newSupplyDraftSchema = z
+  .object({
+    name: z.string().trim().min(2).max(140).optional(),
+    sku: z.string().trim().min(2).max(40).optional(),
+    supplyType: z.enum(['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO']).optional(),
+    polymer: z.union([z.enum(['PLA+', 'PETG', 'ASA', 'ABS', 'TPU']), z.null()]).optional(),
+    colorName: z.union([z.string().trim().max(60), z.null()]).optional(),
+    priceCrc: z.coerce.number().min(0).max(10000000).optional(),
+    minStock: z.coerce.number().int().min(0).max(500).optional(),
+  })
+  .optional()
+  .nullable();
+
 const supplierInvoiceLineItemSchema = z.object({
   index: z.number().int().min(0).optional(),
   sku: z.string().trim().max(40).optional(),
@@ -353,6 +366,12 @@ const supplierInvoiceLineItemSchema = z.object({
   unitCostCrc: z.coerce.number().min(0).max(100000000).optional(),
   action: z.enum(['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY']).optional(),
   supplyId: z.string().uuid().optional().nullable(),
+  newSupplyDraft: newSupplyDraftSchema,
+});
+
+const deleteSupplierSchema = z.object({
+  supplierName: z.string().trim().min(1).max(140),
+  supplierTaxId: z.string().trim().max(40).optional().nullable(),
 });
 
 const confirmSupplierInvoiceSchema = z.object({
@@ -707,6 +726,12 @@ router.post(
   csrfProtection,
   validateUuidParam('id'),
   adminController.discardSupplierInvoice
+);
+router.delete(
+  '/supplier-invoices/supplier',
+  csrfProtection,
+  validateBody(deleteSupplierSchema),
+  adminController.deleteSupplier
 );
 router.get(
   '/supplier-invoices/:id/file',

@@ -21,6 +21,7 @@ import {
   assistSupplierInvoiceWithElena,
   confirmSupplierInvoice,
   createManualSupplierInvoice,
+  deleteAdminSupplier,
   discardSupplierInvoice,
   extractSupplierInvoiceFile,
   fetchAdminSupplies,
@@ -31,6 +32,7 @@ import {
   type AiUsageInfo,
   type SupplierInvoice,
   type SupplierInvoiceItem,
+  type SupplierNewSupplyDraft,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
@@ -58,6 +60,7 @@ export default function AdminSuppliersPage() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmApply, setConfirmApply] = useState(false);
+  const [confirmDeleteSupplierKey, setConfirmDeleteSupplierKey] = useState<string | null>(null);
   const [supplierFilter, setSupplierFilter] = useState<string | null>(null);
   const [editSupplierName, setEditSupplierName] = useState('');
   const [editSupplierTaxId, setEditSupplierTaxId] = useState('');
@@ -170,24 +173,72 @@ export default function AdminSuppliersPage() {
   }, [manualOpen, closeManualModal]);
 
   const suppliersDirectory = useMemo(() => {
-    const map = new Map<string, { name: string; taxId: string; count: number; totalCrc: number }>();
+    const map = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        taxId: string;
+        count: number;
+        draftCount: number;
+        confirmedCount: number;
+        rejectedCount: number;
+        totalCrc: number;
+      }
+    >();
     for (const inv of invoices) {
       const key = (inv.supplierTaxId || inv.supplierName).trim().toLowerCase();
       const prev = map.get(key) || {
+        key,
         name: inv.supplierName,
         taxId: inv.supplierTaxId || 'Sin cédula',
         count: 0,
+        draftCount: 0,
+        confirmedCount: 0,
+        rejectedCount: 0,
         totalCrc: 0,
       };
       if (prev.taxId === 'Sin cédula' && inv.supplierTaxId) {
         prev.taxId = inv.supplierTaxId;
       }
       prev.count += 1;
-      prev.totalCrc += inv.totalCrc;
+      if (inv.status === 'BORRADOR') prev.draftCount += 1;
+      else if (inv.status === 'CONTABILIZADA' || inv.status === 'VALIDADA') prev.confirmedCount += 1;
+      else if (inv.status === 'RECHAZADA') prev.rejectedCount += 1;
+      if (inv.status !== 'RECHAZADA') {
+        prev.totalCrc += inv.totalCrc;
+      }
       map.set(key, prev);
     }
     return Array.from(map.values());
   }, [invoices]);
+
+  const handleDeleteSupplier = async (sup: { name: string; taxId: string }) => {
+    setBusy(true);
+    setConfirmDeleteSupplierKey(null);
+    setFeedback(null);
+    try {
+      const res = await deleteAdminSupplier({
+        supplierName: sup.name,
+        supplierTaxId: sup.taxId === 'Sin cédula' ? null : sup.taxId,
+      });
+      if (supplierFilter && supplierFilter.trim().toLowerCase() === sup.name.trim().toLowerCase()) {
+        setSupplierFilter(null);
+      }
+      setFeedback({
+        type: 'ok',
+        text: `Proveedor "${res.supplierName}" eliminado (${res.deletedCount} registro(s) sin contabilizar borrados).`,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos eliminar ese proveedor',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const [isDragging, setIsDragging] = useState(false);
 
@@ -318,18 +369,92 @@ export default function AdminSuppliersPage() {
     return { subtotal, tax, total, stockUnits };
   }, [selected, editableItems]);
 
+  const buildFallbackNewSupplyDraft = (item: SupplierInvoiceItem, idx: number): SupplierNewSupplyDraft => {
+    const raw = item.description || 'Insumo nuevo';
+    const norm = raw.toLowerCase();
+    const isFilament =
+      /\b(filamento|bobina|rollo|pla\+?|petg|asa|abs|tpu|silk|1\.75\s*mm)\b/.test(norm) &&
+      !/\b(hotend|boquilla|nozzle|tornillo|inserto|iman|neodimio|cama\s*pei|adhesivo)\b/.test(norm);
+    const supplyType: SupplierNewSupplyDraft['supplyType'] = isFilament
+      ? 'FILAMENTO'
+      : /\b(cama\s*pei|pei)\b/.test(norm)
+      ? 'CAMA_PEI'
+      : /\b(adhesivo|fijador)\b/.test(norm)
+      ? 'ADHESIVO'
+      : /\b(boquilla|nozzle)\b/.test(norm) && !/\bhotend\b/.test(norm)
+      ? 'BOQUILLA'
+      : 'REPUESTO';
+    const polymer: SupplierNewSupplyDraft['polymer'] = !isFilament
+      ? null
+      : /\basa\b/.test(norm)
+      ? 'ASA'
+      : /\bpetg\b/.test(norm)
+      ? 'PETG'
+      : /\btpu\b/.test(norm)
+      ? 'TPU'
+      : /\babs\b/.test(norm)
+      ? 'ABS'
+      : 'PLA+';
+    const cleanName = raw
+      .replace(/\s*Promo\s*:\s*\d+\s*-\s*3dpaintcr/gi, '')
+      .replace(/\s*-\s*3dpaintcr\b/gi, '')
+      .trim()
+      .slice(0, 120);
+    const unitCost = Math.max(200, Number(item.unitCostCrc || 9200));
+    return {
+      name: cleanName,
+      sku: `${(item.sku || `INS-${idx + 1}`).replace(/[^a-zA-Z0-9-]+/g, '-').toUpperCase().slice(0, 24)}-${idx + 1}`,
+      supplyType,
+      polymer,
+      colorName: '',
+      priceCrc: Math.ceil((unitCost * 1.45) / 100) * 100,
+      minStock: 3,
+    };
+  };
+
   const handleItemActionChange = (idx: number, nextValue: string) => {
     setDirtyDraft(true);
     setEditableItems((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item;
         if (nextValue === 'EXPENSE_ONLY') {
-          return { ...item, action: 'EXPENSE_ONLY', supplyId: null };
+          return { ...item, action: 'EXPENSE_ONLY', supplyId: null, newSupplyDraft: null };
         }
         if (nextValue === 'CREATE_SUPPLY') {
-          return { ...item, action: 'CREATE_SUPPLY', supplyId: null };
+          return {
+            ...item,
+            action: 'CREATE_SUPPLY',
+            supplyId: null,
+            newSupplyDraft: item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx),
+          };
         }
-        return { ...item, action: 'LINK_SUPPLY', supplyId: nextValue };
+        return { ...item, action: 'LINK_SUPPLY', supplyId: nextValue, newSupplyDraft: null };
+      })
+    );
+  };
+
+  const handleNewSupplyDraftChange = (
+    idx: number,
+    patch: Partial<SupplierNewSupplyDraft>
+  ) => {
+    setDirtyDraft(true);
+    setEditableItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const base = item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx);
+        const nextType = patch.supplyType ?? base.supplyType;
+        return {
+          ...item,
+          newSupplyDraft: {
+            ...base,
+            ...patch,
+            supplyType: nextType,
+            polymer:
+              nextType === 'FILAMENTO'
+                ? (patch.polymer !== undefined ? patch.polymer : base.polymer || 'PLA+')
+                : null,
+          },
+        };
       })
     );
   };
@@ -575,25 +700,81 @@ export default function AdminSuppliersPage() {
             </p>
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {suppliersDirectory.map((sup) => (
-                <button
-                  key={sup.name}
-                  type="button"
-                  onClick={() => {
-                    setSupplierFilter(sup.name);
-                    const hasDraft = draftInvoices.some((i) => i.supplierName === sup.name);
-                    setTab(hasDraft ? 'draft' : 'confirmed');
-                  }}
-                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4 text-left transition hover:border-[var(--accent)]/50 hover:bg-[var(--bg-elevated)]"
-                >
-                  <p className="text-sm font-bold text-[var(--text-primary)]">{sup.name}</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">Cédula: {sup.taxId}</p>
-                  <div className="mt-3 flex items-center justify-between text-xs">
-                    <span className="text-[var(--text-secondary)]">{sup.count} factura(s)</span>
-                    <strong className="text-[var(--accent)]">{formatCrc(sup.totalCrc)}</strong>
+              {suppliersDirectory.map((sup) => {
+                const canDelete = sup.confirmedCount === 0;
+                const confirming = confirmDeleteSupplierKey === sup.key;
+                return (
+                  <div
+                    key={sup.key}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-4 transition hover:border-[var(--accent)]/40"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupplierFilter(sup.name);
+                        setTab(sup.draftCount > 0 ? 'draft' : 'confirmed');
+                      }}
+                      className="text-left"
+                    >
+                      <p className="text-sm font-bold text-[var(--text-primary)]">{sup.name}</p>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">Cédula: {sup.taxId}</p>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[var(--text-secondary)]">
+                          {sup.draftCount > 0 && `${sup.draftCount} borrador`}
+                          {sup.confirmedCount > 0 && `${sup.draftCount > 0 ? ' · ' : ''}${sup.confirmedCount} contabilizada(s)`}
+                          {sup.rejectedCount > 0 &&
+                            `${sup.draftCount > 0 || sup.confirmedCount > 0 ? ' · ' : ''}${sup.rejectedCount} descartada(s)`}
+                        </span>
+                        <strong className="text-[var(--accent)]">{formatCrc(sup.totalCrc)}</strong>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center justify-between border-t border-[var(--hairline)] pt-2.5">
+                      {confirming ? (
+                        <div className="flex w-full items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[var(--status-danger)]">¿Eliminar registro(s)?</span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSupplierKey(null)}
+                              className="btn-ghost rounded-lg px-2 py-1 text-[11px]"
+                            >
+                              No
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDeleteSupplier(sup)}
+                              className="rounded-lg bg-[var(--status-danger)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              Sí, eliminar
+                            </button>
+                          </div>
+                        </div>
+                      ) : canDelete ? (
+                        <>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {sup.draftCount === 0 ? 'Solo descartadas' : 'Sin contabilizar'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteSupplierKey(sup.key)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger)] hover:text-white"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Eliminar
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-[var(--status-ok)]">
+                          Con historial en Kardex (protegido)
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -960,6 +1141,124 @@ export default function AdminSuppliersPage() {
                                 Subtotal línea: {formatCrc(item.qty * item.unitCostCrc)}
                               </p>
                             </div>
+
+                            {item.action === 'CREATE_SUPPLY' && (() => {
+                              const draft = item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx);
+                              return (
+                                <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--bg-surface)]/90 p-3 space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                                      Ficha limpia que se creará en bodega (editable)
+                                    </span>
+                                    <span className="text-[10px] text-[var(--text-muted)]">
+                                      No usará el texto largo de la factura
+                                    </span>
+                                  </div>
+                                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px]">
+                                    <div>
+                                      <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                        Nombre limpio en catálogo
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={draft.name}
+                                        onChange={(e) =>
+                                          handleNewSupplyDraftChange(idx, { name: e.target.value })
+                                        }
+                                        className="input-matte w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                        Tipo de insumo
+                                      </label>
+                                      <CustomSelect
+                                        value={draft.supplyType}
+                                        onChange={(v) =>
+                                          handleNewSupplyDraftChange(idx, {
+                                            supplyType: v as SupplierNewSupplyDraft['supplyType'],
+                                          })
+                                        }
+                                        options={[
+                                          { value: 'FILAMENTO', label: 'Filamento 3D' },
+                                          { value: 'REPUESTO', label: 'Repuesto' },
+                                          { value: 'BOQUILLA', label: 'Boquilla' },
+                                          { value: 'CAMA_PEI', label: 'Cama PEI' },
+                                          { value: 'ADHESIVO', label: 'Adhesivo' },
+                                        ]}
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="grid gap-2 sm:grid-cols-4">
+                                    {draft.supplyType === 'FILAMENTO' && (
+                                      <div>
+                                        <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                          Polímero
+                                        </label>
+                                        <CustomSelect
+                                          value={draft.polymer || 'PLA+'}
+                                          onChange={(v) =>
+                                            handleNewSupplyDraftChange(idx, {
+                                              polymer: v as SupplierNewSupplyDraft['polymer'],
+                                            })
+                                          }
+                                          options={[
+                                            { value: 'PLA+', label: 'PLA+' },
+                                            { value: 'PETG', label: 'PETG' },
+                                            { value: 'ASA', label: 'ASA' },
+                                            { value: 'ABS', label: 'ABS' },
+                                            { value: 'TPU', label: 'TPU' },
+                                          ]}
+                                        />
+                                      </div>
+                                    )}
+                                    <div>
+                                      <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                        Color / variante
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={draft.colorName || ''}
+                                        onChange={(e) =>
+                                          handleNewSupplyDraftChange(idx, { colorName: e.target.value })
+                                        }
+                                        placeholder="Ej: Pure Gold / 3×6 mm"
+                                        className="input-matte w-full rounded-lg px-2 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                        Precio venta (₡)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={draft.priceCrc}
+                                        onChange={(e) =>
+                                          handleNewSupplyDraftChange(idx, {
+                                            priceCrc: Math.max(0, Number(e.target.value) || 0),
+                                          })
+                                        }
+                                        className="input-matte w-full rounded-lg px-2 py-1.5 text-xs font-semibold"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-0.5 block text-[10px] text-[var(--text-muted)]">
+                                        SKU nuevo
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={draft.sku}
+                                        onChange={(e) =>
+                                          handleNewSupplyDraftChange(idx, { sku: e.target.value })
+                                        }
+                                        className="input-matte w-full rounded-lg px-2 py-1.5 font-mono text-[11px]"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </>
                         ) : (
                           <div className="flex flex-wrap items-start justify-between gap-2">
