@@ -3,6 +3,7 @@ jest.mock('../src/utils/ssrfGuard', () => ({ safeExternalFetch: jest.fn() }));
 const env = require('../src/config/env');
 const {
   AiAgentLog,
+  AuditLog,
   Campaign,
   Order,
   Payment,
@@ -11,11 +12,18 @@ const {
   Supply,
   WorkshopSetting,
 } = require('../src/models');
+const { safeExternalFetch } = require('../src/utils/ssrfGuard');
+const storageService = require('../src/services/storageService');
 const {
   suggestLineDestination,
   buildCleanSupplyFromInvoiceLine,
+  buildNewSupplyDraft,
   assistSupplierInvoiceWithElena,
+  deleteSupplierRecords,
 } = require('../src/services/supplierInvoiceService');
+const {
+  generateOrPatchCatalogProduct,
+} = require('../src/services/aiCatalogDraftService');
 const {
   detectDeterministicCatalogAction,
 } = require('../src/services/aiInventoryAnalystService');
@@ -25,6 +33,7 @@ const {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  safeExternalFetch.mockReset();
 });
 
 describe('Proveedores y facturas Pritonic (#9747 y #9769) + Elena IA (AG-04)', () => {
@@ -267,6 +276,153 @@ describe('Proveedores y facturas Pritonic (#9747 y #9769) + Elena IA (AG-04)', (
       totalUnits: 4,
     });
     expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({ agent_code: 'AG-04' }));
+  });
+
+  test('buildNewSupplyDraft genera ficha limpia editable sin basura de factura', () => {
+    const draft = buildNewSupplyDraft(
+      {
+        sku: 'P1869454012155076-794',
+        description:
+          'Filamento PLA Silk Pritonic 1.75 mm 1 kg - Acabado Sedoso para Impresión 3D Pritonic 2026: Luxury Gold Promo: 3 - 3dpaintcr',
+        unitCostCrc: 9861,
+      },
+      7
+    );
+
+    expect(draft).toMatchObject({
+      name: 'Filamento PLA+ Silk Luxury Gold 1 kg (Pritonic)',
+      supplyType: 'FILAMENTO',
+      polymer: 'PLA+',
+      colorName: 'Luxury Gold',
+    });
+    expect(draft.name).not.toContain('3dpaintcr');
+    expect(draft.priceCrc).toBeGreaterThan(9861);
+  });
+
+  test('deleteSupplierRecords elimina proveedores sin facturas contabilizadas y bloquea con 409 si tiene contabilizadas', async () => {
+    jest.spyOn(AuditLog, 'create').mockResolvedValue({});
+    const removeSpy = jest.spyOn(storageService, 'removePrivateFileQuietly').mockResolvedValue();
+    const destroySpy = jest.spyOn(SupplierInvoice, 'destroy').mockResolvedValue(2);
+
+    jest.spyOn(SupplierInvoice, 'findAll').mockResolvedValue([
+      {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        supplier_name: 'comprobante_16264-9747',
+        supplier_tax_id: null,
+        status: 'BORRADOR',
+        file_url: 'local://invoices/a.pdf',
+      },
+      {
+        id: 'aaaaaaaa-0000-4000-8000-000000000002',
+        supplier_name: 'comprobante_16264-9747',
+        supplier_tax_id: null,
+        status: 'RECHAZADA',
+        file_url: null,
+      },
+      {
+        id: 'bbbbbbbb-0000-4000-8000-000000000003',
+        supplier_name: 'Pritonic',
+        supplier_tax_id: '3101555666',
+        status: 'CONTABILIZADA',
+        file_url: 'local://invoices/p.pdf',
+      },
+    ]);
+
+    const deleted = await deleteSupplierRecords({
+      supplierName: 'comprobante_16264-9747',
+      actorId: 'admin-1',
+      actorRole: 'admin',
+      ip: '127.0.0.1',
+    });
+
+    expect(deleted).toEqual({
+      deletedCount: 2,
+      supplierName: 'comprobante_16264-9747',
+    });
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(removeSpy).toHaveBeenCalledWith('local://invoices/a.pdf');
+
+    await expect(
+      deleteSupplierRecords({
+        supplierName: 'Pritonic',
+        supplierTaxId: '3101555666',
+        actorId: 'admin-1',
+        actorRole: 'admin',
+        ip: '127.0.0.1',
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'SUPPLIER_HAS_ACCOUNTED_INVOICES',
+    });
+  });
+
+  test('generateOrPatchCatalogProduct envía hasta 3 fotos usando inline_data a Gemini Vision y devuelve ficha limpia', async () => {
+    jest.replaceProperty(env, 'geminiApiKey', 'test-gemini-key');
+    jest.replaceProperty(env, 'geminiModel', 'gemini-2.5-flash-lite');
+    jest.spyOn(WorkshopSetting, 'findByPk').mockResolvedValue({
+      ai_commercial_paused: false,
+      ai_monthly_budget_usd: 15,
+    });
+    jest.spyOn(AiAgentLog, 'sum').mockResolvedValue(0);
+    jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+
+    safeExternalFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    name: 'Soporte Ergonómico Modular para Celular',
+                    sku: 'P3D-SOP-CEL-01',
+                    category: 'Escritorio y Setup',
+                    defaultPolymer: 'PLA+',
+                    description: 'Soporte de escritorio impreso en 3D con ranura para cable de carga.',
+                    estHours: 2.2,
+                    unitCostCrc: 2400,
+                    basePriceCrc: 6900,
+                    reply: 'Analicé las 3 fotos y completé toda la ficha comercial.',
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+        usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 180 },
+      }),
+    });
+
+    const samplePngB64 =
+      'data:image/jpeg;base64,' +
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString(
+        'base64'
+      );
+    const res = await generateOrPatchCatalogProduct({
+      instruction: 'Prepará la ficha comercial desde las 3 fotos',
+      imagesBase64: [
+        { base64: samplePngB64, mimeType: 'image/jpeg' },
+        { base64: samplePngB64, mimeType: 'image/jpeg' },
+        { base64: samplePngB64, mimeType: 'image/jpeg' },
+      ],
+      actorId: 'admin-1',
+      actorRole: 'admin',
+    });
+
+    expect(res.usedVision).toBe(true);
+    expect(res.patch).toMatchObject({
+      name: 'Soporte Ergonómico Modular para Celular',
+      sku: 'P3D-SOP-CEL-01',
+      category: 'Escritorio y Setup',
+      defaultPolymer: 'PLA+',
+      basePriceCrc: 6900,
+    });
+
+    const fetchCall = safeExternalFetch.mock.calls[0];
+    const sentBody = JSON.parse(fetchCall[1].body);
+    const inlineParts = sentBody.contents[0].parts.filter((p) => Boolean(p.inline_data));
+    expect(inlineParts).toHaveLength(3);
   });
 });
 

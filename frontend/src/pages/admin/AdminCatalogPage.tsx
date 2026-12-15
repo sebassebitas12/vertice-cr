@@ -531,10 +531,17 @@ export default function AdminCatalogPage() {
     filesInput: FileList | File[] | null | undefined,
     mode: 'create' | 'edit'
   ) => {
-    const files = Array.from(filesInput || []).filter((f) =>
-      ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
+    const rawFiles = Array.from(filesInput || []);
+    if (rawFiles.length === 0) return;
+    const files = rawFiles.filter(
+      (f) =>
+        ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes((f.type || '').toLowerCase()) ||
+        /\.(jpe?g|png|webp)$/i.test(f.name || '')
     );
-    if (files.length === 0) return;
+    if (files.length === 0) {
+      setModalError('Solo se permiten fotos en formato JPG, PNG o WEBP.');
+      return;
+    }
 
     const currentList = mode === 'create' ? newProductPhotos : editProdPhotos;
     const slotsLeft = Math.max(0, 5 - currentList.length);
@@ -545,6 +552,7 @@ export default function AdminCatalogPage() {
     const batch = files.slice(0, slotsLeft);
     setUploadingImage(true);
     setModalError(null);
+    let autoFillPhotos: Array<{ url: string; base64?: string }> | null = null;
     try {
       const uploaded: Array<{ url: string; base64?: string }> = [];
       for (const file of batch) {
@@ -564,6 +572,9 @@ export default function AdminCatalogPage() {
             setNewImageMime('image/jpeg');
           }
         }
+        if (newName.trim().length < 2 && newDescription.trim().length < 2) {
+          autoFillPhotos = merged;
+        }
       } else {
         const merged = [...currentList, ...uploaded].slice(0, 5);
         setEditProdPhotos(merged);
@@ -572,14 +583,23 @@ export default function AdminCatalogPage() {
           if (merged[0].base64) setEditProdImageBase64(merged[0].base64);
         }
       }
-      setFeedback({
-        type: 'ok',
-        text: `${uploaded.length} foto(s) subida(s). Tocá "Preparar todo desde fotos" para que Bruno las analice juntas.`,
-      });
+      if (!autoFillPhotos) {
+        setFeedback({
+          type: 'ok',
+          text: `${uploaded.length} foto(s) subida(s). Tocá "Preparar todo desde fotos" para que Bruno las analice juntas.`,
+        });
+      }
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'No pudimos subir las fotos');
     } finally {
       setUploadingImage(false);
+    }
+
+    if (autoFillPhotos) {
+      await handleAiFillCreateModal(
+        'Analizá todas las fotos adjuntas de la pieza 3D y prepará la ficha comercial completa (nombre preciso, SKU, descripción, categoría, polímero, horas, costo y precio realista para Costa Rica).',
+        autoFillPhotos
+      );
     }
   };
 
@@ -667,11 +687,15 @@ export default function AdminCatalogPage() {
     setProductFlash({});
   };
 
-  const handleAiFillCreateModal = async (overrideInstruction?: string) => {
+  const handleAiFillCreateModal = async (
+    overrideInstruction?: string,
+    overridePhotos?: Array<{ url: string; base64?: string }>
+  ) => {
     const instruction = (overrideInstruction ?? productAiInput).trim();
+    const activePhotos = overridePhotos ?? newProductPhotos;
     const hasPhoto =
       tab === 'products'
-        ? newProductPhotos.length > 0 || Boolean(newImageBase64 || newImageUrl.trim())
+        ? activePhotos.length > 0 || Boolean(newImageBase64 || newImageUrl.trim())
         : Boolean(newImageBase64 || newImageUrl.trim());
     if (!hasPhoto && newName.trim().length < 2 && instruction.length < 2) {
       setModalError(
@@ -687,10 +711,10 @@ export default function AdminCatalogPage() {
     try {
       if (tab === 'products') {
         const prev = buildProductFormSnapshot();
-        const batchBase64 = newProductPhotos
+        const batchBase64 = activePhotos
           .filter((ph) => Boolean(ph.base64))
           .map((ph) => ({ base64: ph.base64 as string, mimeType: 'image/jpeg' as const }));
-        const gallery = newProductPhotos.map((ph) => ph.url).filter(Boolean);
+        const gallery = activePhotos.map((ph) => ph.url).filter(Boolean);
         const res = await generateAdminProductAiDraft({
           name: newName.trim() || undefined,
           notes: newDescription.trim() || undefined,
@@ -2514,9 +2538,9 @@ export default function AdminCatalogPage() {
                       className="hidden"
                       disabled={uploadingImage || editProdPhotos.length >= 5}
                       onChange={(e) => {
-                        const fl = e.target.files;
+                        const selectedFiles = Array.from(e.target.files || []);
                         e.target.value = '';
-                        void handleUploadMultipleProductPhotos(fl, 'edit');
+                        void handleUploadMultipleProductPhotos(selectedFiles, 'edit');
                       }}
                     />
                   </label>
@@ -2808,9 +2832,9 @@ export default function AdminCatalogPage() {
                         className="hidden"
                         disabled={uploadingImage || newProductPhotos.length >= 5}
                         onChange={(e) => {
-                          const fl = e.target.files;
+                          const selectedFiles = Array.from(e.target.files || []);
                           e.target.value = '';
-                          void handleUploadMultipleProductPhotos(fl, 'create');
+                          void handleUploadMultipleProductPhotos(selectedFiles, 'create');
                         }}
                       />
                     </label>

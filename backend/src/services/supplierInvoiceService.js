@@ -527,7 +527,44 @@ function buildCleanSupplyFromInvoiceLine(item, seqIndex = 1) {
   };
 }
 
+function buildNewSupplyDraft(item, seqIndex = 1) {
+  const existing = item?.newSupplyDraft && typeof item.newSupplyDraft === 'object' ? item.newSupplyDraft : null;
+  const spec = buildCleanSupplyFromInvoiceLine(item, seqIndex);
+  const rawType = existing?.supplyType || spec.supply_type;
+  const supplyType = ['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO'].includes(rawType)
+    ? rawType
+    : spec.supply_type;
+  const polymer =
+    supplyType === 'FILAMENTO'
+      ? (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(existing?.polymer) ? existing.polymer : (spec.polymer || 'PLA+'))
+      : null;
+
+  return {
+    name: String(existing?.name || spec.name).trim().slice(0, 140),
+    sku: String(existing?.sku || spec.sku).trim().slice(0, 40),
+    supplyType,
+    polymer,
+    colorName:
+      existing?.colorName !== undefined
+        ? (existing.colorName ? String(existing.colorName).trim().slice(0, 60) : '')
+        : (spec.color_name || ''),
+    priceCrc: Math.max(
+      500,
+      Math.round(Number(existing?.priceCrc || spec.price_crc || 9500))
+    ),
+    minStock: Math.max(0, Math.min(500, Math.round(Number(existing?.minStock ?? 3)))),
+  };
+}
+
 function formatInvoice(row, aiUsage = null) {
+  const rawItems = Array.isArray(row.extracted_items) ? row.extracted_items : [];
+  const extractedItems = rawItems.map((it, idx) => ({
+    ...it,
+    newSupplyDraft:
+      it.action === 'CREATE_SUPPLY'
+        ? buildNewSupplyDraft(it, idx + 1)
+        : it.newSupplyDraft || null,
+  }));
   return {
     id: row.id,
     supplierName: row.supplier_name,
@@ -541,7 +578,7 @@ function formatInvoice(row, aiUsage = null) {
     discountCrc: Number(row.discount_crc),
     taxCrc: Number(row.tax_crc),
     totalCrc: Number(row.total_crc),
-    extractedItems: Array.isArray(row.extracted_items) ? row.extracted_items : [],
+    extractedItems,
     status: row.status,
     fileUrl: row.file_url,
     createdAt: row.created_at,
@@ -828,23 +865,26 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
           unitsAdded += qty;
         }
       } else if (action === 'CREATE_SUPPLY') {
-        const cleanSpec = buildCleanSupplyFromInvoiceLine(
-          { ...item, unitCostCrc },
-          updatedItems.length + 1
-        );
+        const draft = buildNewSupplyDraft({ ...item, unitCostCrc }, updatedItems.length + 1);
         const existingBySku = await Supply.findOne({
-          where: { sku: cleanSpec.sku },
+          where: { sku: draft.sku },
           transaction,
         });
         const finalSku = existingBySku
-          ? `${cleanSpec.sku.slice(0, 33)}-${Date.now().toString().slice(-4)}`
-          : cleanSpec.sku;
+          ? `${draft.sku.slice(0, 33)}-${Date.now().toString().slice(-4)}`
+          : draft.sku;
         const createdSupply = await Supply.create(
           {
-            ...cleanSpec,
             sku: finalSku,
+            name: draft.name,
+            supply_type: draft.supplyType,
+            polymer: draft.supplyType === 'FILAMENTO' ? (draft.polymer || 'PLA+') : null,
+            color_name: draft.colorName || null,
+            diameter_mm: draft.supplyType === 'FILAMENTO' ? 1.75 : null,
+            cost_crc: unitCostCrc || 9200,
+            price_crc: draft.priceCrc,
             stock_qty: qty,
-            min_stock: 3,
+            min_stock: draft.minStock ?? 3,
             is_active: true,
           },
           { transaction }
@@ -864,6 +904,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
         );
         unitsAdded += qty;
         item.supplyId = createdSupply.id;
+        item.newSupplyDraft = { ...draft, sku: finalSku };
       }
       const lineTotalCrc = qty * unitCostCrc;
       updatedItems.push({
@@ -948,6 +989,63 @@ async function discardSupplierInvoice({ invoiceId, actorId, actorRole, ip }) {
   return formatInvoice(inv);
 }
 
+async function deleteSupplierRecords({
+  supplierName,
+  supplierTaxId = null,
+  actorId,
+  actorRole,
+  ip,
+}) {
+  const cleanName = String(supplierName || '').trim();
+  const cleanTaxId = supplierTaxId && supplierTaxId !== 'Sin cédula' ? String(supplierTaxId).trim() : '';
+  if (!cleanName && !cleanTaxId) {
+    throw new AppError('Indicá el proveedor que querés eliminar.', 400, 'SUPPLIER_NAME_REQUIRED');
+  }
+
+  const allRows = await SupplierInvoice.findAll({ limit: 500 });
+  const targetKey = (cleanTaxId || cleanName).toLowerCase();
+  const matched = allRows.filter((row) => {
+    const rowTax = String(row.supplier_tax_id || '').trim().toLowerCase();
+    const rowName = String(row.supplier_name || '').trim().toLowerCase();
+    if (cleanTaxId && rowTax && rowTax === cleanTaxId.toLowerCase()) return true;
+    return (rowTax || rowName) === targetKey || rowName === cleanName.toLowerCase();
+  });
+
+  if (matched.length === 0) {
+    throw new AppError('No encontramos registros de ese proveedor.', 404, 'SUPPLIER_NOT_FOUND');
+  }
+
+  const accounted = matched.filter((r) => r.status === 'CONTABILIZADA' || r.status === 'VALIDADA');
+  if (accounted.length > 0) {
+    throw new AppError(
+      `No se puede eliminar "${cleanName || cleanTaxId}" porque ya tiene ${accounted.length} factura(s) contabilizada(s) en el historial de inventario.`,
+      409,
+      'SUPPLIER_HAS_ACCOUNTED_INVOICES'
+    );
+  }
+
+  const filesToRemove = matched.map((r) => r.file_url).filter(Boolean);
+  await SupplierInvoice.destroy({
+    where: { id: { [Op.in]: matched.map((r) => r.id) } },
+  });
+  await Promise.all(filesToRemove.map((f) => storageService.removePrivateFileQuietly(f)));
+
+  await recordAudit({
+    eventCode: 'SUPPLIER_RECORDS_DELETED',
+    entityType: 'supplier_invoices',
+    entityId: matched[0].id,
+    actorId,
+    actorRole,
+    ip,
+    afterData: {
+      supplierName: cleanName || cleanTaxId,
+      deletedCount: matched.length,
+    },
+  });
+
+  return { deletedCount: matched.length, supplierName: cleanName || cleanTaxId };
+}
+
 async function getSupplierInvoiceFile(invoiceId) {
   const inv = await SupplierInvoice.findByPk(invoiceId);
   if (!inv || !inv.file_url) {
@@ -1004,7 +1102,7 @@ async function saveSupplierInvoiceDraft({
         const action = ['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY'].includes(item.action)
           ? item.action
           : (base.action || 'CREATE_SUPPLY');
-        return {
+        const nextRow = {
           ...base,
           index: idx,
           sku: String(item.sku ?? base.sku ?? `ITEM-${idx + 1}`).trim().slice(0, 40),
@@ -1014,7 +1112,12 @@ async function saveSupplierInvoiceDraft({
           lineTotalCrc: qty * unitCostCrc,
           action,
           supplyId: action === 'LINK_SUPPLY' ? (item.supplyId || null) : null,
+          newSupplyDraft:
+            action === 'CREATE_SUPPLY'
+              ? buildNewSupplyDraft({ ...base, ...item, qty, unitCostCrc }, idx + 1)
+              : null,
         };
+        return nextRow;
       })
     : prevItems;
 
@@ -1089,6 +1192,10 @@ async function assistSupplierInvoiceWithElena({
       lineTotalCrc: qty * unitCostCrc,
       action: it.action || 'CREATE_SUPPLY',
       supplyId: it.action === 'LINK_SUPPLY' ? (it.supplyId || null) : null,
+      newSupplyDraft:
+        (it.action || 'CREATE_SUPPLY') === 'CREATE_SUPPLY'
+          ? buildNewSupplyDraft(it, idx + 1)
+          : it.newSupplyDraft || null,
     };
   });
 
@@ -1316,6 +1423,20 @@ async function assistSupplierInvoiceWithElena({
     }
   }
 
+  nextItems = nextItems.map((it, idx) => ({
+    ...it,
+    newSupplyDraft:
+      it.action === 'CREATE_SUPPLY'
+        ? buildNewSupplyDraft(
+            {
+              ...it,
+              newSupplyDraft: wantsCleanNames ? undefined : it.newSupplyDraft,
+            },
+            idx + 1
+          )
+        : null,
+  }));
+
   const changedIndices = [];
   const appliedChanges = [];
   nextItems.forEach((item, idx) => {
@@ -1415,11 +1536,13 @@ module.exports = {
   parseHaciendaXml,
   suggestLineDestination,
   buildCleanSupplyFromInvoiceLine,
+  buildNewSupplyDraft,
   listSupplierInvoices,
   extractAndCreateInvoice,
   saveSupplierInvoiceDraft,
   assistSupplierInvoiceWithElena,
   confirmSupplierInvoice,
   discardSupplierInvoice,
+  deleteSupplierRecords,
   getSupplierInvoiceFile,
 };
