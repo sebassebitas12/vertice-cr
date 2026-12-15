@@ -133,6 +133,7 @@ function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
 }
 
 async function createQuoteRequest({
+  allowPhotoReview = false,
   allowPhoto3d = false,
   userId,
   description,
@@ -219,7 +220,10 @@ async function createQuoteRequest({
     };
   });
 
-  await assertQuotePhotosAllowed(validatedPhotos, userId);
+  if (allowPhotoReview && validatedPhotos.length) {
+    await require('./legalService').record(userId, 'VISION', 'photo_review', null);
+    await assertQuotePhotosAllowed(validatedPhotos, userId);
+  }
 
   // 2. Subir archivos a Storage privado
   const uploadedPaths = [];
@@ -333,6 +337,7 @@ async function createQuoteRequest({
         afterData: {
           code: reqRow.code,
           quantity: reqRow.quantity,
+          photoReview: validatedPhotos.length ? (allowPhotoReview ? 'gemini' : 'manual') : null,
           attachmentsCount: attachmentsToCreate.length,
         },
         transaction,

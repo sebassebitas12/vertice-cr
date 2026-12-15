@@ -7,6 +7,13 @@ jest.mock('../src/services/quoteModerationService', () => ({
   assertQuotePhotosAllowed: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('../src/utils/ssrfGuard', () => {
+  const real = jest.requireActual('../src/utils/ssrfGuard');
+  return { ...real, safeExternalFetch: (...args) => real.safeExternalFetch(...args) };
+});
+const env = require('../src/config/env');
+const liveSandbox = Boolean(env.paypalClientId && env.paypalClientSecret &&
+  env.paypalBaseUrl === 'https://api-m.sandbox.paypal.com');
 const app = require('../src/app');
 const {
   sequelize,
@@ -204,6 +211,7 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       );
 
     expect(stlOkRes.status).toBe(201);
+    expect(require('../src/services/quoteModerationService').assertQuotePhotosAllowed).not.toHaveBeenCalled();
     const req1 = stlOkRes.body.quoteRequest;
     createdQuoteReqIds.push(req1.id);
     expect(req1.code).toMatch(/^COT-\d{4}-/);
@@ -499,7 +507,32 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
     expect(summaryRes.body.kpis.salesCrc).toBeGreaterThanOrEqual(order.totalCrc);
   });
 
-  test('PayPal Orders v2 Sandbox crea orden real y devuelve approveUrl', async () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('PayPal Orders v2 crea orden y devuelve approveUrl · ' + (liveSandbox ? 'sandbox' : 'transporte simulado'), async () => {
+    const transport = jest.requireActual('../src/utils/ssrfGuard');
+    if (!liveSandbox) {
+      jest.replaceProperty(env, 'paypalClientId', 'test-client');
+      jest.replaceProperty(env, 'paypalClientSecret', 'test-secret');
+      jest.replaceProperty(env, 'paypalBaseUrl', 'https://api-m.sandbox.paypal.com');
+      const original = transport.safeExternalFetch;
+      jest.spyOn(transport, 'safeExternalFetch').mockImplementation(async (url, options, timeout) => {
+        if (url === env.paypalBaseUrl + '/v1/oauth2/token') {
+          expect(options.method).toBe('POST');
+          return { ok:true, json:async()=>({ access_token:'fixture' }) };
+        }
+        if (url === env.paypalBaseUrl + '/v2/checkout/orders') {
+          expect(options.headers.Authorization).toBe('Bearer fixture');
+          const payload = JSON.parse(options.body);
+          expect(payload.intent).toBe('CAPTURE');
+          expect(payload.purchase_units[0].amount.currency_code).toBe('USD');
+          expect(Number(payload.purchase_units[0].amount.value)).toBeGreaterThan(0);
+          return { ok:true, json:async()=>({ id:'test-'+Date.now(), status:'CREATED',
+            links:[{ rel:'approve', href:'https://www.sandbox.paypal.com/checkoutnow?token=fixture' }] }) };
+        }
+        return original(url, options, timeout);
+      });
+    }
     const product = await request(app).get('/api/v1/products?limit=1');
     const prodId = product.body.items[0].id;
 

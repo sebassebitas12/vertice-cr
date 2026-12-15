@@ -183,6 +183,7 @@ export default function QuotePage() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [allowVision, setVision] = useState(false);
+  const [allowPhotoReview, setPhotoReview] = useState(false);
   const [allowPhoto3d, setPhoto3d] = useState(false);
   const [guideLoading, setGuideLoading] = useState(false);
   const [aiGuide, setAiGuide] = useState<QuoteGuideResponse | null>(null);
@@ -266,7 +267,7 @@ export default function QuotePage() {
       accepted.push({ file, url: URL.createObjectURL(file) });
     }
     if (accepted.length > 0) {
-      setVision(false); setPhoto3d(false);
+      setVision(false); setPhoto3d(false); setPhotoReview(false);
       setPhotos((prev) => [...prev, ...accepted]);
     }
   };
@@ -283,7 +284,7 @@ export default function QuotePage() {
   };
 
   const handleRemovePhoto = (index: number) => {
-    setVision(false); setPhoto3d(false);
+    setVision(false); setPhoto3d(false); setPhotoReview(false);
     setPhotos((prev) => {
       const target = prev[index];
       if (target) URL.revokeObjectURL(target.url);
@@ -439,6 +440,7 @@ export default function QuotePage() {
         : description.trim();
 
       const fd = new FormData();
+      fd.append('allowPhotoReview', String(allowPhotoReview));
       fd.append('allowPhoto3d', String(allowPhoto3d && !modelFiles.length));
       fd.append('policyVersion', VERSION);
       fd.append('description', fullDesc);
@@ -518,7 +520,7 @@ export default function QuotePage() {
     } catch {
       // ignore
     }
-    setVision(false); setPhoto3d(false);
+    setVision(false); setPhoto3d(false); setPhotoReview(false);
     setStep(1);
   };
 
@@ -1154,6 +1156,9 @@ export default function QuotePage() {
           </div>
 
           <aside className="lg:col-span-5 space-y-4">
+            {photos.length > 0 && <label className="block matte-card p-4 text-sm">
+              <input type="checkbox" checked={allowPhotoReview} onChange={e => setPhotoReview(e.target.checked)} /> Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud (opcional). Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
+            </label>}
             {photos.length > 0 && !modelFiles.length && <label className="block matte-card p-4 text-sm"><input type="checkbox" checked={allowPhoto3d} onChange={e => setPhoto3d(e.target.checked)} /> Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D (opcional). Podés retirarlo en Mi perfil antes del envío. <PolicyLink /></label>}
             <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
               <div>

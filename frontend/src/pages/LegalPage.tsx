@@ -465,7 +465,7 @@ export default function LegalPage() {
                 3. Consentimiento y control sobre tus datos
               </h2>
               <p>
-                Podés retirar permisos opcionales desde el perfil. Esto no deshace tratamientos anteriores. La guía puede compartir tu descripción y los nombres de archivos con DeepSeek o Google Gemini y solo envía fotos a Google Gemini con tu permiso. La vista 3D requiere autorización aparte para Hugging Face y sus proveedores de recorte de fondo y generación 3D. El procesamiento puede ocurrir fuera de Costa Rica. Evitá subir material confidencial. La baja anonimiza el perfil y retira permisos futuros. Pedidos, comprobantes, reclamos y adjuntos requieren revisión separada. Tenés derecho a{' '}
+                Podés retirar permisos opcionales desde el perfil. Esto no deshace tratamientos anteriores. La guía puede compartir tu descripción y los nombres de archivos con DeepSeek o Google Gemini y solo envía fotos a Google Gemini con tu permiso. La revisión automática de fotos al enviar la solicitud requiere un permiso independiente. Sin él, la revisión queda a cargo del taller. La vista 3D requiere autorización aparte para Hugging Face y sus proveedores de recorte de fondo y generación 3D. El procesamiento puede ocurrir fuera de Costa Rica. Evitá subir material confidencial. La baja anonimiza el perfil y retira permisos futuros. Pedidos, comprobantes, reclamos y adjuntos requieren revisión separada. Tenés derecho a{' '}
                 <strong className="text-[var(--text-primary)]">
                   acceder, corregir, eliminar u oponerte al uso de tus datos personales
                 </strong>{' '}
