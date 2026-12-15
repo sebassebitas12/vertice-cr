@@ -234,6 +234,7 @@ export interface AdminSupply {
 export interface AdminSuppliesResponse {
   summary: {
     totalSkus: number;
+    archivedSkus?: number;
     lowOrCriticalCount: number;
     investedTotalCrc: number;
   };
@@ -275,6 +276,42 @@ export interface KardexMovement {
 
 export function fetchDashboardSummary(range: '1d' | '7d' | '30d' = '7d') {
   return apiRequest<DashboardSummary>(`/admin/dashboard/summary?range=${range}`);
+}
+
+export interface DashboardPriorityAction {
+  id: string;
+  urgency: 'alta' | 'media' | 'baja';
+  badge: string;
+  title: string;
+  detail: string;
+  ctaLabel: string;
+  actionType: 'OPEN_ORDER' | 'FILTER_STAGE' | 'NAVIGATE';
+  orderId?: string;
+  stage?: 'sinpe' | 'production' | 'ready' | 'all';
+  href?: string;
+}
+
+export interface DashboardCopilotResponse {
+  agentCode: string;
+  agentName: string;
+  usedLlm: boolean;
+  reply: string;
+  priorityActions: DashboardPriorityAction[];
+  uiAction?: {
+    type: 'OPEN_ORDER' | 'FILTER_STAGE' | 'NAVIGATE';
+    orderId?: string;
+    stage?: 'sinpe' | 'production' | 'ready' | 'all';
+    href?: string;
+  } | null;
+  aiUsage?: AiUsageInfo;
+}
+
+export function askDashboardCopilot(question = '') {
+  return apiRequest<DashboardCopilotResponse>('/admin/dashboard/ai-copilot', {
+    method: 'POST',
+    timeoutMs: 25000,
+    body: JSON.stringify({ question }),
+  });
 }
 
 export function fetchAdminOrders(params?: { stage?: string; status?: string; q?: string; origin?: 'shop'; quoteRequestId?: string }) {
@@ -600,12 +637,53 @@ export function chatAdminQuoteCalculatorWithAi(
   });
 }
 
+export interface SupplyFormSnapshot {
+  name: string;
+  sku: string;
+  supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
+  polymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU' | null;
+  colorName: string;
+  costCrc: number;
+  priceCrc: number;
+  stockQty: number;
+  minStock: number;
+}
+
+export interface BrunoUiAction {
+  type:
+    | 'ASK_ITEM_KIND'
+    | 'OPEN_CREATE_SUPPLY'
+    | 'OPEN_CREATE_PRODUCT'
+    | 'OPEN_EDIT_SUPPLY'
+    | 'OPEN_EDIT_PRODUCT'
+    | 'OPEN_KARDEX_ADJUST'
+    | 'FILTER_CATALOG';
+  tab?: 'supplies' | 'products' | 'kardex' | 'questions';
+  targetId?: string;
+  stockFilter?: 'all' | 'low' | 'critical' | 'ok' | 'archived' | null;
+  polymerChip?: string | null;
+  searchQuery?: string | null;
+  quickChoices?: Array<{
+    label: string;
+    actionType: 'OPEN_CREATE_SUPPLY' | 'OPEN_CREATE_PRODUCT';
+  }>;
+  supplyDraft?: Partial<SupplyFormSnapshot>;
+  productDraft?: Partial<ProductFormSnapshot>;
+  kardexAdjust?: {
+    supplyId: string;
+    qtyDelta: number;
+    reasonCode: KardexReasonCode;
+    notes?: string;
+  };
+}
+
 export interface InventoryAssistantResponse {
   agentCode: string;
   agentName: string;
   usedLlm: boolean;
   aiUsage?: AiUsageInfo;
   answer: string;
+  uiAction?: BrunoUiAction | null;
   metrics: {
     totalUnits: number;
     totalSkus: number;
@@ -629,10 +707,14 @@ export interface InventoryAssistantResponse {
   }>;
 }
 
-export function askInventoryAssistant(question = '') {
+export function askInventoryAssistant(
+  question = '',
+  conversation: Array<{ role: 'user' | 'assistant'; content: string }> = []
+) {
   return apiRequest<InventoryAssistantResponse>('/admin/ai/inventory-assistant', {
     method: 'POST',
-    body: JSON.stringify({ question }),
+    timeoutMs: 25000,
+    body: JSON.stringify({ question, conversation }),
   });
 }
 
@@ -753,6 +835,30 @@ export interface ProductFormSnapshot {
   basePriceCrc: number;
 }
 
+export function generateAdminSupplyAiDraft(payload: {
+  name?: string;
+  instruction?: string;
+  imageUrl?: string;
+  imageBase64?: string;
+  imageMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  forEdit?: boolean;
+  currentForm?: Partial<SupplyFormSnapshot>;
+}) {
+  return apiRequest<{
+    aiUsage: AiUsageInfo;
+    reply: string;
+    usedLlm: boolean;
+    usedVision: boolean;
+    patch: Partial<SupplyFormSnapshot>;
+    appliedChanges: Array<{ field: string; label: string; value: string }>;
+    draft: SupplyFormSnapshot;
+  }>('/admin/supplies/ai-draft', {
+    method: 'POST',
+    timeoutMs: 30000,
+    body: JSON.stringify(payload),
+  });
+}
+
 export function generateAdminProductAiDraft(payload: {
   name?: string;
   notes?: string;
@@ -846,6 +952,53 @@ export function createManualSupplierInvoice(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function saveSupplierInvoiceDraft(
+  invoiceId: string,
+  payload: {
+    supplierName?: string;
+    supplierTaxId?: string | null;
+    items: SupplierInvoiceItem[];
+  }
+) {
+  return apiRequest<{ invoice: SupplierInvoice }>(`/admin/supplier-invoices/${invoiceId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface SupplierInvoiceAiAssistResponse {
+  agentCode: string;
+  agentName: string;
+  usedLlm: boolean;
+  reply: string;
+  items: SupplierInvoiceItem[];
+  changedIndices: number[];
+  appliedChanges: Array<{ index: number; label: string; value: string }>;
+  warnings: string[];
+  summary: {
+    linkedCount: number;
+    createCount: number;
+    expenseCount: number;
+    totalUnits: number;
+    linesSumCrc: number;
+  };
+  aiUsage?: AiUsageInfo;
+}
+
+export function assistSupplierInvoiceWithElena(
+  invoiceId: string,
+  payload: { instruction?: string; items?: SupplierInvoiceItem[] }
+) {
+  return apiRequest<SupplierInvoiceAiAssistResponse>(
+    `/admin/supplier-invoices/${invoiceId}/ai-assist`,
+    {
+      method: 'POST',
+      timeoutMs: 30000,
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export function confirmSupplierInvoice(invoiceId: string, items: SupplierInvoiceItem[]) {

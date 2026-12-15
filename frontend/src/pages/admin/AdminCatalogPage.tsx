@@ -26,6 +26,7 @@ import {
   fetchAdminSupplies,
   fetchKardexMovements,
   generateAdminProductAiDraft,
+  generateAdminSupplyAiDraft,
   getKardexExportCsvUrl,
   KARDEX_REASONS,
   moderateAdminQuestion,
@@ -40,17 +41,19 @@ import {
   type AdminProductQuestion,
   type AdminSuppliesResponse,
   type AdminSupply,
+  type BrunoUiAction,
   type InventoryAssistantResponse,
   type KardexMovement,
   type KardexReasonCode,
   type ProductFormSnapshot,
+  type SupplyFormSnapshot,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
 
 type CatalogTab = 'supplies' | 'products' | 'kardex' | 'questions';
-type StockFilter = 'all' | 'low' | 'critical' | 'ok';
+type StockFilter = 'all' | 'low' | 'critical' | 'ok' | 'archived';
 
 const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'Repuestos'] as const;
 
@@ -85,9 +88,10 @@ const KARDEX_REASON_LABELS: Record<string, string> = {
 
 const STOCK_FILTER_OPTIONS = [
   { value: 'all', label: 'Todos los estados' },
-  { value: 'low', label: 'Bajo mínimo y críticos' },
-  { value: 'critical', label: 'Solo críticos (≤ 1 ud.)' },
-  { value: 'ok', label: 'Óptimos' },
+  { value: 'low', label: 'Bajo mínimo y críticos (activos)' },
+  { value: 'critical', label: 'Solo críticos (≤ 1 ud. activos)' },
+  { value: 'ok', label: 'Óptimos (activos)' },
+  { value: 'archived', label: 'Solo archivados' },
 ];
 
 export default function AdminCatalogPage() {
@@ -121,19 +125,24 @@ export default function AdminCatalogPage() {
   const [adjustQtyDraft, setAdjustQtyDraft] = useState<string>('5');
   const [adjustNotes, setAdjustNotes] = useState<string>('');
 
-  // Modal Editar Insumo (sin stock_qty directo)
+  // Modal Editar Insumo (sin stock_qty directo) + IA
   const [editSupply, setEditSupply] = useState<AdminSupply | null>(null);
   const [editName, setEditName] = useState('');
   const [editSupplyType, setEditSupplyType] = useState<SupplyTypeKey>('FILAMENTO');
   const [editPolymer, setEditPolymer] = useState<string>('PLA+');
   const [editColorName, setEditColorName] = useState('');
   const [editImageUrl, setEditImageUrl] = useState('');
+  const [editImageBase64, setEditImageBase64] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
   const [editCost, setEditCost] = useState(0);
   const [editPrice, setEditPrice] = useState(0);
   const [editMinStock, setEditMinStock] = useState(3);
+  const [editSupplyAiInput, setEditSupplyAiInput] = useState('');
+  const [editSupplyAiReply, setEditSupplyAiReply] = useState<string | null>(null);
+  const [editSupplyUsage, setEditSupplyUsage] = useState<AiUsageInfo | null>(null);
+  const [editSupplyPrev, setEditSupplyPrev] = useState<Partial<SupplyFormSnapshot> | null>(null);
 
-  // Modal Editar Pieza 3D
+  // Modal Editar Pieza 3D + IA
   const [editProduct, setEditProduct] = useState<AdminProduct | null>(null);
   const [editProdName, setEditProdName] = useState('');
   const [editProdDesc, setEditProdDesc] = useState('');
@@ -143,7 +152,12 @@ export default function AdminCatalogPage() {
   const [editProdCost, setEditProdCost] = useState(4500);
   const [editProdHours, setEditProdHours] = useState(2);
   const [editProdImageUrl, setEditProdImageUrl] = useState('');
+  const [editProdImageBase64, setEditProdImageBase64] = useState('');
   const [editProdFeatured, setEditProdFeatured] = useState(false);
+  const [editProdAiInput, setEditProdAiInput] = useState('');
+  const [editProdAiReply, setEditProdAiReply] = useState<string | null>(null);
+  const [editProdUsage, setEditProdUsage] = useState<AiUsageInfo | null>(null);
+  const [editProdPrev, setEditProdPrev] = useState<ProductFormSnapshot | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   // Modal Crear Nuevo (Insumo o Pieza 3D)
@@ -169,13 +183,17 @@ export default function AdminCatalogPage() {
   const [productAiReply, setProductAiReply] = useState<string | null>(null);
   const [productAiChanges, setProductAiChanges] = useState<Array<{ field: string; label: string; value: string }>>([]);
   const [productPrevForm, setProductPrevForm] = useState<ProductFormSnapshot | null>(null);
+  const [supplyPrevForm, setSupplyPrevForm] = useState<SupplyFormSnapshot | null>(null);
   const [productFlash, setProductFlash] = useState<Record<string, boolean>>({});
 
-  // Panel AG-05 Bruno (Analista de Bodega)
+  // Panel Global AG-05 Bruno (Copiloto de Catálogo y Bodega)
   const [brunoOpen, setBrunoOpen] = useState(false);
   const [brunoQuestion, setBrunoQuestion] = useState('');
   const [brunoLoading, setBrunoLoading] = useState(false);
   const [brunoData, setBrunoData] = useState<InventoryAssistantResponse | null>(null);
+  const [brunoConversation, setBrunoConversation] = useState<
+    Array<{ role: 'user' | 'assistant'; content: string }>
+  >([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -222,6 +240,7 @@ export default function AdminCatalogPage() {
     setProductAiReply(null);
     setProductAiChanges([]);
     setProductPrevForm(null);
+    setSupplyPrevForm(null);
     setProductFlash({});
     setModalError(null);
     setNewSku('');
@@ -262,7 +281,10 @@ export default function AdminCatalogPage() {
   const supplies = useMemo(() => suppliesData?.items || [], [suppliesData]);
 
   const totalUnits = useMemo(
-    () => supplies.reduce((acc, s) => acc + Number(s.stockQty || 0), 0),
+    () =>
+      supplies
+        .filter((s) => s.isActive !== false)
+        .reduce((acc, s) => acc + Number(s.stockQty || 0), 0),
     [supplies]
   );
 
@@ -277,9 +299,10 @@ export default function AdminCatalogPage() {
       } else if (polymerChip !== 'Todos') {
         if (String(s.polymer || '').toUpperCase() !== polymerChip.toUpperCase()) return false;
       }
-      if (stockFilter === 'critical') return s.stockQty <= 1;
-      if (stockFilter === 'low') return s.stockQty <= s.minStock;
-      if (stockFilter === 'ok') return s.stockQty > s.minStock;
+      if (stockFilter === 'archived') return s.isActive === false;
+      if (stockFilter === 'critical') return s.isActive !== false && s.stockQty <= 1;
+      if (stockFilter === 'low') return s.isActive !== false && s.stockQty <= s.minStock;
+      if (stockFilter === 'ok') return s.isActive !== false && s.stockQty > s.minStock;
       return true;
     });
 
@@ -368,10 +391,15 @@ export default function AdminCatalogPage() {
     setEditPolymer(s.polymer || 'PLA+');
     setEditColorName(s.colorName || '');
     setEditImageUrl(s.imageUrl || '');
+    setEditImageBase64('');
     setEditIsActive(s.isActive !== false);
     setEditCost(s.costCrc);
     setEditPrice(s.priceCrc);
     setEditMinStock(s.minStock);
+    setEditSupplyAiInput('');
+    setEditSupplyAiReply(null);
+    setEditSupplyUsage(null);
+    setEditSupplyPrev(null);
   };
 
   const handleSaveEdit = async () => {
@@ -423,7 +451,12 @@ export default function AdminCatalogPage() {
     setEditProdCost(p.unitCostCrc || 0);
     setEditProdHours(p.estHours || 2);
     setEditProdImageUrl(p.imageUrl || '');
+    setEditProdImageBase64('');
     setEditProdFeatured(Boolean(p.isFeatured));
+    setEditProdAiInput('');
+    setEditProdAiReply(null);
+    setEditProdUsage(null);
+    setEditProdPrev(null);
   };
 
   const handleSaveEditProduct = async () => {
@@ -460,13 +493,13 @@ export default function AdminCatalogPage() {
   const handleUploadImageFile = async (
     file: File | undefined,
     onUrl: (url: string) => void,
-    captureBase64 = false
+    onBase64?: (b64: string) => void
   ) => {
     if (!file) return;
     setUploadingImage(true);
     setModalError(null);
     try {
-      if (captureBase64 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      if (onBase64 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
         // Redimensiona a 1280 px en JPEG para que una foto de celular no supere el límite del backend.
         const objectUrl = URL.createObjectURL(file);
         try {
@@ -485,7 +518,7 @@ export default function AdminCatalogPage() {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          setNewImageBase64(canvas.toDataURL('image/jpeg', 0.85));
+          onBase64(canvas.toDataURL('image/jpeg', 0.85));
           setNewImageMime('image/jpeg');
         } finally {
           URL.revokeObjectURL(objectUrl);
@@ -512,28 +545,61 @@ export default function AdminCatalogPage() {
     basePriceCrc: newPrice,
   });
 
-  const handleUndoProductAi = () => {
-    if (!productPrevForm) return;
-    setNewName(productPrevForm.name);
-    setNewSku(productPrevForm.sku);
-    setNewCategory(productPrevForm.category);
-    setNewPolymer(productPrevForm.defaultPolymer);
-    setNewDescription(productPrevForm.description);
-    setNewEstHours(productPrevForm.estHours);
-    setNewCost(productPrevForm.unitCostCrc);
-    setNewPrice(productPrevForm.basePriceCrc);
-    setProductPrevForm(null);
+  const buildSupplyFormSnapshot = (): SupplyFormSnapshot => ({
+    name: newName,
+    sku: newSku,
+    supplyType: newSupplyType,
+    polymer: newSupplyType === 'FILAMENTO' ? newPolymer : null,
+    colorName: newColorName,
+    costCrc: newCost,
+    priceCrc: newPrice,
+    stockQty: newStock,
+    minStock: newMinStock,
+  });
+
+  const flashFields = (keys: string[]) => {
+    const flash: Record<string, boolean> = {};
+    for (const k of keys) flash[k] = true;
+    setProductFlash(flash);
+    window.setTimeout(() => setProductFlash({}), 3000);
+  };
+
+  const handleUndoCreateAi = () => {
+    if (tab === 'products' && productPrevForm) {
+      setNewName(productPrevForm.name);
+      setNewSku(productPrevForm.sku);
+      setNewCategory(productPrevForm.category);
+      setNewPolymer(productPrevForm.defaultPolymer);
+      setNewDescription(productPrevForm.description);
+      setNewEstHours(productPrevForm.estHours);
+      setNewCost(productPrevForm.unitCostCrc);
+      setNewPrice(productPrevForm.basePriceCrc);
+      setProductPrevForm(null);
+    } else if (tab !== 'products' && supplyPrevForm) {
+      setNewName(supplyPrevForm.name);
+      setNewSku(supplyPrevForm.sku);
+      setNewSupplyType(supplyPrevForm.supplyType);
+      if (supplyPrevForm.polymer) setNewPolymer(supplyPrevForm.polymer);
+      setNewColorName(supplyPrevForm.colorName);
+      setNewCost(supplyPrevForm.costCrc);
+      setNewPrice(supplyPrevForm.priceCrc);
+      setNewStock(supplyPrevForm.stockQty);
+      setNewMinStock(supplyPrevForm.minStock);
+      setSupplyPrevForm(null);
+    }
     setProductAiChanges([]);
     setProductAiReply('Se restauraron los datos anteriores del formulario.');
     setProductFlash({});
   };
 
-  const handleAiFillProduct = async (overrideInstruction?: string) => {
+  const handleAiFillCreateModal = async (overrideInstruction?: string) => {
     const instruction = (overrideInstruction ?? productAiInput).trim();
     const hasPhoto = Boolean(newImageBase64 || newImageUrl.trim());
     if (!hasPhoto && newName.trim().length < 2 && instruction.length < 2) {
       setModalError(
-        'Subí una foto de la pieza o escribí un nombre o instrucción para que la IA prepare la ficha.'
+        tab === 'products'
+          ? 'Subí una foto de la pieza o escribí un nombre o instrucción para que la IA prepare la ficha.'
+          : 'Subí una foto del insumo o escribí qué bobina o repuesto querés que Bruno prepare.'
       );
       return;
     }
@@ -541,47 +607,205 @@ export default function AdminCatalogPage() {
     setModalError(null);
     if (!overrideInstruction) setProductAiInput('');
     try {
-      const prev = buildProductFormSnapshot();
-      const res = await generateAdminProductAiDraft({
-        name: newName.trim() || undefined,
-        notes: newDescription.trim() || undefined,
-        instruction: instruction || undefined,
-        imageUrl: newImageUrl.trim() || undefined,
-        imageBase64: newImageBase64 || undefined,
-        imageMimeType: newImageMime,
-        currentForm: prev,
-      });
-      setDraftUsage(res.aiUsage);
-      setProductAiReply(res.reply);
-      setProductAiChanges(res.appliedChanges || []);
-      const p = res.patch || {};
-      const keys = Object.keys(p);
-      if (keys.length > 0) {
-        setProductPrevForm(prev);
-        if (p.name !== undefined) setNewName(p.name);
-        if (p.sku !== undefined) setNewSku(p.sku);
-        if (p.category !== undefined) setNewCategory(p.category);
-        if (p.defaultPolymer !== undefined) setNewPolymer(p.defaultPolymer);
-        if (p.description !== undefined) setNewDescription(p.description);
-        if (p.estHours !== undefined) setNewEstHours(p.estHours);
-        if (p.unitCostCrc !== undefined) setNewCost(p.unitCostCrc);
-        if (p.basePriceCrc !== undefined) setNewPrice(p.basePriceCrc);
-        const flash: Record<string, boolean> = {};
-        for (const k of keys) flash[k] = true;
-        setProductFlash(flash);
-        window.setTimeout(() => setProductFlash({}), 3000);
+      if (tab === 'products') {
+        const prev = buildProductFormSnapshot();
+        const res = await generateAdminProductAiDraft({
+          name: newName.trim() || undefined,
+          notes: newDescription.trim() || undefined,
+          instruction: instruction || undefined,
+          imageUrl: newImageUrl.trim() || undefined,
+          imageBase64: newImageBase64 || undefined,
+          imageMimeType: newImageMime,
+          currentForm: prev,
+        });
+        setDraftUsage(res.aiUsage);
+        setProductAiReply(res.reply);
+        setProductAiChanges(res.appliedChanges || []);
+        const p = res.patch || {};
+        const keys = Object.keys(p);
+        if (keys.length > 0) {
+          setProductPrevForm(prev);
+          if (p.name !== undefined) setNewName(p.name);
+          if (p.sku !== undefined) setNewSku(p.sku);
+          if (p.category !== undefined) setNewCategory(p.category);
+          if (p.defaultPolymer !== undefined) setNewPolymer(p.defaultPolymer);
+          if (p.description !== undefined) setNewDescription(p.description);
+          if (p.estHours !== undefined) setNewEstHours(p.estHours);
+          if (p.unitCostCrc !== undefined) setNewCost(p.unitCostCrc);
+          if (p.basePriceCrc !== undefined) setNewPrice(p.basePriceCrc);
+          flashFields(keys);
+        }
+        setFeedback({
+          type: 'ok',
+          text: res.usedVision
+            ? 'Bruno analizó la foto y preparó toda la ficha de la pieza 3D.'
+            : 'Ficha de pieza 3D actualizada con IA.',
+        });
+      } else {
+        const prev = buildSupplyFormSnapshot();
+        const res = await generateAdminSupplyAiDraft({
+          name: newName.trim() || undefined,
+          instruction: instruction || undefined,
+          imageUrl: newImageUrl.trim() || undefined,
+          imageBase64: newImageBase64 || undefined,
+          imageMimeType: newImageMime,
+          forEdit: false,
+          currentForm: prev,
+        });
+        setDraftUsage(res.aiUsage);
+        setProductAiReply(res.reply);
+        setProductAiChanges(res.appliedChanges || []);
+        const p = res.patch || {};
+        const keys = Object.keys(p);
+        if (keys.length > 0) {
+          setSupplyPrevForm(prev);
+          if (p.name !== undefined) setNewName(p.name);
+          if (p.sku !== undefined) setNewSku(p.sku);
+          if (p.supplyType !== undefined) setNewSupplyType(p.supplyType);
+          if (p.polymer) setNewPolymer(p.polymer);
+          if (p.colorName !== undefined) setNewColorName(p.colorName || '');
+          if (p.costCrc !== undefined) setNewCost(p.costCrc);
+          if (p.priceCrc !== undefined) setNewPrice(p.priceCrc);
+          if (p.stockQty !== undefined) setNewStock(p.stockQty);
+          if (p.minStock !== undefined) setNewMinStock(p.minStock);
+          flashFields(keys);
+        }
+        setFeedback({
+          type: 'ok',
+          text: res.usedVision
+            ? 'Bruno leyó la foto del insumo y completó toda la ficha de bodega.'
+            : 'Ficha del insumo preparada con Bruno IA.',
+        });
       }
-      setFeedback({
-        type: 'ok',
-        text: res.usedVision
-          ? 'La IA analizó la foto y preparó toda la ficha del producto.'
-          : 'Ficha actualizada con IA. Revisá los campos antes de crear.',
-      });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'No pudimos generar la sugerencia con IA');
     } finally {
       setAiDrafting(false);
     }
+  };
+
+  const handleAiPatchEditSupply = async (overrideInstruction?: string) => {
+    if (!editSupply) return;
+    const instruction = (overrideInstruction ?? editSupplyAiInput).trim();
+    const hasPhoto = Boolean(editImageBase64 || editImageUrl.trim());
+    if (!instruction && !hasPhoto) return;
+    setAiDrafting(true);
+    setModalError(null);
+    if (!overrideInstruction) setEditSupplyAiInput('');
+    try {
+      const prev: Partial<SupplyFormSnapshot> = {
+        name: editName,
+        supplyType: editSupplyType,
+        polymer: editSupplyType === 'FILAMENTO' ? (editPolymer as SupplyFormSnapshot['polymer']) : null,
+        colorName: editColorName,
+        costCrc: editCost,
+        priceCrc: editPrice,
+        minStock: editMinStock,
+      };
+      const res = await generateAdminSupplyAiDraft({
+        name: editName,
+        instruction: instruction || 'Analizá la foto y actualizá nombre, tipo, polímero, color y precio.',
+        imageUrl: editImageUrl.trim() || undefined,
+        imageBase64: editImageBase64 || undefined,
+        imageMimeType: 'image/jpeg',
+        forEdit: true,
+        currentForm: prev,
+      });
+      setEditSupplyUsage(res.aiUsage);
+      setEditSupplyAiReply(res.reply);
+      const p = res.patch || {};
+      const keys = Object.keys(p);
+      if (keys.length > 0) {
+        setEditSupplyPrev(prev);
+        if (p.name !== undefined) setEditName(p.name);
+        if (p.supplyType !== undefined) setEditSupplyType(p.supplyType);
+        if (p.polymer) setEditPolymer(p.polymer);
+        if (p.colorName !== undefined) setEditColorName(p.colorName || '');
+        if (p.costCrc !== undefined) setEditCost(p.costCrc);
+        if (p.priceCrc !== undefined) setEditPrice(p.priceCrc);
+        if (p.minStock !== undefined) setEditMinStock(p.minStock);
+        flashFields(keys);
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Bruno no pudo actualizar el insumo');
+    } finally {
+      setAiDrafting(false);
+    }
+  };
+
+  const handleUndoEditSupplyAi = () => {
+    if (!editSupplyPrev) return;
+    if (editSupplyPrev.name !== undefined) setEditName(editSupplyPrev.name);
+    if (editSupplyPrev.supplyType !== undefined) setEditSupplyType(editSupplyPrev.supplyType);
+    if (editSupplyPrev.polymer) setEditPolymer(editSupplyPrev.polymer);
+    if (editSupplyPrev.colorName !== undefined) setEditColorName(editSupplyPrev.colorName);
+    if (editSupplyPrev.costCrc !== undefined) setEditCost(editSupplyPrev.costCrc);
+    if (editSupplyPrev.priceCrc !== undefined) setEditPrice(editSupplyPrev.priceCrc);
+    if (editSupplyPrev.minStock !== undefined) setEditMinStock(editSupplyPrev.minStock);
+    setEditSupplyPrev(null);
+    setEditSupplyAiReply('Se restauraron los datos previos del insumo.');
+  };
+
+  const handleAiPatchEditProduct = async (overrideInstruction?: string) => {
+    if (!editProduct) return;
+    const instruction = (overrideInstruction ?? editProdAiInput).trim();
+    const hasPhoto = Boolean(editProdImageBase64 || editProdImageUrl.trim());
+    if (!instruction && !hasPhoto) return;
+    setAiDrafting(true);
+    setModalError(null);
+    if (!overrideInstruction) setEditProdAiInput('');
+    try {
+      const prev: ProductFormSnapshot = {
+        name: editProdName,
+        sku: editProduct.sku || '',
+        category: editProdCategory,
+        defaultPolymer: editProdPolymer,
+        description: editProdDesc,
+        estHours: editProdHours,
+        unitCostCrc: editProdCost,
+        basePriceCrc: editProdPrice,
+      };
+      const res = await generateAdminProductAiDraft({
+        name: editProdName,
+        instruction: instruction || 'Analizá la foto y mejorá la ficha comercial y precio.',
+        imageUrl: editProdImageUrl.trim() || undefined,
+        imageBase64: editProdImageBase64 || undefined,
+        imageMimeType: 'image/jpeg',
+        currentForm: prev,
+      });
+      setEditProdUsage(res.aiUsage);
+      setEditProdAiReply(res.reply);
+      const p = res.patch || {};
+      const keys = Object.keys(p);
+      if (keys.length > 0) {
+        setEditProdPrev(prev);
+        if (p.name !== undefined) setEditProdName(p.name);
+        if (p.category !== undefined) setEditProdCategory(p.category);
+        if (p.defaultPolymer !== undefined) setEditProdPolymer(p.defaultPolymer);
+        if (p.description !== undefined) setEditProdDesc(p.description);
+        if (p.estHours !== undefined) setEditProdHours(p.estHours);
+        if (p.unitCostCrc !== undefined) setEditProdCost(p.unitCostCrc);
+        if (p.basePriceCrc !== undefined) setEditProdPrice(p.basePriceCrc);
+        flashFields(keys);
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'La IA no pudo ajustar la pieza 3D');
+    } finally {
+      setAiDrafting(false);
+    }
+  };
+
+  const handleUndoEditProductAi = () => {
+    if (!editProdPrev) return;
+    setEditProdName(editProdPrev.name);
+    setEditProdCategory(editProdPrev.category);
+    setEditProdPolymer(editProdPrev.defaultPolymer);
+    setEditProdDesc(editProdPrev.description);
+    setEditProdHours(editProdPrev.estHours);
+    setEditProdCost(editProdPrev.unitCostCrc);
+    setEditProdPrice(editProdPrev.basePriceCrc);
+    setEditProdPrev(null);
+    setEditProdAiReply('Se restauraron los datos previos de la pieza 3D.');
   };
 
   const pRing = (key: string) =>
@@ -669,6 +893,120 @@ export default function AdminCatalogPage() {
     }
   };
 
+  const executeBrunoUiAction = useCallback(
+    (action: BrunoUiAction | null | undefined, answerText?: string) => {
+      if (!action) return;
+      if (action.type === 'OPEN_CREATE_SUPPLY') {
+        closeCreateModal();
+        handleTabChange('supplies');
+        const d = action.supplyDraft || {};
+        setNewCost(d.costCrc ?? 9200);
+        setNewPrice(d.priceCrc ?? 14500);
+        setNewStock(d.stockQty ?? 5);
+        setNewMinStock(d.minStock ?? 3);
+        if (d.name) setNewName(d.name);
+        if (d.sku) setNewSku(d.sku);
+        if (d.supplyType) setNewSupplyType(d.supplyType);
+        if (d.polymer) setNewPolymer(d.polymer);
+        if (d.colorName) setNewColorName(d.colorName);
+        if (answerText) setProductAiReply(answerText);
+        setCreateOpen(true);
+        if (Object.keys(d).length > 0) flashFields(Object.keys(d));
+      } else if (action.type === 'OPEN_CREATE_PRODUCT') {
+        closeCreateModal();
+        handleTabChange('products');
+        const d = action.productDraft || {};
+        setNewCost(d.unitCostCrc ?? 4200);
+        setNewPrice(d.basePriceCrc ?? 9500);
+        setNewEstHours(d.estHours ?? 2.5);
+        if (d.name) setNewName(d.name);
+        if (d.sku) setNewSku(d.sku);
+        if (d.category) setNewCategory(d.category);
+        if (d.defaultPolymer) setNewPolymer(d.defaultPolymer);
+        if (d.description) setNewDescription(d.description);
+        if (answerText) setProductAiReply(answerText);
+        setCreateOpen(true);
+        if (Object.keys(d).length > 0) flashFields(Object.keys(d));
+      } else if (action.type === 'OPEN_EDIT_SUPPLY' && action.targetId) {
+        const found = supplies.find((s) => s.id === action.targetId);
+        if (found) {
+          handleTabChange('supplies');
+          openEditModal(found);
+          const d = action.supplyDraft || {};
+          const keys = Object.keys(d);
+          if (keys.length > 0) {
+            setEditSupplyPrev({
+              name: found.name,
+              supplyType: found.supplyType as SupplyTypeKey,
+              polymer: (found.polymer as SupplyFormSnapshot['polymer']) || null,
+              colorName: found.colorName || '',
+              costCrc: found.costCrc,
+              priceCrc: found.priceCrc,
+              minStock: found.minStock,
+            });
+            if (d.name !== undefined) setEditName(d.name);
+            if (d.supplyType !== undefined) setEditSupplyType(d.supplyType);
+            if (d.polymer) setEditPolymer(d.polymer);
+            if (d.colorName !== undefined) setEditColorName(d.colorName);
+            if (d.costCrc !== undefined) setEditCost(d.costCrc);
+            if (d.priceCrc !== undefined) setEditPrice(d.priceCrc);
+            if (d.minStock !== undefined) setEditMinStock(d.minStock);
+            if (answerText) setEditSupplyAiReply(answerText);
+            flashFields(keys);
+          }
+        }
+      } else if (action.type === 'OPEN_EDIT_PRODUCT' && action.targetId) {
+        const found = products.find((p) => p.id === action.targetId);
+        if (found) {
+          handleTabChange('products');
+          openEditProductModal(found);
+          const d = action.productDraft || {};
+          const keys = Object.keys(d);
+          if (keys.length > 0) {
+            setEditProdPrev({
+              name: found.name,
+              sku: found.sku || '',
+              category: found.category,
+              defaultPolymer: (found.defaultPolymer as ProductFormSnapshot['defaultPolymer']) || 'PLA+',
+              description: found.description || '',
+              estHours: found.estHours || 2,
+              unitCostCrc: found.unitCostCrc || 0,
+              basePriceCrc: found.basePriceCrc,
+            });
+            if (d.name !== undefined) setEditProdName(d.name);
+            if (d.category !== undefined) setEditProdCategory(d.category);
+            if (d.defaultPolymer !== undefined) setEditProdPolymer(d.defaultPolymer);
+            if (d.description !== undefined) setEditProdDesc(d.description);
+            if (d.estHours !== undefined) setEditProdHours(d.estHours);
+            if (d.unitCostCrc !== undefined) setEditProdCost(d.unitCostCrc);
+            if (d.basePriceCrc !== undefined) setEditProdPrice(d.basePriceCrc);
+            if (answerText) setEditProdAiReply(answerText);
+            flashFields(keys);
+          }
+        }
+      } else if (action.type === 'OPEN_KARDEX_ADJUST' && action.kardexAdjust) {
+        const found = supplies.find((s) => s.id === action.kardexAdjust?.supplyId);
+        if (found) {
+          handleTabChange('supplies');
+          setModalError(null);
+          setAdjustSupply(found);
+          setAdjustReason(action.kardexAdjust.reasonCode);
+          setAdjustDirection(action.kardexAdjust.qtyDelta >= 0 ? 'add' : 'sub');
+          setAdjustQtyDraft(String(Math.max(1, Math.abs(action.kardexAdjust.qtyDelta))));
+          setAdjustNotes(action.kardexAdjust.notes || '');
+        }
+      } else if (action.type === 'FILTER_CATALOG') {
+        if (action.tab) handleTabChange(action.tab);
+        if (action.stockFilter) setStockFilter(action.stockFilter);
+        if (action.polymerChip) setPolymerChip(action.polymerChip);
+        if (action.searchQuery !== undefined && action.searchQuery !== null) {
+          setSearch(action.searchQuery);
+        }
+      }
+    },
+    [closeCreateModal, products, supplies]
+  );
+
   const handleAskBruno = async (customQ?: string) => {
     const qToSend = (customQ ?? brunoQuestion).trim();
     setBrunoOpen(true);
@@ -677,12 +1015,24 @@ export default function AdminCatalogPage() {
       setBrunoQuestion('');
     }
     try {
-      const res = await askInventoryAssistant(qToSend);
+      const res = await askInventoryAssistant(qToSend, brunoConversation);
       setBrunoData(res);
+      if (qToSend) {
+        setBrunoConversation((prev) => [
+          ...prev.slice(-6),
+          { role: 'user', content: qToSend },
+          { role: 'assistant', content: res.answer },
+        ]);
+      } else if (brunoConversation.length === 0) {
+        setBrunoConversation([{ role: 'assistant', content: res.answer }]);
+      }
+      if (res.uiAction && res.uiAction.type !== 'ASK_ITEM_KIND') {
+        executeBrunoUiAction(res.uiAction, res.answer);
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Bruno no pudo analizar el inventario',
+        text: err instanceof Error ? err.message : 'Bruno no pudo analizar el catálogo',
       });
     } finally {
       setBrunoLoading(false);
@@ -782,11 +1132,15 @@ export default function AdminCatalogPage() {
     <>
       <button
         type="button"
-        onClick={() => handleAskBruno('')}
+        onClick={() => {
+          if (brunoOpen) setBrunoOpen(false);
+          else if (brunoData) setBrunoOpen(true);
+          else handleAskBruno('');
+        }}
         className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white"
       >
         <Bot className="h-3.5 w-3.5" />
-        Bruno IA (bodega)
+        Bruno IA · Catálogo
       </button>
       <button
         type="button"
@@ -829,7 +1183,7 @@ export default function AdminCatalogPage() {
         </div>
       )}
 
-      {/* Panel desplegable de AG-05 Bruno (Analista de Bodega) */}
+      {/* Panel Global AG-05 Bruno (Copiloto de Catálogo y Bodega) */}
       {brunoOpen && (
         <section className="mb-5 rounded-2xl border border-[var(--accent)]/45 bg-[var(--bg-surface)] p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -839,10 +1193,10 @@ export default function AdminCatalogPage() {
               </div>
               <div>
                 <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                  Bruno · Analista de Bodega (AG-05)
+                  Bruno · Copiloto Global de Catálogo y Bodega (AG-05)
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Consultá reposición sugerida y rotación sobre el Kardex real.
+                  Pedile crear un producto o insumo, ajustar precios, abrir un movimiento de Kardex o calcular reposición.
                 </p>
               </div>
             </div>
@@ -856,18 +1210,37 @@ export default function AdminCatalogPage() {
             </button>
           </div>
 
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {[
+              'Quiero agregar un producto',
+              '¿Qué insumos activos urge reponer?',
+              'Crear una bobina nueva con IA',
+              'Crear una pieza 3D nueva con IA',
+            ].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={brunoLoading}
+                onClick={() => handleAskBruno(chip)}
+                className="rounded-full border border-[var(--hairline)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleAskBruno(brunoQuestion);
             }}
-            className="mt-3 flex gap-2"
+            className="mt-2.5 flex gap-2"
           >
             <input
               type="text"
               value={brunoQuestion}
               onChange={(e) => setBrunoQuestion(e.target.value)}
-              placeholder="Ej: ¿Cuánto necesito invertir para reponer los filamentos críticos?"
+              placeholder='Ej: "Quiero agregar un producto", "Agregá bobina PETG Azul 1 kg a 15900" o "Sumale 5 al ASA Gris"'
               className="input-matte flex-1 rounded-xl px-3 py-2 text-xs"
             />
             <button
@@ -876,42 +1249,68 @@ export default function AdminCatalogPage() {
               className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
             >
               <Send className="h-3.5 w-3.5" />
-              {brunoLoading ? 'Analizando...' : 'Consultar'}
+              {brunoLoading ? 'Ejecutando...' : 'Enviar'}
             </button>
           </form>
 
           {brunoData && (
             <div className="mt-3.5 space-y-3">
-              <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3 space-y-2.5">
                 <AiMarkdownText
                   content={brunoData.answer}
                   className="text-xs leading-relaxed text-[var(--text-primary)]"
                 />
+                {brunoData.uiAction?.type === 'ASK_ITEM_KIND' && brunoData.uiAction.quickChoices && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {brunoData.uiAction.quickChoices.map((choice) => (
+                      <button
+                        key={choice.actionType}
+                        type="button"
+                        onClick={() =>
+                          executeBrunoUiAction({
+                            type: choice.actionType,
+                            supplyDraft: {},
+                            productDraft: {},
+                          })
+                        }
+                        className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {choice.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <AiUsageBadge usage={brunoData.aiUsage} />
               </div>
               {brunoData.reorderPlan.length > 0 && (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {brunoData.reorderPlan.slice(0, 6).map((item) => (
-                    <div
-                      key={item.supplyId}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-[var(--text-primary)]">
-                          {item.name}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
-                          Stock {item.stockQty} · Pedir +{item.recommendedOrderQty} (
-                          {formatCrc(item.estimatedCostCrc)})
-                        </p>
-                      </div>
-                      <span
-                        className={item.urgency === 'CRITICO' ? 'badge-danger' : 'badge-warn'}
+                  {brunoData.reorderPlan.slice(0, 6).map((item) => {
+                    const targetSupply = supplies.find((s) => s.id === item.supplyId);
+                    return (
+                      <button
+                        key={item.supplyId}
+                        type="button"
+                        onClick={() => targetSupply && openAdjustModal(targetSupply, item.recommendedOrderQty)}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-2.5 text-left text-xs transition hover:border-[var(--accent)]/50"
                       >
-                        {item.urgency === 'CRITICO' ? 'Crítico' : 'Bajo'}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--text-primary)]">
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            Stock {item.stockQty} · Pedir +{item.recommendedOrderQty} (
+                            {formatCrc(item.estimatedCostCrc)})
+                          </p>
+                        </div>
+                        <span
+                          className={item.urgency === 'CRITICO' ? 'badge-danger' : 'badge-warn'}
+                        >
+                          {item.urgency === 'CRITICO' ? 'Crítico' : 'Bajo'}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1064,13 +1463,16 @@ export default function AdminCatalogPage() {
                   </tr>
                 ) : (
                   filteredSupplies.map((s) => {
-                    const isCritical = s.stockQty <= 1;
-                    const isLow = !isCritical && s.stockQty <= s.minStock;
+                    const isArchived = s.isActive === false;
+                    const isCritical = !isArchived && s.stockQty <= 1;
+                    const isLow = !isArchived && !isCritical && s.stockQty <= s.minStock;
                     return (
                       <tr
                         key={s.id}
                         onClick={() => openEditModal(s)}
-                        className="cursor-pointer transition hover:bg-[var(--bg-elevated)]/60"
+                        className={`cursor-pointer transition hover:bg-[var(--bg-elevated)]/60 ${
+                          isArchived ? 'opacity-65' : ''
+                        }`}
                       >
                         <td className="py-3 pr-3">
                           <div className="flex items-center gap-3">
@@ -1104,7 +1506,9 @@ export default function AdminCatalogPage() {
                         <td className="py-3 px-3">
                           <p
                             className={`font-bold ${
-                              isCritical
+                              isArchived
+                                ? 'text-[var(--text-muted)]'
+                                : isCritical
                                 ? 'text-[var(--status-danger)]'
                                 : isLow
                                 ? 'text-[var(--accent)]'
@@ -1120,14 +1524,22 @@ export default function AdminCatalogPage() {
                         <td className="py-3 px-3">
                           <span
                             className={
-                              isCritical
+                              isArchived
+                                ? 'badge-info'
+                                : isCritical
                                 ? 'badge-danger'
                                 : isLow
                                 ? 'badge-warn'
                                 : 'badge-success'
                             }
                           >
-                            {isCritical ? 'Crítico · Reponer' : isLow ? 'Bajo mínimo' : 'Óptimo'}
+                            {isArchived
+                              ? 'Archivado'
+                              : isCritical
+                              ? 'Crítico · Reponer'
+                              : isLow
+                              ? 'Bajo mínimo'
+                              : 'Óptimo'}
                           </span>
                         </td>
                         <td className="py-3 pl-3 text-right" onClick={(e) => e.stopPropagation()}>
@@ -1165,12 +1577,15 @@ export default function AdminCatalogPage() {
               </p>
             ) : (
               filteredSupplies.map((s) => {
-              const isCritical = s.stockQty <= 1;
-              const isLow = !isCritical && s.stockQty <= s.minStock;
+              const isArchived = s.isActive === false;
+              const isCritical = !isArchived && s.stockQty <= 1;
+              const isLow = !isArchived && !isCritical && s.stockQty <= s.minStock;
               return (
                 <div
                   key={s.id}
-                  className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3"
+                  className={`rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 p-3 ${
+                    isArchived ? 'opacity-65' : ''
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1179,14 +1594,21 @@ export default function AdminCatalogPage() {
                       </p>
                       <p className="text-[11px] text-[var(--text-muted)]">
                         {s.sku} · {formatCrc(s.priceCrc)} · Mín. {s.minStock}
+                        {isArchived ? ' · Archivado' : ''}
                       </p>
                     </div>
                     <span
                       className={
-                        isCritical ? 'badge-danger' : isLow ? 'badge-warn' : 'badge-success'
+                        isArchived
+                          ? 'badge-info'
+                          : isCritical
+                          ? 'badge-danger'
+                          : isLow
+                          ? 'badge-warn'
+                          : 'badge-success'
                       }
                     >
-                      {s.stockQty} ud.
+                      {isArchived ? 'Archivado' : `${s.stockQty} ud.`}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2">
@@ -1732,21 +2154,34 @@ export default function AdminCatalogPage() {
                   </div>
                 )}
                 <div className="flex-1 space-y-1">
-                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
-                    <Upload className="h-3 w-3 text-[var(--accent)]" />
-                    {uploadingImage ? 'Subiendo...' : 'Cambiar / subir foto'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      disabled={uploadingImage}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        handleUploadImageFile(f, setEditImageUrl);
-                      }}
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                      <Upload className="h-3 w-3 text-[var(--accent)]" />
+                      {uploadingImage ? 'Subiendo...' : 'Cambiar / subir foto'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          handleUploadImageFile(f, setEditImageUrl, setEditImageBase64);
+                        }}
+                      />
+                    </label>
+                    {(editImageUrl || editImageBase64) && (
+                      <button
+                        type="button"
+                        disabled={aiDrafting || uploadingImage}
+                        onClick={() => handleAiPatchEditSupply('Analizá la foto del insumo y actualizá nombre, polímero, color y precio realista CR.')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        {aiDrafting ? 'Analizando...' : 'Leer foto con IA'}
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={editImageUrl}
@@ -1755,6 +2190,54 @@ export default function AdminCatalogPage() {
                     className="input-matte w-full rounded-lg px-2 py-1 text-[11px]"
                   />
                 </div>
+              </div>
+              <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
+                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                    Pedile ajustes a Bruno IA
+                  </span>
+                  {editSupplyPrev && (
+                    <button
+                      type="button"
+                      onClick={handleUndoEditSupplyAi}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" />
+                      Deshacer
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={editSupplyAiInput}
+                    disabled={aiDrafting}
+                    onChange={(e) => setEditSupplyAiInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAiPatchEditSupply();
+                      }
+                    }}
+                    placeholder="Ej: Subile el precio a 16500 y poné mínimo 4"
+                    className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={aiDrafting || !editSupplyAiInput.trim()}
+                    onClick={() => handleAiPatchEditSupply()}
+                    className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    {aiDrafting ? 'Aplicando…' : 'Aplicar'}
+                  </button>
+                </div>
+                {editSupplyAiReply && (
+                  <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                    <AiMarkdownText content={editSupplyAiReply} />
+                    {editSupplyUsage && <AiUsageBadge usage={editSupplyUsage} />}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
@@ -1919,21 +2402,34 @@ export default function AdminCatalogPage() {
                 </div>
               )}
               <div className="flex-1 space-y-1.5">
-                <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                  <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  {uploadingImage ? 'Subiendo foto...' : 'Cambiar / subir foto'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    disabled={uploadingImage}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      handleUploadImageFile(f, setEditProdImageUrl);
-                    }}
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                    <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    {uploadingImage ? 'Subiendo foto...' : 'Cambiar / subir foto'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        handleUploadImageFile(f, setEditProdImageUrl, setEditProdImageBase64);
+                      }}
+                    />
+                  </label>
+                  {(editProdImageUrl || editProdImageBase64) && (
+                    <button
+                      type="button"
+                      disabled={aiDrafting || uploadingImage}
+                      onClick={() => handleAiPatchEditProduct('Analizá la foto de esta pieza 3D y mejorá la ficha comercial y precio.')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {aiDrafting ? 'Analizando...' : 'Analizar foto con IA'}
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={editProdImageUrl}
@@ -1942,6 +2438,55 @@ export default function AdminCatalogPage() {
                   className="input-matte w-full rounded-lg px-2.5 py-1.5 text-[11px]"
                 />
               </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
+                  <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                  Pedile ajustes directos a Bruno IA
+                </span>
+                {editProdPrev && (
+                  <button
+                    type="button"
+                    onClick={handleUndoEditProductAi}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Deshacer
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={editProdAiInput}
+                  disabled={aiDrafting}
+                  onChange={(e) => setEditProdAiInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiPatchEditProduct();
+                    }
+                  }}
+                  placeholder="Ej: Mejorá la descripción comercial y pasalo a PETG en 12900"
+                  className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={aiDrafting || !editProdAiInput.trim()}
+                  onClick={() => handleAiPatchEditProduct()}
+                  className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                >
+                  {aiDrafting ? 'Aplicando…' : 'Aplicar'}
+                </button>
+              </div>
+              {editProdAiReply && (
+                <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                  <AiMarkdownText content={editProdAiReply} />
+                  {editProdUsage && <AiUsageBadge usage={editProdUsage} />}
+                </div>
+              )}
             </div>
 
             <div>
@@ -2115,94 +2660,109 @@ export default function AdminCatalogPage() {
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         e.target.value = '';
-                        handleUploadImageFile(f, setNewImageUrl, tab === 'products');
+                        handleUploadImageFile(f, setNewImageUrl, setNewImageBase64);
                       }}
                     />
                   </label>
-                  {tab === 'products' && (
-                    <button
-                      type="button"
-                      disabled={aiDrafting || uploadingImage}
-                      onClick={() => handleAiFillProduct('Analizá la foto y prepará toda la ficha del producto con precio realista para Costa Rica.')}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
-                    >
-                      <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
-                      {aiDrafting ? 'Preparando...' : (newImageUrl ? 'Preparar todo desde foto' : 'Completar con IA')}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={aiDrafting || uploadingImage}
+                    onClick={() =>
+                      handleAiFillCreateModal(
+                        tab === 'products'
+                          ? 'Analizá la foto y prepará toda la ficha del producto con precio realista para Costa Rica.'
+                          : 'Analizá la foto del insumo y completá nombre, SKU, tipo, polímero, color, costo y precio de venta realista para Costa Rica.'
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                  >
+                    <Sparkles className={`h-3 w-3 ${aiDrafting ? 'animate-spin' : ''}`} />
+                    {aiDrafting
+                      ? 'Preparando...'
+                      : newImageUrl || newImageBase64
+                      ? 'Preparar todo desde foto'
+                      : 'Completar con Bruno IA'}
+                  </button>
                 </div>
                 <p className="text-[10px] text-[var(--text-muted)]">
                   {tab === 'products'
-                    ? 'Subí la foto y tocá "Preparar todo desde foto": la IA rellena nombre, categoría, material y precio.'
-                    : 'JPG, PNG o WEBP (se guarda en el catálogo público).'}
+                    ? 'Subí la foto y tocá "Preparar todo desde foto": Bruno rellena nombre, categoría, material y precio.'
+                    : 'Subí foto de la bobina o repuesto y tocá "Preparar todo desde foto": Bruno rellena SKU, polímero, color y precios.'}
                 </p>
               </div>
             </div>
 
-            {tab === 'products' && (
-              <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
-                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                    Pedile ajustes directos a la IA
-                  </span>
-                  {productPrevForm && (
-                    <button
-                      type="button"
-                      onClick={handleUndoProductAi}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      <RotateCcw className="h-2.5 w-2.5" />
-                      Deshacer
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    maxLength={600}
-                    disabled={aiDrafting}
-                    value={productAiInput}
-                    onChange={(e) => setProductAiInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAiFillProduct();
-                      }
-                    }}
-                    placeholder="Ej: Pasalo a ASA para exterior y dejalo en 13500"
-                    aria-label="Instrucción para el asistente de catálogo"
-                    className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
+            <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--bg-elevated)]/70 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
+                  <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                  {tab === 'products'
+                    ? 'Pedile ajustes directos a Bruno IA (pieza 3D)'
+                    : 'Pedile a Bruno IA que prepare o ajuste el insumo'}
+                </span>
+                {(productPrevForm || supplyPrevForm) && (
                   <button
                     type="button"
-                    disabled={aiDrafting || (!productAiInput.trim() && !newImageUrl && newName.trim().length < 2)}
-                    onClick={() => handleAiFillProduct()}
-                    className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                    onClick={handleUndoCreateAi}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
-                    {aiDrafting ? 'Aplicando…' : 'Aplicar'}
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Deshacer
                   </button>
-                </div>
-                {productAiReply && (
-                  <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
-                    <AiMarkdownText content={productAiReply} />
-                    {productAiChanges.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {productAiChanges.map((ch) => (
-                          <span
-                            key={`${ch.field}-${ch.value}`}
-                            className="inline-flex items-center rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
-                          >
-                            {ch.label}: {ch.value}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {draftUsage && <AiUsageBadge usage={draftUsage} />}
-                  </div>
                 )}
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={600}
+                  disabled={aiDrafting}
+                  value={productAiInput}
+                  onChange={(e) => setProductAiInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiFillCreateModal();
+                    }
+                  }}
+                  placeholder={
+                    tab === 'products'
+                      ? 'Ej: Pasalo a ASA para exterior y dejalo en 13500'
+                      : 'Ej: Bobina PETG Azul Marino 1 kg costo 9800 venta 15900 stock 6'
+                  }
+                  aria-label="Instrucción para Bruno IA"
+                  className="input-matte min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    aiDrafting ||
+                    (!productAiInput.trim() && !newImageUrl && !newImageBase64 && newName.trim().length < 2)
+                  }
+                  onClick={() => handleAiFillCreateModal()}
+                  className="btn-accent shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                >
+                  {aiDrafting ? 'Aplicando…' : 'Aplicar'}
+                </button>
+              </div>
+              {productAiReply && (
+                <div className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-canvas)]/70 p-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                  <AiMarkdownText content={productAiReply} />
+                  {productAiChanges.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {productAiChanges.map((ch) => (
+                        <span
+                          key={`${ch.field}-${ch.value}`}
+                          className="inline-flex items-center rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]"
+                        >
+                          {ch.label}: {ch.value}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {draftUsage && <AiUsageBadge usage={draftUsage} />}
+                </div>
+              )}
+            </div>
 
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">Nombre *</label>
@@ -2236,7 +2796,7 @@ export default function AdminCatalogPage() {
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
-                <div>
+                <div className={`rounded-xl ${pRing('supplyType')}`}>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Tipo de insumo *</label>
                   <CustomSelect
                     value={newSupplyType}
@@ -2251,7 +2811,7 @@ export default function AdminCatalogPage() {
                     value={newColorName}
                     onChange={(e) => setNewColorName(e.target.value)}
                     placeholder="Ej: Verde Olivo / 0.4 mm"
-                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('colorName')}`}
                   />
                 </div>
               </div>
@@ -2272,7 +2832,7 @@ export default function AdminCatalogPage() {
                 />
               </div>
               {(tab === 'products' || newSupplyType === 'FILAMENTO') && (
-                <div className={`rounded-xl ${pRing('defaultPolymer')}`}>
+                <div className={`rounded-xl ${pRing('defaultPolymer')} ${pRing('polymer')}`}>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
                   <CustomSelect
                     value={newPolymer}
@@ -2291,13 +2851,15 @@ export default function AdminCatalogPage() {
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Costo producción (₡) *</label>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  {tab === 'products' ? 'Costo producción (₡) *' : 'Costo compra (₡) *'}
+                </label>
                 <input
                   type="number"
                   min={0}
                   value={newCost}
                   onChange={(e) => setNewCost(Number(e.target.value) || 0)}
-                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('unitCostCrc')}`}
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('unitCostCrc')} ${pRing('costCrc')}`}
                 />
               </div>
               <div>
@@ -2307,7 +2869,7 @@ export default function AdminCatalogPage() {
                   min={0}
                   value={newPrice}
                   onChange={(e) => setNewPrice(Number(e.target.value) || 0)}
-                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('basePriceCrc')}`}
+                  className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('basePriceCrc')} ${pRing('priceCrc')}`}
                 />
               </div>
             </div>
@@ -2343,7 +2905,7 @@ export default function AdminCatalogPage() {
                     min={0}
                     value={newStock}
                     onChange={(e) => setNewStock(Number(e.target.value) || 0)}
-                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('stockQty')}`}
                   />
                 </div>
                 <div>
@@ -2353,7 +2915,7 @@ export default function AdminCatalogPage() {
                     min={0}
                     value={newMinStock}
                     onChange={(e) => setNewMinStock(Number(e.target.value) || 0)}
-                    className="input-matte w-full rounded-xl px-3 py-2 text-xs"
+                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('minStock')}`}
                   />
                 </div>
               </div>

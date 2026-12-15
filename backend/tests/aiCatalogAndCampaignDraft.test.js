@@ -5,6 +5,7 @@ const { AiAgentLog, WorkshopSetting } = require('../src/models');
 const { safeExternalFetch } = require('../src/utils/ssrfGuard');
 const {
   generateOrPatchCatalogProduct,
+  generateOrPatchCatalogSupply,
   buildDeterministicCatalogPatch,
 } = require('../src/services/aiCatalogDraftService');
 const {
@@ -74,9 +75,75 @@ test('generateOrPatchCatalogProduct usa Gemini Vision con la foto y llena los 8 
   });
   expect(res.aiUsage).toMatchObject({ model: 'gemini-2.5-flash-lite', tokensIn: 320, tokensOut: 120 });
   expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({
-    agent_code: 'CATALOG-DRAFT',
+    agent_code: 'AG-05',
     status: 'OK',
   }));
+});
+
+test('generateOrPatchCatalogSupply analiza foto o instrucción de bobina y respeta modo edición sin stockQty', async () => {
+  jest.replaceProperty(env, 'geminiApiKey', 'fixture-gemini');
+  jest.spyOn(WorkshopSetting, 'findByPk').mockResolvedValue({ ai_commercial_paused: false, ai_monthly_budget_usd: 15 });
+  jest.spyOn(AiAgentLog, 'sum').mockResolvedValue(0);
+  const logSpy = jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+
+  safeExternalFetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      modelVersion: 'gemini-2.5-flash-lite',
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              reply: 'Preparé la ficha de la bobina PETG Azul Marino.',
+              patch: {
+                name: 'Filamento PETG Azul Marino 1 kg',
+                sku: 'FIL-PETG-BLU-1KG',
+                supplyType: 'FILAMENTO',
+                polymer: 'PETG',
+                colorName: 'Azul Marino',
+                costCrc: 9800,
+                priceCrc: 15850,
+                stockQty: 6,
+                minStock: 3,
+              },
+            }),
+          }],
+        },
+      }],
+      usageMetadata: { promptTokenCount: 250, totalTokenCount: 340 },
+    }),
+  });
+
+  const created = await generateOrPatchCatalogSupply({
+    imageBase64: `data:image/png;base64,${PNG_1X1_B64}`,
+    imageMimeType: 'image/png',
+    forEdit: false,
+    actorId: 'admin-1',
+    actorRole: 'admin',
+  });
+
+  expect(created.usedVision).toBe(true);
+  expect(created.patch).toMatchObject({
+    name: 'Filamento PETG Azul Marino 1 kg',
+    sku: 'FIL-PETG-BLU-1KG',
+    supplyType: 'FILAMENTO',
+    polymer: 'PETG',
+    colorName: 'Azul Marino',
+    costCrc: 9800,
+    priceCrc: 15900,
+    stockQty: 6,
+    minStock: 3,
+  });
+  expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({ agent_code: 'AG-05' }));
+
+  // En modo edición nunca permite inyectar stockQty ni sku
+  const edited = await generateOrPatchCatalogSupply({
+    instruction: 'Subile el precio a 16900',
+    forEdit: true,
+    currentForm: { name: 'Filamento PETG Azul Marino 1 kg', priceCrc: 15900 },
+  });
+  expect(edited.patch.stockQty).toBeUndefined();
+  expect(edited.patch.sku).toBeUndefined();
 });
 
 test('buildDeterministicCatalogPatch aplica ajustes directos por texto sin LLM', () => {

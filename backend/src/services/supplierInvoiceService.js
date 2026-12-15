@@ -263,23 +263,201 @@ function parseHaciendaXml(xmlRaw) {
   };
 }
 
+const COLOR_GROUPS = [
+  { key: 'rosado', label: 'Rosado', re: /\b(rosad[oa]|rosa|pink|fucsia|magenta|coral)\b/i },
+  { key: 'negro', label: 'Negro', re: /\b(negr[oa]|black|obsidian|carbon\s*black)\b/i },
+  { key: 'blanco', label: 'Blanco', re: /\b(blanc[oa]|white|marfil|ivory)\b/i },
+  { key: 'gris', label: 'Gris', re: /\b(gris|gray|grey|plata|silver|grafito|space\s*grey)\b/i },
+  { key: 'azul', label: 'Azul', re: /\b(azul|blue|celeste|cyan|navy|marino|turquesa)\b/i },
+  { key: 'rojo', label: 'Rojo', re: /\b(roj[oa]|red|vino|carmesi|escarlata|burgundy)\b/i },
+  { key: 'verde', label: 'Verde', re: /\b(verde|green|oliv[oa]|olive|esmeralda|menta|lima)\b/i },
+  { key: 'naranja', label: 'Naranja', re: /\b(naranja|orange|mandarina)\b/i },
+  { key: 'amarillo', label: 'Amarillo', re: /\b(amarill[oa]|yellow|dorad[oa]|gold|mostaza)\b/i },
+  { key: 'morado', label: 'Morado', re: /\b(morad[oa]|purpura|purple|violeta|lila|lavanda)\b/i },
+  { key: 'cafe', label: 'Café', re: /\b(cafe|marron|brown|madera|wood|nogal|chocolate|bronce|cobre)\b/i },
+  { key: 'transparente', label: 'Transparente', re: /\b(transparente|clear|translucid[oa]|cristal)\b/i },
+  { key: 'beige', label: 'Beige', re: /\b(beige|arena|crema|piel|skin|hueso)\b/i },
+];
+
+function normText(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function detectColorGroup(raw) {
+  const n = normText(raw);
+  for (const g of COLOR_GROUPS) {
+    if (g.re.test(n)) return g;
+  }
+  return null;
+}
+
+function detectLineSpecs(raw) {
+  const n = normText(raw);
+  if (
+    /\b(envio|flete|transporte|mensajeria|correos|entrega|domicilio|guante|marcador|lanyard|limpia|alcohol|cinta|herramienta|bolsa|caja\s*envio|empaque|servicio|comision|papeleria)\b/.test(
+      n
+    )
+  ) {
+    return { isExpense: true, supplyType: null, polymer: null, color: null, hasCarbon: false, hasSilk: false };
+  }
+
+  let supplyType = 'FILAMENTO';
+  if (/\b(boquilla|nozzle|mk8|v6|volcano)\b/.test(n)) {
+    supplyType = 'BOQUILLA';
+  } else if (/\b(cama\s*pei|pei|superficie\s*magnetica|build\s*plate|placa\s*flexible)\b/.test(n)) {
+    supplyType = 'CAMA_PEI';
+  } else if (/\b(adhesivo|fijador|laca|magigoo|dimafix|pegamento)\b/.test(n)) {
+    supplyType = 'ADHESIVO';
+  } else if (
+    /\b(repuesto|extrusor|hotend|termistor|ventilador|correa|rodamiento|ptfe|tubo|sensor|resistencia)\b/.test(
+      n
+    ) &&
+    !/\b(filamento|bobina|pla|petg|asa|abs|tpu)\b/.test(n)
+  ) {
+    supplyType = 'REPUESTO';
+  }
+
+  let polymer = null;
+  if (supplyType === 'FILAMENTO') {
+    if (/\basa\b/.test(n)) polymer = 'ASA';
+    else if (/\bpetg\b/.test(n)) polymer = 'PETG';
+    else if (/\btpu\b|\b95a\b|flexible/.test(n)) polymer = 'TPU';
+    else if (/\babs\b/.test(n)) polymer = 'ABS';
+    else if (/\bpla\b|pla\+/.test(n)) polymer = 'PLA+';
+  }
+
+  const hasCarbon = /\b(pla-cf|petg-cf|asa-cf|abs-cf|carbono|carbon\s*fiber|\bcf\b)\b/.test(n);
+  const hasSilk = /\b(silk|seda|tricrom|bicolor|arcoiris|rainbow)\b/.test(n);
+  const color = detectColorGroup(n);
+
+  return {
+    isExpense: false,
+    supplyType,
+    polymer,
+    color,
+    hasCarbon,
+    hasSilk,
+  };
+}
+
+function normalizePolymerCode(p) {
+  const up = String(p || '').trim().toUpperCase();
+  if (up === 'PLA' || up === 'PLA+') return 'PLA+';
+  if (['PETG', 'ASA', 'ABS', 'TPU'].includes(up)) return up;
+  return up || null;
+}
+
 function suggestLineDestination(line, supplies) {
-  const desc = `${line.sku || ''} ${line.description || ''}`.toLowerCase();
-  if (/guante|marcador|lanyard|limpia|alcohol|cinta|herramienta|bolsa|caja envio/.test(desc)) {
+  const combined = `${line.sku || ''} ${line.description || ''}`.trim();
+  const activeSupplies = (supplies || []).filter((s) => s.is_active !== false);
+  const lineSku = String(line.sku || '').trim().toLowerCase();
+  const isGenericSku = !lineSku || /^(doc|prov|item|ins|fil-nuevo)-?\d*$/i.test(lineSku);
+
+  if (!isGenericSku) {
+    const bySku = activeSupplies.find((s) => String(s.sku || '').trim().toLowerCase() === lineSku);
+    if (bySku) return { action: 'LINK_SUPPLY', supplyId: bySku.id };
+  }
+
+  const specs = detectLineSpecs(combined);
+  if (specs.isExpense) {
     return { action: 'EXPENSE_ONLY', supplyId: null };
   }
-  const bySku = supplies.find(
-    (s) => line.sku && s.sku.toLowerCase() === String(line.sku).toLowerCase()
-  );
-  if (bySku) return { action: 'LINK_SUPPLY', supplyId: bySku.id };
 
-  const byPolymer = supplies.find((s) => {
-    const poly = String(s.polymer || '').toLowerCase();
-    return poly && desc.includes(poly);
-  });
-  if (byPolymer) return { action: 'LINK_SUPPLY', supplyId: byPolymer.id };
+  if (specs.supplyType === 'FILAMENTO') {
+    if (!specs.polymer) {
+      return { action: 'CREATE_SUPPLY', supplyId: null };
+    }
+    const candidates = activeSupplies.filter((s) => {
+      const sType = s.supply_type || s.supplyType || 'FILAMENTO';
+      if (sType !== 'FILAMENTO') return false;
+      const sPoly = normalizePolymerCode(s.polymer);
+      if (sPoly !== specs.polymer) return false;
+
+      const sText = `${s.name || ''} ${s.color_name || s.colorName || ''} ${s.sku || ''}`;
+      const sSpecs = detectLineSpecs(sText);
+      if (Boolean(sSpecs.hasCarbon) !== Boolean(specs.hasCarbon)) return false;
+      if (Boolean(sSpecs.hasSilk) !== Boolean(specs.hasSilk)) return false;
+
+      const sColor = detectColorGroup(`${s.color_name || s.colorName || ''} ${s.name || ''}`);
+      if (specs.color) {
+        return Boolean(sColor && sColor.key === specs.color.key);
+      }
+      // Sin color explícito en la factura: no mezclar con un color específico en bodega salvo que tampoco tenga color.
+      return !sColor;
+    });
+
+    if (candidates.length > 0) {
+      return { action: 'LINK_SUPPLY', supplyId: candidates[0].id };
+    }
+    return { action: 'CREATE_SUPPLY', supplyId: null };
+  }
+
+  // Boquillas, camas PEI, adhesivos y repuestos: exigir coincidencia de tipo y al menos 2 palabras clave
+  const lineTokens = normText(line.description || '')
+    .split(/[^a-z0-9.]+/)
+    .filter((t) => t.length >= 3 && !['para', 'con', 'por', 'del', 'las', 'los', 'kit'].includes(t));
+
+  let bestSupply = null;
+  let bestOverlap = 0;
+  for (const s of activeSupplies) {
+    const sType = s.supply_type || s.supplyType || 'FILAMENTO';
+    if (sType !== specs.supplyType) continue;
+    const sNorm = normText(`${s.name || ''} ${s.color_name || s.colorName || ''}`);
+    const overlap = lineTokens.filter((tok) => sNorm.includes(tok)).length;
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      bestSupply = s;
+    }
+  }
+  if (bestSupply && bestOverlap >= 2) {
+    return { action: 'LINK_SUPPLY', supplyId: bestSupply.id };
+  }
 
   return { action: 'CREATE_SUPPLY', supplyId: null };
+}
+
+function buildCleanSupplyFromInvoiceLine(item, seqIndex = 1) {
+  const rawDesc = String(item.description || 'Insumo nuevo').trim();
+  const specs = detectLineSpecs(`${item.sku || ''} ${rawDesc}`);
+  const supplyType = specs.supplyType || 'FILAMENTO';
+  const polymer = supplyType === 'FILAMENTO' ? (specs.polymer || 'PLA+') : null;
+  const colorLabel = specs.color ? specs.color.label : null;
+  const brandMatch = rawDesc.match(/\b(Pritonic|Polymaker|eSUN|Bambu|Creality|Sunlu|Elegoo|Hatchbox)\b/i);
+  const brand = brandMatch ? brandMatch[1] : '';
+
+  let cleanName = rawDesc.slice(0, 140);
+  if (supplyType === 'FILAMENTO' && polymer) {
+    const mod = specs.hasCarbon ? ' CF' : specs.hasSilk ? ' Silk' : '';
+    const weightMatch = rawDesc.match(/\b(\d+(?:[.,]\d+)?\s*(?:kg|g))\b/i);
+    const weight = weightMatch ? weightMatch[1].replace(/\s+/g, ' ') : '1 kg';
+    const parts = [`Filamento ${polymer}${mod}`, colorLabel || '', weight, brand ? `(${brand})` : ''].filter(Boolean);
+    cleanName = parts.join(' ').slice(0, 140);
+  }
+
+  const rawSku = String(item.sku || '').trim();
+  const useRawSku = rawSku && !/^(doc|prov|item|ins|fil-nuevo)-?\d*$/i.test(rawSku);
+  const polyCode = (polymer || supplyType || 'INS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4);
+  const colCode = normText(colorLabel || rawSku || 'STD').replace(/[^a-z0-9]/g, '').toUpperCase().slice(0, 5) || 'STD';
+  const sku = useRawSku
+    ? `${rawSku.replace(/[^a-zA-Z0-9-]+/g, '-').toUpperCase().slice(0, 26)}-${seqIndex}`
+    : `${supplyType === 'FILAMENTO' ? 'FIL' : 'REP'}-${polyCode}-${colCode}-${Date.now().toString().slice(-3)}${seqIndex}`;
+
+  const unitCost = Math.max(200, Math.round(Number(item.unitCostCrc || 9200)));
+  const retailPrice = Math.ceil((unitCost * 1.45) / 100) * 100;
+
+  return {
+    sku: sku.slice(0, 40),
+    name: cleanName,
+    supply_type: supplyType,
+    polymer,
+    color_name: colorLabel,
+    diameter_mm: supplyType === 'FILAMENTO' ? 1.75 : null,
+    cost_crc: unitCost,
+    price_crc: retailPrice,
+  };
 }
 
 function formatInvoice(row, aiUsage = null) {
@@ -583,23 +761,21 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
           unitsAdded += qty;
         }
       } else if (action === 'CREATE_SUPPLY') {
-        const sku = `${String(item.sku || 'INS').slice(0, 22)}-${Date.now().toString().slice(-4)}-${updatedItems.length + 1}`;
+        const cleanSpec = buildCleanSupplyFromInvoiceLine(
+          { ...item, unitCostCrc },
+          updatedItems.length + 1
+        );
+        const existingBySku = await Supply.findOne({
+          where: { sku: cleanSpec.sku },
+          transaction,
+        });
+        const finalSku = existingBySku
+          ? `${cleanSpec.sku.slice(0, 33)}-${Date.now().toString().slice(-4)}`
+          : cleanSpec.sku;
         const createdSupply = await Supply.create(
           {
-            sku,
-            name: String(item.description || 'Insumo nuevo').slice(0, 140),
-            supply_type: 'FILAMENTO',
-            polymer: /asa/i.test(item.description)
-              ? 'ASA'
-              : /petg/i.test(item.description)
-              ? 'PETG'
-              : /tpu/i.test(item.description)
-              ? 'TPU'
-              : /abs/i.test(item.description)
-              ? 'ABS'
-              : 'PLA+',
-            cost_crc: unitCostCrc || 9500,
-            price_crc: Math.round((unitCostCrc || 9500) * 1.35),
+            ...cleanSpec,
+            sku: finalSku,
             stock_qty: qty,
             min_stock: 3,
             is_active: true,
@@ -731,10 +907,400 @@ async function getSupplierInvoiceFile(invoiceId) {
   };
 }
 
+async function saveSupplierInvoiceDraft({
+  invoiceId,
+  itemsMapping,
+  supplierName,
+  supplierTaxId,
+  actorId,
+  actorRole,
+  ip,
+}) {
+  const inv = await SupplierInvoice.findByPk(invoiceId);
+  if (!inv) {
+    throw new AppError('Factura de proveedor no encontrada', 404, 'INVOICE_NOT_FOUND');
+  }
+  if (inv.status !== 'BORRADOR') {
+    throw new AppError(
+      'Solo podés editar líneas en facturas que sigan en borrador',
+      400,
+      'INVOICE_NOT_DRAFT'
+    );
+  }
+
+  const prevItems = Array.isArray(inv.extracted_items) ? inv.extracted_items : [];
+  const nextItems = Array.isArray(itemsMapping) && itemsMapping.length > 0
+    ? itemsMapping.map((item, idx) => {
+        const base = prevItems[idx] || {};
+        const qty = Math.max(1, Math.round(Number(item.qty ?? base.qty ?? 1)));
+        const unitCostCrc = Math.max(0, Math.round(Number(item.unitCostCrc ?? base.unitCostCrc ?? 0)));
+        const action = ['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY'].includes(item.action)
+          ? item.action
+          : (base.action || 'CREATE_SUPPLY');
+        return {
+          ...base,
+          index: idx,
+          sku: String(item.sku ?? base.sku ?? `ITEM-${idx + 1}`).trim().slice(0, 40),
+          description: String(item.description ?? base.description ?? 'Insumo de taller').trim().slice(0, 160),
+          qty,
+          unitCostCrc,
+          lineTotalCrc: qty * unitCostCrc,
+          action,
+          supplyId: action === 'LINK_SUPPLY' ? (item.supplyId || null) : null,
+        };
+      })
+    : prevItems;
+
+  const patch = { extracted_items: nextItems };
+  if (supplierName && String(supplierName).trim().length >= 2) {
+    patch.supplier_name = String(supplierName).trim().slice(0, 140);
+  }
+  if (supplierTaxId !== undefined) {
+    patch.supplier_tax_id = supplierTaxId ? String(supplierTaxId).trim().slice(0, 30) : null;
+  }
+
+  await inv.update(patch);
+
+  await recordAudit({
+    eventCode: 'SUPPLIER_INVOICE_DRAFT_UPDATED',
+    entityType: 'supplier_invoices',
+    entityId: inv.id,
+    actorId,
+    actorRole,
+    ip,
+    afterData: {
+      linesCount: nextItems.length,
+      supplierName: inv.supplier_name,
+    },
+  });
+
+  const usageMap = await getLatestAiUsageByEntity(AGENT_CODE, 'invoiceId', [inv.id]);
+  return formatInvoice(inv, usageMap.get(inv.id));
+}
+
+async function assistSupplierInvoiceWithElena({
+  invoiceId,
+  instruction = '',
+  currentItems = [],
+  actorId,
+  actorRole,
+}) {
+  const startedAt = Date.now();
+  const inv = await SupplierInvoice.findByPk(invoiceId);
+  if (!inv) {
+    throw new AppError('Factura de proveedor no encontrada', 404, 'INVOICE_NOT_FOUND');
+  }
+  if (inv.status !== 'BORRADOR') {
+    throw new AppError(
+      'Esta factura ya fue contabilizada o descartada y no admite cambios.',
+      400,
+      'INVOICE_NOT_DRAFT'
+    );
+  }
+
+  const supplies = await Supply.findAll({
+    where: { is_active: true },
+    order: [['name', 'ASC']],
+  });
+  const supplyById = new Map(supplies.map((s) => [s.id, s]));
+
+  const workingItems = (Array.isArray(currentItems) && currentItems.length > 0
+    ? currentItems
+    : Array.isArray(inv.extracted_items)
+    ? inv.extracted_items
+    : []
+  ).map((it, idx) => {
+    const qty = Math.max(1, Math.round(Number(it.qty || 1)));
+    const unitCostCrc = Math.max(0, Math.round(Number(it.unitCostCrc || 0)));
+    return {
+      ...it,
+      index: idx,
+      sku: String(it.sku || `ITEM-${idx + 1}`).slice(0, 40),
+      description: String(it.description || 'Insumo').slice(0, 160),
+      qty,
+      unitCostCrc,
+      lineTotalCrc: qty * unitCostCrc,
+      action: it.action || 'CREATE_SUPPLY',
+      supplyId: it.action === 'LINK_SUPPLY' ? (it.supplyId || null) : null,
+    };
+  });
+
+  const cleanInst = String(instruction || '').trim();
+  const normInst = normText(cleanInst);
+
+  // Paso base determinístico: re-evaluación inteligente por color, polímero, SKU y gastos
+  let nextItems = workingItems.map((it) => ({ ...it }));
+  const wantsCleanNames = /\b(limpia|resumi|acorta|nombres?\s+limpios?|formatea)\b/.test(normInst);
+  const wantsAllCreate = /\b(tod[oa]s?\s+(?:como\s+)?nuev[oa]s?|crear?\s+tod[oa]s?\s+como\s+insumo)\b/.test(normInst);
+  const wantsAllExpense = /\b(tod[oa]s?\s+(?:como\s+)?gasto|marcar?\s+tod[oa]\s+como\s+gasto)\b/.test(normInst);
+  const isDefaultAuditOrRelink =
+    !cleanInst ||
+    /\b(revisa|corregi|corrige|vincul|color|auto|audita|arregla|verifica|empareja)\b/.test(normInst);
+
+  if (wantsAllCreate) {
+    nextItems = nextItems.map((it) => {
+      const specs = detectLineSpecs(`${it.sku} ${it.description}`);
+      if (specs.isExpense) return { ...it, action: 'EXPENSE_ONLY', supplyId: null };
+      return { ...it, action: 'CREATE_SUPPLY', supplyId: null };
+    });
+  } else if (wantsAllExpense) {
+    nextItems = nextItems.map((it) => ({ ...it, action: 'EXPENSE_ONLY', supplyId: null }));
+  } else if (isDefaultAuditOrRelink) {
+    nextItems = nextItems.map((it, idx) => {
+      const dest = suggestLineDestination(it, supplies);
+      const cleaned = wantsCleanNames
+        ? buildCleanSupplyFromInvoiceLine(it, idx + 1).name
+        : it.description;
+      return {
+        ...it,
+        description: cleaned,
+        action: dest.action,
+        supplyId: dest.supplyId,
+      };
+    });
+  }
+
+  if (wantsCleanNames && !isDefaultAuditOrRelink) {
+    nextItems = nextItems.map((it, idx) => ({
+      ...it,
+      description: buildCleanSupplyFromInvoiceLine(it, idx + 1).name,
+    }));
+  }
+
+  // Soporte LLM (Gemini) para instrucciones específicas de línea o ajustes complejos
+  let providerModel = 'deterministic-elena-invoice-assistant';
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let costUsd = 0;
+  let usageAvailable = true;
+  let usedLlm = false;
+  let llmReply = '';
+
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
+
+  if (env.geminiApiKey && aiActive && budgetOk && cleanInst.length >= 3) {
+    try {
+      const modelName = env.geminiModel;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+      const prompt = [
+        'Sos Elena (AG-04), especialista contable y de bodega de Vértice CR (Costa Rica).',
+        'Revisá las líneas de esta factura de proveedor y aplicá la instrucción del operador.',
+        'Regla crítica de inventario: NUNCA vinculés un filamento de un color (ej. Rosado, Blanco, Azul) a un insumo en bodega de otro color (ej. Negro Mate). Si el color o variante exacta NO existe en "activeSupplies", la acción DEBE ser "CREATE_SUPPLY" con supplyId null.',
+        'Si una línea es envío, flete, transporte, comisión o consumible de oficina, su acción debe ser "EXPENSE_ONLY" con supplyId null.',
+        `Factura: Proveedor "${inv.supplier_name}", Número "${inv.invoice_number || 'S/N'}", Moneda ${inv.currency}, Subtotal ₡${Number(inv.subtotal_crc)}, IVA ₡${Number(inv.tax_crc)}, Total ₡${Number(inv.total_crc)}.`,
+        `Líneas actuales (después de pre-chequeo): ${JSON.stringify(
+          nextItems.map((it) => ({
+            index: it.index,
+            sku: it.sku,
+            description: it.description,
+            qty: it.qty,
+            unitCostCrc: it.unitCostCrc,
+            action: it.action,
+            supplyId: it.supplyId,
+          }))
+        )}`,
+        `Insumos activos en bodega (activeSupplies): ${JSON.stringify(
+          supplies.map((s) => ({
+            id: s.id,
+            sku: s.sku,
+            name: s.name,
+            supplyType: s.supply_type,
+            polymer: s.polymer,
+            colorName: s.color_name,
+            stockQty: Number(s.stock_qty),
+          }))
+        )}`,
+        `Instrucción del operador: "${cleanInst}"`,
+        'Devolvé EXCLUSIVAMENTE JSON válido con esta estructura:',
+        '{"reply":"Explicación clara en español costarricense (sin emojis) de lo corregido y verificado.","updates":[{"index":0,"description":"opcional","qty":1,"unitCostCrc":9072,"action":"LINK_SUPPLY|CREATE_SUPPLY|EXPENSE_ONLY","supplyId":"uuid-o-null"}]}',
+      ].join('\n');
+
+      const res = await safeExternalFetch(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.15,
+              responseMimeType: 'application/json',
+            },
+          }),
+        },
+        ELENA_TIMEOUT_MS
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        ({ tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data));
+        providerModel = data.modelVersion || modelName;
+        costUsd = (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000;
+        const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+        const obj = tryParseJsonBlock(raw);
+        if (obj && typeof obj === 'object') {
+          if (typeof obj.reply === 'string' && obj.reply.trim().length >= 6) {
+            llmReply = obj.reply.trim().slice(0, 700);
+          }
+          if (Array.isArray(obj.updates)) {
+            for (const u of obj.updates) {
+              const idx = Number(u?.index);
+              if (!Number.isInteger(idx) || idx < 0 || idx >= nextItems.length) continue;
+              const target = { ...nextItems[idx] };
+              if (typeof u.description === 'string' && u.description.trim().length >= 2) {
+                target.description = u.description.trim().slice(0, 160);
+              }
+              if (u.qty !== undefined && Number.isFinite(Number(u.qty))) {
+                target.qty = Math.max(1, Math.round(Number(u.qty)));
+              }
+              if (u.unitCostCrc !== undefined && Number.isFinite(Number(u.unitCostCrc))) {
+                target.unitCostCrc = Math.max(0, Math.round(Number(u.unitCostCrc)));
+              }
+              if (['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY'].includes(u.action)) {
+                if (u.action === 'LINK_SUPPLY' && u.supplyId && supplyById.has(u.supplyId)) {
+                  // Guardrail de seguridad: verificar que el LLM no haya vinculado colores incompatibles
+                  const chosenSupply = supplyById.get(u.supplyId);
+                  const lineColor = detectColorGroup(`${target.sku} ${target.description}`);
+                  const supColor = detectColorGroup(`${chosenSupply.color_name || ''} ${chosenSupply.name || ''}`);
+                  if (lineColor && (!supColor || lineColor.key !== supColor.key)) {
+                    target.action = 'CREATE_SUPPLY';
+                    target.supplyId = null;
+                  } else {
+                    target.action = 'LINK_SUPPLY';
+                    target.supplyId = u.supplyId;
+                  }
+                } else if (u.action === 'EXPENSE_ONLY') {
+                  target.action = 'EXPENSE_ONLY';
+                  target.supplyId = null;
+                } else {
+                  target.action = 'CREATE_SUPPLY';
+                  target.supplyId = null;
+                }
+              }
+              target.lineTotalCrc = target.qty * target.unitCostCrc;
+              nextItems[idx] = target;
+            }
+          }
+          usedLlm = true;
+        }
+      }
+    } catch {
+      // Conserva el re-emparejamiento inteligente determinístico.
+    }
+  }
+
+  const changedIndices = [];
+  const appliedChanges = [];
+  nextItems.forEach((item, idx) => {
+    const prev = workingItems[idx];
+    const changed =
+      prev.action !== item.action ||
+      (prev.supplyId || null) !== (item.supplyId || null) ||
+      prev.qty !== item.qty ||
+      prev.unitCostCrc !== item.unitCostCrc ||
+      prev.description !== item.description;
+    if (changed) {
+      changedIndices.push(idx);
+      const destLabel =
+        item.action === 'LINK_SUPPLY' && item.supplyId && supplyById.has(item.supplyId)
+          ? `Vincular a ${supplyById.get(item.supplyId).name}`
+          : item.action === 'CREATE_SUPPLY'
+          ? 'Crear nuevo insumo'
+          : 'Solo gasto de taller';
+      appliedChanges.push({
+        index: idx,
+        label: `Línea ${idx + 1}`,
+        value: destLabel,
+      });
+    }
+  });
+
+  const linesSumCrc = nextItems.reduce((acc, it) => acc + it.qty * it.unitCostCrc, 0);
+  const origSubtotal = Number(inv.subtotal_crc || 0);
+  const diffCrc = Math.abs(linesSumCrc - origSubtotal);
+  const warnings = [];
+  if (diffCrc > Math.max(150, origSubtotal * 0.02)) {
+    warnings.push(
+      `La suma de las líneas (₡${linesSumCrc.toLocaleString('es-CR')}) difiere del subtotal original (₡${origSubtotal.toLocaleString('es-CR')}). Revisá si falta una línea de envío o descuento.`
+    );
+  }
+  if (!inv.supplier_tax_id) {
+    warnings.push('La factura no incluye cédula jurídica de Hacienda CR (opcional en compras internacionales o recibos comerciales).');
+  }
+
+  const linkedCount = nextItems.filter((i) => i.action === 'LINK_SUPPLY').length;
+  const createCount = nextItems.filter((i) => i.action === 'CREATE_SUPPLY').length;
+  const expenseCount = nextItems.filter((i) => i.action === 'EXPENSE_ONLY').length;
+  const totalUnits = nextItems
+    .filter((i) => i.action === 'LINK_SUPPLY' || i.action === 'CREATE_SUPPLY')
+    .reduce((acc, i) => acc + i.qty, 0);
+
+  const reply =
+    llmReply ||
+    `Revisé las ${nextItems.length} línea(s) de **${inv.supplier_name}** (${changedIndices.length} corregida(s)): **${linkedCount}** vinculada(s) a insumos existentes con el mismo polímero y color, **${createCount}** marcada(s) para crear insumo nuevo en bodega y **${expenseCount}** como gasto de taller (**+${totalUnits} uds.** listas para ingresar).${
+      warnings.length > 0 ? ` Nota: ${warnings[0]}` : ' Los subtotales cuadran con la factura.'
+    }`;
+
+  const usageLog = {
+    agent_code: AGENT_CODE,
+    provider_model: providerModel,
+    user_id: actorId || null,
+    user_role: actorRole || 'taller',
+    session_id: inv.invoice_number || inv.id,
+    input_summary: (cleanInst || `Auditoría y corrección de vínculos (${inv.supplier_name})`).slice(0, 180),
+    output_summary: reply.slice(0, 220),
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
+    cost_usd: costUsd,
+    steps_count: 1,
+    latency_ms: Math.max(1, Date.now() - startedAt),
+    status: 'OK',
+    metadata: {
+      invoiceId: inv.id,
+      usedLlm,
+      usageAvailable,
+      changedLinesCount: changedIndices.length,
+    },
+  };
+  await AiAgentLog.create(usageLog);
+
+  return {
+    agentCode: AGENT_CODE,
+    agentName: 'Elena · Copiloto de Facturas y Bodega',
+    usedLlm,
+    reply,
+    items: nextItems,
+    changedIndices,
+    appliedChanges,
+    warnings,
+    summary: {
+      linkedCount,
+      createCount,
+      expenseCount,
+      totalUnits,
+      linesSumCrc,
+    },
+    aiUsage: getLoggedAiUsage(usageLog),
+  };
+}
+
 module.exports = {
   parseHaciendaXml,
+  suggestLineDestination,
+  buildCleanSupplyFromInvoiceLine,
   listSupplierInvoices,
   extractAndCreateInvoice,
+  saveSupplierInvoiceDraft,
+  assistSupplierInvoiceWithElena,
   confirmSupplierInvoice,
   discardSupplierInvoice,
   getSupplierInvoiceFile,

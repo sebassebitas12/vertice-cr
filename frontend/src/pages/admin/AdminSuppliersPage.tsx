@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import {
+  AlertTriangle,
+  Bot,
   CheckCircle2,
   ExternalLink,
   FileSpreadsheet,
   Plus,
+  RotateCcw,
+  Save,
+  Send,
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
+  assistSupplierInvoiceWithElena,
   confirmSupplierInvoice,
   createManualSupplierInvoice,
   discardSupplierInvoice,
@@ -18,7 +26,9 @@ import {
   fetchAdminSupplies,
   fetchSupplierInvoices,
   getSupplierInvoiceFileUrl,
+  saveSupplierInvoiceDraft,
   type AdminSupply,
+  type AiUsageInfo,
   type SupplierInvoice,
   type SupplierInvoiceItem,
 } from '../../api/adminApi';
@@ -49,6 +59,18 @@ export default function AdminSuppliersPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmApply, setConfirmApply] = useState(false);
   const [supplierFilter, setSupplierFilter] = useState<string | null>(null);
+  const [editSupplierName, setEditSupplierName] = useState('');
+  const [editSupplierTaxId, setEditSupplierTaxId] = useState('');
+  const [dirtyDraft, setDirtyDraft] = useState(false);
+
+  // Copiloto interactivo Elena (AG-04)
+  const [elenaInput, setElenaInput] = useState('');
+  const [elenaBusy, setElenaBusy] = useState(false);
+  const [elenaReply, setElenaReply] = useState<string | null>(null);
+  const [elenaWarnings, setElenaWarnings] = useState<string[]>([]);
+  const [elenaUsage, setElenaUsage] = useState<AiUsageInfo | null>(null);
+  const [elenaPrevItems, setElenaPrevItems] = useState<SupplierInvoiceItem[] | null>(null);
+  const [flashedLines, setFlashedLines] = useState<Record<number, boolean>>({});
 
   // Modal captura rápida manual
   const [manualOpen, setManualOpen] = useState(false);
@@ -95,7 +117,8 @@ export default function AdminSuppliersPage() {
   const visibleInvoices = useMemo(() => {
     const base = tab === 'draft' ? draftInvoices : confirmedInvoices;
     if (!supplierFilter) return base;
-    return base.filter((inv) => inv.supplierName === supplierFilter);
+    const normFilter = supplierFilter.trim().toLowerCase();
+    return base.filter((inv) => inv.supplierName.trim().toLowerCase() === normFilter);
   }, [tab, draftInvoices, confirmedInvoices, supplierFilter]);
 
   useEffect(() => {
@@ -113,6 +136,14 @@ export default function AdminSuppliersPage() {
 
   useEffect(() => {
     setEditableItems(selected ? selected.extractedItems.map((item) => ({ ...item })) : []);
+    setEditSupplierName(selected?.supplierName || '');
+    setEditSupplierTaxId(selected?.supplierTaxId || '');
+    setDirtyDraft(false);
+    setElenaReply(null);
+    setElenaWarnings([]);
+    setElenaUsage(null);
+    setElenaPrevItems(null);
+    setFlashedLines({});
     setConfirmDiscard(false);
     setConfirmApply(false);
   }, [selected]);
@@ -141,13 +172,16 @@ export default function AdminSuppliersPage() {
   const suppliersDirectory = useMemo(() => {
     const map = new Map<string, { name: string; taxId: string; count: number; totalCrc: number }>();
     for (const inv of invoices) {
-      const key = inv.supplierTaxId || inv.supplierName;
+      const key = (inv.supplierTaxId || inv.supplierName).trim().toLowerCase();
       const prev = map.get(key) || {
         name: inv.supplierName,
         taxId: inv.supplierTaxId || 'Sin cédula',
         count: 0,
         totalCrc: 0,
       };
+      if (prev.taxId === 'Sin cédula' && inv.supplierTaxId) {
+        prev.taxId = inv.supplierTaxId;
+      }
       prev.count += 1;
       prev.totalCrc += inv.totalCrc;
       map.set(key, prev);
@@ -241,6 +275,7 @@ export default function AdminSuppliersPage() {
     idx: number,
     patch: Partial<Pick<SupplierInvoiceItem, 'description' | 'qty' | 'unitCostCrc'>>
   ) => {
+    setDirtyDraft(true);
     setEditableItems((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item;
@@ -284,6 +319,7 @@ export default function AdminSuppliersPage() {
   }, [selected, editableItems]);
 
   const handleItemActionChange = (idx: number, nextValue: string) => {
+    setDirtyDraft(true);
     setEditableItems((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item;
@@ -296,6 +332,74 @@ export default function AdminSuppliersPage() {
         return { ...item, action: 'LINK_SUPPLY', supplyId: nextValue };
       })
     );
+  };
+
+  const handleElenaAssist = async (overrideInstruction?: string) => {
+    if (!selected) return;
+    const inst = (overrideInstruction ?? elenaInput).trim();
+    setElenaBusy(true);
+    setFeedback(null);
+    if (!overrideInstruction) setElenaInput('');
+    try {
+      const prevSnapshot = editableItems.map((it) => ({ ...it }));
+      const res = await assistSupplierInvoiceWithElena(selected.id, {
+        instruction: inst,
+        items: editableItems,
+      });
+      setElenaReply(res.reply);
+      setElenaWarnings(res.warnings || []);
+      if (res.aiUsage) setElenaUsage(res.aiUsage);
+      if (res.changedIndices.length > 0) {
+        setElenaPrevItems(prevSnapshot);
+        setEditableItems(res.items);
+        setDirtyDraft(true);
+        const flash: Record<number, boolean> = {};
+        for (const idx of res.changedIndices) flash[idx] = true;
+        setFlashedLines(flash);
+        window.setTimeout(() => setFlashedLines({}), 3500);
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Elena no pudo revisar la factura',
+      });
+    } finally {
+      setElenaBusy(false);
+    }
+  };
+
+  const handleUndoElena = () => {
+    if (!elenaPrevItems) return;
+    setEditableItems(elenaPrevItems);
+    setElenaPrevItems(null);
+    setFlashedLines({});
+    setElenaReply('Se restauraron las líneas anteriores antes del ajuste de Elena.');
+  };
+
+  const handleSaveDraft = async () => {
+    if (!selected) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await saveSupplierInvoiceDraft(selected.id, {
+        supplierName: editSupplierName.trim() || selected.supplierName,
+        supplierTaxId: editSupplierTaxId.trim() || null,
+        items: editableItems,
+      });
+      setInvoices((prev) => prev.map((inv) => (inv.id === res.invoice.id ? res.invoice : inv)));
+      setDirtyDraft(false);
+      setFeedback({
+        type: 'ok',
+        text: 'Borrador guardado con las líneas y vínculos actualizados (sin modificar el stock todavía).',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos guardar los cambios del borrador',
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleConfirmInvoice = async () => {
@@ -339,17 +443,34 @@ export default function AdminSuppliersPage() {
     }
   };
 
+  const activeSupplies = useMemo(
+    () => supplies.filter((s) => s.isActive !== false),
+    [supplies]
+  );
+
   const destinationOptions = useMemo(
     () => [
       { value: 'EXPENSE_ONLY', label: 'Solo gasto de taller (sin sumar stock)' },
       { value: 'CREATE_SUPPLY', label: '+ Crear nuevo insumo en bodega' },
-      ...supplies.map((s) => ({
+      ...activeSupplies.map((s) => ({
         value: s.id,
         label: `Vincular: ${s.name} (${s.stockQty} uds.)`,
       })),
     ],
-    [supplies]
+    [activeSupplies]
   );
+
+  const lineBreakdown = useMemo(() => {
+    let linked = 0;
+    let created = 0;
+    let expenses = 0;
+    for (const it of editableItems) {
+      if (it.action === 'LINK_SUPPLY' && it.supplyId) linked += 1;
+      else if (it.action === 'CREATE_SUPPLY') created += 1;
+      else expenses += 1;
+    }
+    return { linked, created, expenses };
+  }, [editableItems]);
 
   const headerCenter = (
     <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] p-1 text-xs">
@@ -599,6 +720,103 @@ export default function AdminSuppliersPage() {
                 </div>
               </div>
 
+              {/* Copiloto interactivo Elena (AG-04) para facturas en borrador */}
+              {selected.status === 'BORRADOR' && (
+                <div className="rounded-2xl border border-[var(--accent)]/40 bg-[var(--bg-elevated)]/75 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Bot className="h-4 w-4 text-[var(--accent)]" />
+                      <span className="text-xs font-bold text-[var(--text-primary)]">
+                        Copiloto Elena · Corregir vínculos y auditar líneas
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {elenaPrevItems && (
+                        <button
+                          type="button"
+                          onClick={handleUndoElena}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Deshacer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={elenaBusy || busy}
+                        onClick={() =>
+                          handleElenaAssist(
+                            'Revisá y corregí los vínculos de todas las líneas respetando polímero y color exacto; creá nuevo insumo cuando el color no exista en bodega.'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        {elenaBusy ? 'Revisando...' : 'Corregir vínculos por color'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={elenaBusy || busy}
+                        onClick={() =>
+                          handleElenaAssist(
+                            'Corregí los vínculos por color y limpiá las descripciones largas dejando nombres limpios de catálogo.'
+                          )
+                        }
+                        className="btn-ghost rounded-lg border border-[var(--hairline)] px-2.5 py-1 text-[11px] font-semibold"
+                      >
+                        Limpiar nombres de líneas
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={elenaInput}
+                      disabled={elenaBusy || busy}
+                      onChange={(e) => setElenaInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleElenaAssist();
+                        }
+                      }}
+                      placeholder='Ej: "Marcá envío como solo gasto", "Pasá todas las líneas a crear nuevo insumo" o "Auditá los totales"'
+                      className="input-matte min-w-0 flex-1 rounded-xl px-3 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={elenaBusy || busy}
+                      onClick={() => handleElenaAssist()}
+                      className="btn-accent inline-flex shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Send className="h-3 w-3" />
+                      {elenaBusy ? 'Aplicando…' : 'Aplicar'}
+                    </button>
+                  </div>
+
+                  {elenaReply && (
+                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]/80 p-2.5 text-xs space-y-2">
+                      <AiMarkdownText
+                        content={elenaReply}
+                        className="text-xs leading-relaxed text-[var(--text-primary)]"
+                      />
+                      {elenaWarnings.length > 0 && (
+                        <div className="space-y-1 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)]/20 p-2 text-[11px] text-[var(--text-secondary)]">
+                          {elenaWarnings.map((w, i) => (
+                            <p key={i} className="flex items-start gap-1.5">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                              <span>{w}</span>
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {elenaUsage && <AiUsageBadge usage={elenaUsage} />}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Paso 1: Proveedor y cédula */}
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
@@ -607,9 +825,21 @@ export default function AdminSuppliersPage() {
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3">
                     <p className="text-[11px] text-[var(--text-muted)]">Proveedor reconocido</p>
-                    <p className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
-                      {selected.supplierName}
-                    </p>
+                    {selected.status === 'BORRADOR' ? (
+                      <input
+                        type="text"
+                        value={editSupplierName}
+                        onChange={(e) => {
+                          setEditSupplierName(e.target.value);
+                          setDirtyDraft(true);
+                        }}
+                        className="input-matte mt-1 w-full rounded-lg px-2.5 py-1 text-xs font-bold"
+                      />
+                    ) : (
+                      <p className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
+                        {selected.supplierName}
+                      </p>
+                    )}
                   </div>
                   <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3">
                     <div className="flex items-center justify-between">
@@ -620,18 +850,40 @@ export default function AdminSuppliersPage() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 font-mono text-sm font-bold text-[var(--text-primary)]">
-                      {selected.supplierTaxId || 'No indicada'}
-                    </p>
+                    {selected.status === 'BORRADOR' ? (
+                      <input
+                        type="text"
+                        value={editSupplierTaxId}
+                        onChange={(e) => {
+                          setEditSupplierTaxId(e.target.value);
+                          setDirtyDraft(true);
+                        }}
+                        placeholder="Opcional (ej: 3101...)"
+                        className="input-matte mt-1 w-full rounded-lg px-2.5 py-1 font-mono text-xs font-bold"
+                      />
+                    ) : (
+                      <p className="mt-0.5 font-mono text-sm font-bold text-[var(--text-primary)]">
+                        {selected.supplierTaxId || 'No indicada'}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* Paso 2: Qué entra a bodega y qué es gasto */}
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                  2. Qué entra a bodega y qué es gasto de taller ({editableItems.length} líneas)
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                    2. Qué entra a bodega y qué es gasto de taller ({editableItems.length} líneas)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="badge-success">{lineBreakdown.linked} vinculadas</span>
+                    <span className="badge-info">{lineBreakdown.created} insumos nuevos</span>
+                    {lineBreakdown.expenses > 0 && (
+                      <span className="badge-warn">{lineBreakdown.expenses} gastos</span>
+                    )}
+                  </div>
+                </div>
                 <div className="mt-2 space-y-2.5">
                   {editableItems.map((item, idx) => {
                     const currentVal =
@@ -641,7 +893,11 @@ export default function AdminSuppliersPage() {
                     return (
                       <div
                         key={idx}
-                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-3.5 space-y-2.5"
+                        className={`rounded-xl border bg-[var(--bg-elevated)]/70 p-3.5 space-y-2.5 transition ${
+                          flashedLines[idx]
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/70'
+                            : 'border-[var(--hairline)]'
+                        }`}
                       >
                         {selected.status === 'BORRADOR' ? (
                           <>
@@ -801,15 +1057,28 @@ export default function AdminSuppliersPage() {
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmDiscard(true)}
-                        className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] px-4 py-2.5 text-xs font-medium text-[var(--status-danger)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Descartar
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDiscard(true)}
+                          className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] px-4 py-2.5 text-xs font-medium text-[var(--status-danger)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Descartar
+                        </button>
+                        {dirtyDraft && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleSaveDraft}
+                            className="btn-ghost inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)]/25 px-4 py-2.5 text-xs font-semibold text-[var(--accent)]"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            Guardar borrador corregido
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
                         disabled={busy}

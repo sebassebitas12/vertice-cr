@@ -328,27 +328,35 @@ async function listAdminSupplies({ stockFilter = 'all', supplyType, q } = {}) {
 
   const allRows = await Supply.findAll({
     where,
-    order: [['stock_qty', 'ASC'], ['name', 'ASC']],
+    order: [
+      ['is_active', 'DESC'],
+      ['stock_qty', 'ASC'],
+      ['name', 'ASC'],
+    ],
   });
 
   let filtered = allRows;
   if (stockFilter === 'low') {
-    filtered = allRows.filter((s) => s.stock_qty <= s.min_stock);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty <= s.min_stock);
   } else if (stockFilter === 'critical') {
-    filtered = allRows.filter((s) => s.stock_qty <= 1);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty <= 1);
   } else if (stockFilter === 'optimal') {
-    filtered = allRows.filter((s) => s.stock_qty > s.min_stock);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty > s.min_stock);
+  } else if (stockFilter === 'archived') {
+    filtered = allRows.filter((s) => s.is_active === false);
   }
 
-  const investedTotalCrc = allRows.reduce(
+  const activeRows = allRows.filter((s) => s.is_active !== false);
+  const investedTotalCrc = activeRows.reduce(
     (acc, s) => acc + Number(s.stock_qty) * Number(s.cost_crc || 0),
     0
   );
 
   return {
     summary: {
-      totalSkus: allRows.length,
-      lowOrCriticalCount: allRows.filter((s) => s.stock_qty <= s.min_stock).length,
+      totalSkus: activeRows.length,
+      archivedSkus: allRows.length - activeRows.length,
+      lowOrCriticalCount: activeRows.filter((s) => s.stock_qty <= s.min_stock).length,
       investedTotalCrc: Math.round(investedTotalCrc),
     },
     items: filtered.map(formatSupply),

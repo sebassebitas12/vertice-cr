@@ -14,9 +14,13 @@ const {
   estimateQuoteForWorkshop,
   chatAndPatchQuoteForm,
 } = require('../services/aiQuoteEstimatorService');
-const { generateOrPatchCatalogProduct } = require('../services/aiCatalogDraftService');
+const {
+  generateOrPatchCatalogProduct,
+  generateOrPatchCatalogSupply,
+} = require('../services/aiCatalogDraftService');
 const { draftCampaignFormWithLucas } = require('../services/aiCampaignDraftService');
 const { runInventoryAssistant: runInventoryAssistantService } = require('../services/aiInventoryAnalystService');
+const { runDashboardCopilot } = require('../services/aiDashboardCopilotService');
 const n8nWebhookService = require('../services/n8nWebhookService');
 const supplierInvoiceService = require('../services/supplierInvoiceService');
 const financialReportService = require('../services/financialReportService');
@@ -41,6 +45,18 @@ async function getDashboardSummary(req, res, next) {
       range: req.query.range || '7d',
     });
     res.status(200).json(summary);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function askDashboardCopilot(req, res, next) {
+  try {
+    const result = await runDashboardCopilot({
+      question: req.body?.question || '',
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
   } catch (err) {
     next(err);
   }
@@ -357,6 +373,24 @@ async function uploadCatalogImage(req, res, next) {
   }
 }
 
+async function generateSupplyAiDraft(req, res, next) {
+  try {
+    const result = await generateOrPatchCatalogSupply({
+      name: req.body.name || '',
+      instruction: req.body.instruction || '',
+      imageUrl: req.body.imageUrl || '',
+      imageBase64: req.body.imageBase64 || '',
+      imageMimeType: req.body.imageMimeType,
+      forEdit: Boolean(req.body.forEdit),
+      currentForm: req.body.currentForm || {},
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function generateProductAiDraft(req, res, next) {
   try {
     const result = await generateOrPatchCatalogProduct({
@@ -578,6 +612,7 @@ async function runInventoryAssistant(req, res, next) {
   try {
     const result = await runInventoryAssistantService({
       question: req.body?.question || '',
+      conversation: req.body?.conversation || [],
       ...actorCtx(req),
     });
     res.status(200).json(result);
@@ -657,6 +692,35 @@ async function extractSupplierInvoice(req, res, next) {
       ...actorCtx(req),
     });
     res.status(201).json({ invoice });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveSupplierInvoiceDraft(req, res, next) {
+  try {
+    const invoice = await supplierInvoiceService.saveSupplierInvoiceDraft({
+      invoiceId: req.params.id,
+      itemsMapping: req.body?.items || [],
+      supplierName: req.body?.supplierName,
+      supplierTaxId: req.body?.supplierTaxId,
+      ...actorCtx(req),
+    });
+    res.status(200).json({ invoice });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function assistSupplierInvoiceWithAi(req, res, next) {
+  try {
+    const result = await supplierInvoiceService.assistSupplierInvoiceWithElena({
+      invoiceId: req.params.id,
+      instruction: req.body?.instruction || '',
+      currentItems: req.body?.items || [],
+      ...actorCtx(req),
+    });
+    res.status(200).json(result);
   } catch (err) {
     next(err);
   }
@@ -987,6 +1051,7 @@ async function exportAuditCsv(req, res, next) {
 
 module.exports = {
   getDashboardSummary,
+  askDashboardCopilot,
   listOrders,
   getOrderDetail,
   downloadOrderInvoicePdf,
@@ -1008,6 +1073,7 @@ module.exports = {
   updateSupply,
   listProducts,
   uploadCatalogImage,
+  generateSupplyAiDraft,
   generateProductAiDraft,
   createProduct,
   updateProduct,
@@ -1029,6 +1095,8 @@ module.exports = {
   testWebhook,
   listSupplierInvoices,
   extractSupplierInvoice,
+  saveSupplierInvoiceDraft,
+  assistSupplierInvoiceWithAi,
   confirmSupplierInvoice,
   discardSupplierInvoice,
   downloadSupplierInvoiceFile,
