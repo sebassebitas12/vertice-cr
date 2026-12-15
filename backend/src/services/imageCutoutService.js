@@ -167,9 +167,15 @@ async function runSingleProvider(provider, buffer, mimeType, filename) {
   };
 }
 
-async function removeImageBackgroundSafe({ buffer, mimeType, filename, beforeUpload }) {
+async function removeImageBackgroundSafe({ buffer, mimeType, filename, beforeUpload, preferCpu = false }) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
-  for (const provider of CUTOUT_PROVIDERS) {
+  const orderedProviders = preferCpu
+    ? [
+        ...CUTOUT_PROVIDERS.filter((p) => p.code.includes('cpu')),
+        ...CUTOUT_PROVIDERS.filter((p) => !p.code.includes('cpu')),
+      ]
+    : CUTOUT_PROVIDERS;
+  for (const provider of orderedProviders) {
     // Una revocación debe detener también los reintentos con otros proveedores.
     if (beforeUpload) await beforeUpload();
     try {

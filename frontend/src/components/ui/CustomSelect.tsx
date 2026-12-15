@@ -147,7 +147,7 @@ export default function CustomSelect({
               maxWidth: coords.maxWidth,
               maxHeight: coords.maxHeight,
             }}
-            className="z-[80] overflow-y-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] p-1.5 shadow-[var(--shadow-soft)]"
+            className="z-[200] overflow-y-auto rounded-xl border border-[var(--hairline)] bg-[var(--bg-dropdown)] p-1.5 shadow-[var(--shadow-soft)]"
           >
             {options.map((opt) => {
               const active = opt.value === value;

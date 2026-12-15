@@ -16,9 +16,10 @@ interface QuoteModelToolsProps {
 }
 
 const PROVIDER_OPTIONS = [
-  { value: 'trellis', label: 'TRELLIS · recomendado (120 s GPU, más estable)' },
-  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · liviano (40 s GPU, puede saturarse)' },
-  { value: 'trellis2', label: 'TRELLIS.2 · ultra detalle (240 s GPU)' },
+  { value: 'tripo3d', label: 'Tripo3D · API oficial (recomendado, ~25 s, sin límite ZeroGPU)' },
+  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · Hugging Face liviano (40 s GPU)' },
+  { value: 'trellis', label: 'TRELLIS · Hugging Face estándar (120 s GPU)' },
+  { value: 'trellis2', label: 'TRELLIS.2 · Hugging Face ultra detalle (240 s GPU)' },
 ];
 
 export default function QuoteModelTools({ requestId, attachments, onGenerated }: QuoteModelToolsProps) {
@@ -27,7 +28,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     [attachments]
   );
   const [sourceAttachmentId, setSourceAttachmentId] = useState(() => photos[0]?.id || '');
-  const [provider, setProvider] = useState<QuoteModelProvider>('trellis');
+  const [provider, setProvider] = useState<QuoteModelProvider>('tripo3d');
   const [detail, setDetail] = useState<QuoteModelDetail>('fast');
   const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false);
   const [highlightAuth, setHighlightAuth] = useState(false);
@@ -179,7 +180,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
                 className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
               />
               <span>
-                Confirmo que el cliente autorizó procesar esta foto en Hugging Face para generar la vista 3D (no usar imágenes confidenciales).
+                Confirmo que el cliente autorizó procesar esta foto con el proveedor 3D externo para generar la vista previa (no usar imágenes confidenciales).
               </span>
             </label>
 
@@ -206,7 +207,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
             </button>
 
             <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Usa tu cupo gratuito de Hugging Face ZeroGPU (3 a 5 min/día). Hunyuan3D-2 en prueba rápida pide solo 40 s; TRELLIS.2 pide 240 s y puede exceder el tope gratuito en una sola corrida.
+              Tripo3D usa API oficial estable (~25 s por modelo, con créditos gratis al crear cuenta en platform.tripo3d.ai). Los motores de Hugging Face comparten cuota ZeroGPU diaria (Hunyuan3D-2 pide 40 s y TRELLIS 120 s).
             </p>
 
             {generationMessage && (
