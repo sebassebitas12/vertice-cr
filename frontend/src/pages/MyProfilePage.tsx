@@ -1,3 +1,4 @@
+import { Claims, ConsentCenter } from '../components/LegalControls';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -1609,6 +1610,7 @@ export default function MyProfilePage() {
             {/* 4. PRIVACIDAD */}
             {activeTab === 'privacy' && (
               <section className="matte-card rounded-2xl p-6 space-y-5">
+<ConsentCenter profile /><Claims />
                 <div className="border-b border-[var(--hairline)] pb-4">
                   <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
                     Privacidad y control de tus datos
@@ -1645,8 +1647,7 @@ export default function MyProfilePage() {
                           Eliminar mi cuenta
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Borra tus datos personales y direcciones de forma permanente. Solo se
-                          conservan los comprobantes requeridos por ley fiscal en Costa Rica.
+                          Anonimiza el perfil y borra las direcciones guardadas. Los pedidos, comprobantes, archivos y reclamos se revisan por separado.
                         </p>
                       </div>
                       <button

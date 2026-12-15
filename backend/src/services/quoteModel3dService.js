@@ -475,16 +475,17 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
     if (imageBuffer.length > MAX_REFERENCE_BYTES) {
       throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
     }
-    // Recorte previo con BRIA RMBG-2.0 para quitar fondos difíciles (evita que TRELLIS genere una lámina plana).
+    const checkPermission = () => require('./legalService').requirePhoto(request.user_id, requestId);
     const cleanCutout = await removeImageBackgroundSafe({
       buffer: imageBuffer,
       mimeType: sourceAttachment.mime_type,
       filename: 'referencia.' + extension,
-    }).catch(() => null);
+      beforeUpload: checkPermission,
+    });
     const uploadBuffer = cleanCutout?.buffer || imageBuffer;
     const uploadMime = cleanCutout?.mime || sourceAttachment.mime_type;
     const uploadExt = cleanCutout?.ext || extension;
-
+    await checkPermission();
     const imageFile = await uploadImage(
       provider,
       uploadBuffer,

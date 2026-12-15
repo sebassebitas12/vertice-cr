@@ -1,4 +1,6 @@
-﻿import { useEffect, useRef, useState, type FormEvent } from 'react';
+﻿import { LegalChecks, VERSION } from '../components/LegalControls';
+import { apiRequest } from '../api/client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -38,6 +40,8 @@ export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phoneCr, setPhoneCr] = useState('');
+  const [acceptPrivacy, setPrivacy] = useState(false);
+  const [google, setGoogle] = useState(false);
   const [acceptLegal, setAcceptLegal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -92,7 +96,7 @@ export default function AuthPage() {
     e.preventDefault();
     setError(null);
     setInfo(null);
-    if (!acceptLegal) {
+    if (!acceptLegal || !acceptPrivacy) {
       setError('Aceptá la política de privacidad y los términos para crear tu cuenta.');
       return;
     }
@@ -107,8 +111,7 @@ export default function AuthPage() {
         email: email.trim(),
         password,
         phoneCr: phoneCr.trim() || null,
-        acceptPrivacy: true,
-        acceptTerms: true,
+        acceptPrivacy, acceptTerms: acceptLegal, policyVersion: VERSION,
       });
       await refreshUser();
       navigate(nextPath, { replace: true });
@@ -231,8 +234,7 @@ export default function AuthPage() {
               </button>
             </div>
 
-            <a
-              href={`/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`}
+            <button type="button" onClick={()=>setGoogle(!google)}
               className="mb-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -254,7 +256,18 @@ export default function AuthPage() {
                 />
               </svg>
               Continuar con Google
-            </a>
+            </button>
+            {google && <div className="space-y-3 mb-4 p-4 matte-card">
+              <LegalChecks privacy={acceptPrivacy} terms={acceptLegal} onPrivacy={setPrivacy} onTerms={setAcceptLegal}/>
+              <button type="button" className="accent-btn rounded-xl px-4 py-2 disabled:opacity-50" disabled={!acceptLegal||!acceptPrivacy||submitting}
+                onClick={async()=>{
+                  setSubmitting(true);
+                  try {
+                    const result=await apiRequest<{authUrl:string}>('/auth/google/start?mode=json',{method:'POST',body:JSON.stringify({acceptTerms:acceptLegal,acceptPrivacy,policyVersion:VERSION})});
+                    window.location.assign(result.authUrl);
+                  } catch {setSubmitting(false);setError('No pudimos iniciar el acceso con Google. Revisá las condiciones e intentá de nuevo.');}
+                }}>Ir a Google</button>
+            </div>}
 
             <div className="my-4 flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
               <span className="h-px flex-1 bg-[var(--hairline)]" />
@@ -421,36 +434,7 @@ export default function AuthPage() {
               <PasswordStrength password={password} email={email} fullName={fullName} />
             </div>
 
-            <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--text-secondary)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={acceptLegal}
-                onChange={(e) => setAcceptLegal(e.target.checked)}
-                className="mt-0.5 accent-[#ff6a1f]"
-              />
-              <span>
-                Acepto la{' '}
-                <Link
-                  to="/privacidad"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[var(--accent)] hover:underline"
-                >
-                  Política de privacidad
-                </Link>{' '}
-                y los{' '}
-                <Link
-                  to="/terminos"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[var(--accent)] hover:underline"
-                >
-                  Términos de servicio
-                </Link>{' '}
-                de Vértice CR.
-              </span>
-            </label>
-
+            {!google && <LegalChecks privacy={acceptPrivacy} terms={acceptLegal} onPrivacy={setPrivacy} onTerms={setAcceptLegal}/>}
             <button
               type="submit"
               disabled={submitting}

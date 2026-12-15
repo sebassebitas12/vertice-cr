@@ -16,6 +16,10 @@ const {
   parseEventStream,
 } = require('../src/services/quoteModel3dService');
 
+beforeEach(() => {
+  jest.spyOn(require('../src/services/legalService'), 'requirePhoto').mockResolvedValue(undefined);
+});
+
 afterEach(() => {
   jest.restoreAllMocks();
   safeExternalFetch.mockReset();

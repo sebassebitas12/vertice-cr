@@ -53,6 +53,10 @@ async function createQuote(req, res, next) {
       throw new AppError('El identificador del envío es inválido.', 400, 'INVALID_SUBMISSION_KEY');
     }
     const { replayed, ...quoteRequest } = await quoteService.createQuoteRequest({
+      allowPhotoReview: req.body.allowPhotoReview === 'true' && photoFiles.length > 0 &&
+        req.body.policyVersion === require('../services/legalService').VERSION,
+      allowPhoto3d: req.body.allowPhoto3d === 'true' && photoFiles.length > 0 &&
+        req.body.policyVersion === require('../services/legalService').VERSION,
       userId: req.user.id,
       description: parsed.data.description,
       desiredPolymer: parsed.data.desiredPolymer || null,

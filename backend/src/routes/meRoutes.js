@@ -51,6 +51,16 @@ const deletePrivacySchema = z.object({
 });
 
 router.use(authenticate);
+const legal = require('../controllers/legalController');
+const version = z.literal(require('../services/legalService').VERSION);
+router.get('/legal', legal.permissions);
+router.post('/legal', csrfProtection, validateBody(z.discriminatedUnion('action', [
+  z.object({ action: z.literal('accept'), acceptPrivacy: z.literal(true), acceptTerms: z.literal(true), policyVersion: version }),
+  z.object({ action: z.literal('marketing'), policyVersion: version }),
+  z.object({ action: z.literal('revoke'), id: z.string().uuid() }),
+])), legal.decide);
+router.get('/claims', legal.mine);
+router.post('/claims', csrfProtection, validateBody(z.object({ message: z.string().trim().min(10).max(1500) })), legal.open);
 
 // Perfil y Privacidad ARCO (Ley N.° 8968)
 router.patch(

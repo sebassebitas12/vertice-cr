@@ -13,6 +13,7 @@ export interface CrProvince {
 }
 
 export interface PublicWorkshopSettings {
+  legal?: Partial<Record<'name'|'identification'|'address'|'email'|'phone'|'responseTime'|'shippingTime'|'pickupTime',string>>;
   sinpePhone: string;
   sinpeHolder: string;
   workshopHours: string;
@@ -157,8 +158,9 @@ export function registerAccount(payload: {
   email: string;
   password: string;
   phoneCr?: string | null;
-  acceptPrivacy: true;
-  acceptTerms: true;
+  acceptPrivacy: boolean;
+  acceptTerms: boolean;
+  policyVersion: string;
 }) {
   return apiRequest<{ user: AuthUser }>('/auth/register', {
     method: 'POST',

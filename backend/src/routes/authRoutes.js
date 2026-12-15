@@ -22,6 +22,7 @@ const registerSchema = z.object({
     .regex(/^[0-9]{8}$/, 'El teléfono CR debe tener 8 dígitos')
     .optional()
     .nullable(),
+  policyVersion: z.literal(require('../services/legalService').VERSION),
   acceptPrivacy: z.literal(true),
   acceptTerms: z.literal(true),
   withMfaIntent: z.boolean().optional().default(false),
@@ -65,6 +66,7 @@ const setPasswordSchema = z.object({
 });
 
 router.get('/csrf', authController.getCsrf);
+router.post('/google/start', authRateLimiter, csrfProtection, authController.googleStart);
 router.get('/google/start', authController.googleStart);
 router.get('/google/callback', authController.googleCallback);
 router.get('/me', authenticate, authController.getMe);

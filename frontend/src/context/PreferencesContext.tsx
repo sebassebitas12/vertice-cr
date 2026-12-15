@@ -46,6 +46,7 @@ const DEFAULT_PREFS: PreferencesState = {
 function loadInitialPrefs(): PreferencesState {
   if (typeof window === 'undefined') return DEFAULT_PREFS;
   try {
+    if (localStorage.getItem('vc_preferences_v1') !== 'yes') return DEFAULT_PREFS;
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<PreferencesState>;
@@ -91,11 +92,23 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     root.setAttribute('lang', prefs.locale === 'en' ? 'en' : 'es-CR');
     root.style.fontSize = `${prefs.fontScale}%`;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      if (localStorage.getItem('vc_preferences_v1') === 'yes') localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      else localStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore storage quota errors
     }
   }, [prefs, resolvedTheme]);
+
+  useEffect(() => {
+    function sync() {
+      try {
+        if (localStorage.getItem('vc_preferences_v1') === 'yes') localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+        else localStorage.removeItem(STORAGE_KEY);
+      } catch { /* Las preferencias quedan en memoria. */ }
+    }
+    window.addEventListener('vc-preferences', sync);
+    return () => window.removeEventListener('vc-preferences', sync);
+  }, [prefs]);
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {

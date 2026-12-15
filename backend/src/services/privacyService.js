@@ -93,6 +93,7 @@ async function exportMyData({ userId, ip = null }) {
     legalBasis: 'Ley N.° 8968 de Costa Rica (Derechos ARCO)',
     profile: user.toJSON(),
     addresses: addresses.map((a) => a.toJSON()),
+    claims: await require('../models/CustomerClaim').findAll({ where: { user_id: userId } }),
     legalConsents: consents.map((c) => c.toJSON()),
     orders: orders.map((o) => o.toJSON()),
     quoteRequests: quoteRequests.map((q) => q.toJSON()),
@@ -152,11 +153,14 @@ async function requestAccountDeletion({
         confirmed_at: now,
         completed_at: now,
         legal_note:
-          'Perfil anonimizado según Ley N.° 8968. Registros de pedidos y comprobantes fiscales se conservan disociados por obligación tributaria CR.',
+          'Perfil anonimizado según Ley N.° 8968. La baja del perfil no elimina automáticamente pedidos, comprobantes, archivos ni reclamos.',
       },
       { transaction }
     );
 
+    await LegalConsent.update({ revoked_at: now }, {
+      where: { user_id: user.id, doc_type: ['MARKETING','PHOTO_3D'], revoked_at: null }, transaction,
+    });
     await UserAddress.destroy({ where: { user_id: user.id }, transaction });
     await UserPasskey.destroy({ where: { user_id: user.id }, transaction });
     await MfaBackupCode.destroy({ where: { user_id: user.id }, transaction });

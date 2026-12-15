@@ -59,7 +59,10 @@ test.each([
   const upload = jest.spyOn(storage, 'uploadPrivateFile');
   safeExternalFetch.mockResolvedValue({ ok: true, json: async () => response });
 
-  await expect(createQuoteRequest(request)).rejects.toMatchObject({ code });
+  const evidence = jest.spyOn(require('../src/services/legalService'), 'record').mockResolvedValue({});
+  await expect(createQuoteRequest({...request, allowPhotoReview:true})).rejects.toMatchObject({ code });
+  expect(evidence).toHaveBeenCalledWith(request.userId, 'VISION', 'photo_review', null);
+  expect(evidence.mock.invocationCallOrder[0]).toBeLessThan(safeExternalFetch.mock.invocationCallOrder[0]);
   expect(safeExternalFetch).toHaveBeenCalledTimes(1);
   expect(upload).not.toHaveBeenCalled();
   expect(log).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ stage: 'quote-submission' }) }));

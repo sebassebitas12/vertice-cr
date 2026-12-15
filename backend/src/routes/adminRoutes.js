@@ -395,6 +395,10 @@ const inviteTeamSchema = z.object({
 });
 
 router.use(authenticate);
+const legal = require('../controllers/legalController');
+router.get('/claims', requierePermiso(['admin']), legal.inbox);
+router.post('/claims/:id/answer', requierePermiso(['admin']), csrfProtection, validateUuidParam('id'),
+  validateBody(z.object({ response: z.string().trim().min(10).max(1500) })), legal.answer);
 
 // Rutas de lectura accesibles a admin y auditor (Pantallas 16 y 18)
 router.get(
@@ -580,6 +584,7 @@ router.post(
   csrfProtection,
   validateUuidParam('id'),
   validateBody(quoteModelPreviewSchema),
+  legal.photoPermission,
   adminController.generateQuoteModelPreview
 );
 router.post(

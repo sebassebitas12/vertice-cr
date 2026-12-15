@@ -166,12 +166,12 @@ async function sendPasswordResetEmail({ to, fullName, token }) {
 async function sendAccountDeletionEmail({ to, fullName, legalNote }) {
   const rawName = (fullName || '').split(' ')[0] || 'cliente';
   const safeName = escHtml(rawName);
-  const note = legalNote || 'Conservamos únicamente comprobantes fiscales disociados por obligación contable.';
+  const note = legalNote || 'La baja del perfil no elimina automáticamente pedidos, comprobantes, archivos ni reclamos.';
   const text = `Hola ${rawName},\n\nConfirmamos que tu cuenta en Vértice CR fue dada de baja y anonimizada según la Ley N.° 8968 de Costa Rica.\n${note}\n\nVértice CR · Desamparados, San José`;
   const html = renderVerticeEmail({
     badge: 'Privacidad · Ley 8968',
     title: 'Confirmación de baja de cuenta',
-    introHtml: `<p style="margin:0">Hola ${safeName}, confirmamos que tu solicitud de eliminación fue procesada y tus datos personales quedaron anonimizados conforme a la <strong>Ley N.° 8968</strong> de protección de datos de Costa Rica.</p>`,
+    introHtml: `<p style="margin:0">Hola ${safeName}, confirmamos que tu solicitud de eliminación fue procesada y tu perfil quedó anonimizado.</p>`,
     bodyHtml: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;background:#f9fafb;border:1px solid #e4e4e7;border-left:4px solid #ff6a1f;border-radius:10px"><tr><td style="padding:16px 18px;font-size:14px;line-height:1.6;color:#3f3f46">${escHtml(note)}</td></tr></table>`,
     footerNote: 'Este comprobante confirma el cierre definitivo de tu cuenta en Vértice CR.',
   });

@@ -1,3 +1,4 @@
+import { Claims } from '../../components/LegalControls';
 import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
@@ -224,6 +225,7 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminLayout title="Configuración" headerCenter={headerCenter} headerRight={headerRight}>
+<details className="mb-4"><summary className="cursor-pointer font-bold py-3">Reclamos de clientes</summary><Claims admin /></details>
       {feedback && (
         <div
           role="status"

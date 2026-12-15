@@ -48,6 +48,8 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
 
   beforeAll(async () => {
     clienteSession = await loginAs('cliente@verticecr.app');
+    await clienteSession.agent.post('/api/v1/me/legal').set('X-CSRF-Token', clienteSession.csrfToken)
+      .send({ action: 'accept', acceptPrivacy: true, acceptTerms: true, policyVersion: require('../src/services/legalService').VERSION }).expect(200);
     tallerSession = await loginAs('taller@verticecr.app');
     sampleProduct = await Product3D.findOne({
       where: { slug: 'estuche-beyblade-x-3-slots' },
@@ -125,7 +127,7 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
         fullName: 'Prueba Moderacion',
         email: modEmail,
         password: 'Banana-Verde-Mesa-55!',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(reg.status).toBe(201);
@@ -244,6 +246,9 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
       .set('X-CSRF-Token', clienteSession.csrfToken)
       .set('Idempotency-Key', `hardening-sinpe-${Date.now()}`)
       .field('deliveryMethod', 'RETIRO_TALLER')
+       .field('acceptPurchase', 'true')
+      .field('policyVersion', require('../src/services/legalService').VERSION)
+      .field('expectedTotal', String(Number(sampleProduct.base_price_crc)))
       .field('paymentMethod', 'SINPE')
       .field(
         'items',
@@ -301,7 +306,7 @@ describe('Endurecimiento Hito 1: UUID, Moderación, Reseñas/Q&A, Panel 10/12 y 
         email: arcoEmail,
         password: initialPwd,
         phoneCr: '88112233',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(reg.status).toBe(201);
