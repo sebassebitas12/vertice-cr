@@ -186,7 +186,7 @@ async function uploadImage(provider, buffer, mimeType, filename, config = null) 
   return { path: uploadedPath, orig_name: filename, meta: { _type: 'gradio.FileData' } };
 }
 
-function buildGenerationInputs(provider, imageFile, detail = 'fast') {
+function buildGenerationInputs(provider, imageFile, detail = 'fast', hasCleanCutout = false) {
   const highDetail = detail === 'detailed';
   if (provider.family === 'hunyuan') {
     const steps = highDetail ? provider.stepsDetailed || 40 : provider.stepsFast || 30;
@@ -201,7 +201,7 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast') {
       5.0,
       1234,
       highDetail ? 320 : 256,
-      true,
+      !hasCleanCutout,
       8000,
       false,
     ];
@@ -564,22 +564,21 @@ async function runSingleGradioProvider({
   let uploadBuffer = imageBuffer;
   let uploadMime = mimeType;
   let uploadExt = extension;
+  let hasCleanCutout = false;
 
-  // Hunyuan3D elimina el fondo nativamente dentro de su propio Space (Remove Background = true).
-  // Solo TRELLIS requiere recorte previo RGBA en CPU para evitar que u2net genere placas planas.
-  if (provider.family === 'trellis') {
-    const cleanCutout = await removeImageBackgroundSafe({
-      buffer: imageBuffer,
-      mimeType,
-      filename: 'referencia.' + extension,
-      beforeUpload: checkPermission,
-      preferCpu: true,
-    });
-    if (cleanCutout?.buffer) {
-      uploadBuffer = cleanCutout.buffer;
-      uploadMime = cleanCutout.mime;
-      uploadExt = cleanCutout.ext;
-    }
+  // Recorte profesional con BRIA RMBG-2.0 antes de enviar a 3D: evita que el rembg interno
+  // de Hunyuan3D o u2net de TRELLIS recorte partes del cuerpo en fondos de color parecido.
+  const cleanCutout = await removeImageBackgroundSafe({
+    buffer: imageBuffer,
+    mimeType,
+    filename: 'referencia.' + extension,
+    beforeUpload: checkPermission,
+  });
+  if (cleanCutout?.buffer) {
+    uploadBuffer = cleanCutout.buffer;
+    uploadMime = cleanCutout.mime;
+    uploadExt = cleanCutout.ext;
+    hasCleanCutout = true;
   }
 
   const spaceConfig = await fetchGradioConfig(provider);
@@ -622,17 +621,37 @@ async function runSingleGradioProvider({
     inputForGeneration = processedImage;
   }
 
-  const generateEvent = await postGradioJob(
-    provider,
-    effectiveGenerationEndpoint,
-    buildGenerationInputs(provider, inputForGeneration, detail),
-    { config: spaceConfig, sessionHash }
-  );
-  const modelResult = await awaitGradioJob(provider, generateEvent, {
-    timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
-    config: spaceConfig,
-  });
-  const glbBuffer = await downloadGlb(provider, modelResult, detail, spaceConfig);
+  const runGenerationEndpoint = async (endpointName, effectiveDetail) => {
+    const generateEvent = await postGradioJob(
+      provider,
+      endpointName,
+      buildGenerationInputs(provider, inputForGeneration, effectiveDetail, hasCleanCutout),
+      { config: spaceConfig, sessionHash }
+    );
+    const modelResult = await awaitGradioJob(provider, generateEvent, {
+      timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
+      config: spaceConfig,
+    });
+    return await downloadGlb(provider, modelResult, effectiveDetail, spaceConfig);
+  };
+
+  let glbBuffer;
+  try {
+    glbBuffer = await runGenerationEndpoint(effectiveGenerationEndpoint, detail);
+  } catch (err) {
+    // Si la pasada con textura falla (ej. PyMeshLabException en geometría compleja),
+    // intentar automáticamente solo la malla 3D en el mismo motor.
+    if (
+      detail === 'detailed' &&
+      provider.detailedGenerationEndpoint &&
+      effectiveGenerationEndpoint === provider.detailedGenerationEndpoint &&
+      err?.code === '3D_PROVIDER_FAILED'
+    ) {
+      glbBuffer = await runGenerationEndpoint(provider.generationEndpoint, 'fast');
+    } else {
+      throw err;
+    }
+  }
   return {
     glbBuffer,
     provider,
