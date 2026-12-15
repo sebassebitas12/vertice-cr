@@ -327,7 +327,7 @@ function AppShell() {
       <CookieNotice />
       <ConsentCenter />
       <CartDrawer />
-      <ShopChatbotWidget />
+      {backdropVariant !== 'perfil' && <ShopChatbotWidget />}
       <VoiceReaderOverlay />
       <CartToast />
       <SessionExpiredBanner />

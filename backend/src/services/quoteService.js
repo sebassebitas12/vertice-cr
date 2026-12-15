@@ -280,7 +280,8 @@ async function createQuoteRequest({
     // 3. Persistir solicitud y adjuntos en transacción Sequelize
     let replayed = false;
     const created = await sequelize.transaction(async (transaction) => {
-      await User.findByPk(userId, { attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE });
+      const owner = await User.findByPk(userId, { attributes: ['id', 'is_active'], transaction, lock: transaction.LOCK.UPDATE });
+      if (!owner?.is_active) throw new AppError('Cuenta no disponible', 403, 'ACCOUNT_CLOSED');
       const existing = await findSubmission(transaction);
       if (existing) {
         replayed = true;

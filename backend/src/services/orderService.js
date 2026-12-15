@@ -610,6 +610,8 @@ async function createCheckoutOrder({
 
   try {
     const created = await sequelize.transaction(async (transaction) => {
+      const owner = await User.findByPk(userId, { attributes: ['is_active'], transaction, lock: transaction.LOCK.UPDATE });
+      if (!owner?.is_active) throw new AppError('Cuenta no disponible', 403, 'ACCOUNT_CLOSED');
       const order = await Order.create(
         {
           order_code: orderCode,
