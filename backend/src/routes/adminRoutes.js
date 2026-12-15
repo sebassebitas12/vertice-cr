@@ -146,6 +146,7 @@ const createProductSchema = z.object({
   stockMode: z.enum(['ON_DEMAND', 'STOCK']).optional(),
   stockQty: z.coerce.number().int().min(0).optional(),
   imageUrl: z.string().trim().max(500).optional().nullable(),
+  galleryUrls: z.array(z.string().trim().max(500)).max(8).optional(),
   isFeatured: z.boolean().optional(),
   isPublished: z.boolean().optional(),
 });
@@ -155,8 +156,19 @@ const aiProductDraftSchema = z.object({
   notes: z.string().trim().max(500).optional().default(''),
   instruction: z.string().trim().max(600).optional().default(''),
   imageUrl: z.string().trim().max(500).optional().default(''),
+  galleryUrls: z.array(z.string().trim().max(500)).max(5).optional().default([]),
   imageBase64: z.string().max(6000000).optional().default(''),
   imageMimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
+  imagesBase64: z
+    .array(
+      z.object({
+        base64: z.string().max(4000000),
+        mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
+      })
+    )
+    .max(5)
+    .optional()
+    .default([]),
   currentForm: z.object({
     name: z.string().max(140).optional(),
     sku: z.string().max(40).optional(),

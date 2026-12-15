@@ -9,7 +9,7 @@ const {
 } = require('../models');
 const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
-const { getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
+const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const { getLatestAiUsageByEntity } = require('./aiUsageHistoryService');
 const { validateImageBuffer } = require('../utils/fileValidator');
 const { recordAudit } = require('./auditService');
@@ -294,30 +294,52 @@ function detectColorGroup(raw) {
   return null;
 }
 
+const HARDWARE_QUALIFIERS = [
+  'snapmaker', 'bambu', 'prusa', 'creality', 'ender', 'voron', 'anycubic', 'elegoo', 'artillery',
+  'inoxidable', 'templado', 'endurecido', 'laton', 'brass', 'rubi', 'titanio', 'cobre',
+  'neodimio', 'iman', 'tornillo', 'inserto', 'tuerca', 'hotend', 'extrusor',
+  'm2', 'm3', 'm4', 'm5', '3x6', '3x10', '4x2', '5x2', '6x2', '6x3', '8x3', '10x2',
+];
+
+function extractHardwareQualifiers(raw) {
+  const n = normText(raw).replace(/[×]/g, 'x');
+  const found = new Set();
+  for (const q of HARDWARE_QUALIFIERS) {
+    const re = new RegExp(`(?:^|[^a-z0-9])${q}(?:$|[^a-z0-9])`, 'i');
+    if (re.test(n)) found.add(q);
+  }
+  const dimMatches = n.match(/\b\d{1,2}\s*x\s*\d{1,2}\s*mm\b/g) || [];
+  for (const dm of dimMatches) {
+    found.add(dm.replace(/\s+/g, ''));
+  }
+  return found;
+}
+
 function detectLineSpecs(raw) {
   const n = normText(raw);
   if (
-    /\b(envio|flete|transporte|mensajeria|correos|entrega|domicilio|guante|marcador|lanyard|limpia|alcohol|cinta|herramienta|bolsa|caja\s*envio|empaque|servicio|comision|papeleria)\b/.test(
+    /\b(envio|flete|transporte|mensajeria|correos|entrega|domicilio|guante|marcador|lanyard|limpia|alcohol|cinta|bolsa|caja\s*envio|empaque|servicio|comision|papeleria)\b/.test(
       n
     )
   ) {
     return { isExpense: true, supplyType: null, polymer: null, color: null, hasCarbon: false, hasSilk: false };
   }
 
-  let supplyType = 'FILAMENTO';
-  if (/\b(boquilla|nozzle|mk8|v6|volcano)\b/.test(n)) {
-    supplyType = 'BOQUILLA';
+  const isFilamentText =
+    /\b(filamento|bobina|rollo|pla\+?|petg|asa|abs|tpu|silk|1\.75\s*mm)\b/.test(n) &&
+    !/\b(hotend|boquilla|nozzle|tornillo|inserto|iman|neodimio|cama\s*pei|adhesivo|fijador)\b/.test(n);
+
+  let supplyType = 'REPUESTO';
+  if (isFilamentText) {
+    supplyType = 'FILAMENTO';
   } else if (/\b(cama\s*pei|pei|superficie\s*magnetica|build\s*plate|placa\s*flexible)\b/.test(n)) {
     supplyType = 'CAMA_PEI';
   } else if (/\b(adhesivo|fijador|laca|magigoo|dimafix|pegamento)\b/.test(n)) {
     supplyType = 'ADHESIVO';
-  } else if (
-    /\b(repuesto|extrusor|hotend|termistor|ventilador|correa|rodamiento|ptfe|tubo|sensor|resistencia)\b/.test(
-      n
-    ) &&
-    !/\b(filamento|bobina|pla|petg|asa|abs|tpu)\b/.test(n)
-  ) {
+  } else if (/\b(hotend|extrusor|tornillo|inserto|iman|neodimio|termistor|ventilador|correa|rodamiento|ptfe|tubo|sensor|resistencia)\b/.test(n)) {
     supplyType = 'REPUESTO';
+  } else if (/\b(boquilla|nozzle|mk8|v6|volcano)\b/.test(n)) {
+    supplyType = 'BOQUILLA';
   }
 
   let polymer = null;
@@ -385,7 +407,6 @@ function suggestLineDestination(line, supplies) {
       if (specs.color) {
         return Boolean(sColor && sColor.key === specs.color.key);
       }
-      // Sin color explícito en la factura: no mezclar con un color específico en bodega salvo que tampoco tenga color.
       return !sColor;
     });
 
@@ -395,40 +416,86 @@ function suggestLineDestination(line, supplies) {
     return { action: 'CREATE_SUPPLY', supplyId: null };
   }
 
-  // Boquillas, camas PEI, adhesivos y repuestos: exigir coincidencia de tipo y al menos 2 palabras clave
+  // Boquillas, camas PEI, adhesivos y repuestos: exigir coincidencia estricta de marca/modelo/material/medida y costo razonable
+  const lineQualifiers = extractHardwareQualifiers(combined);
   const lineTokens = normText(line.description || '')
     .split(/[^a-z0-9.]+/)
-    .filter((t) => t.length >= 3 && !['para', 'con', 'por', 'del', 'las', 'los', 'kit'].includes(t));
+    .filter((t) => t.length >= 3 && !['para', 'con', 'por', 'del', 'las', 'los', 'kit', 'promo', 'unidades', 'tamaño', 'tamano', 'opciones', 'impresion'].includes(t));
+  const lineCost = Number(line.unitCostCrc || 0);
 
   let bestSupply = null;
   let bestOverlap = 0;
   for (const s of activeSupplies) {
-    const sType = s.supply_type || s.supplyType || 'FILAMENTO';
-    if (sType !== specs.supplyType) continue;
-    const sNorm = normText(`${s.name || ''} ${s.color_name || s.colorName || ''}`);
+    const sType = s.supply_type || s.supplyType || 'REPUESTO';
+    if (sType === 'FILAMENTO') continue;
+    if (sType !== specs.supplyType && !(specs.supplyType === 'REPUESTO' && sType === 'BOQUILLA' && lineQualifiers.has('hotend'))) {
+      continue;
+    }
+    const sFullText = `${s.name || ''} ${s.color_name || s.colorName || ''} ${s.sku || ''}`;
+    const sQualifiers = extractHardwareQualifiers(sFullText);
+
+    // Si la factura trae una marca, modelo, material o medida específica (ej. snapmaker, inoxidable, templado, 3x6) que NO está en el insumo de bodega, NO vincular.
+    let qualifierMismatch = false;
+    for (const q of lineQualifiers) {
+      if (!sQualifiers.has(q)) {
+        qualifierMismatch = true;
+        break;
+      }
+    }
+    if (qualifierMismatch) continue;
+
+    // Si la diferencia de costo unitario es superior a 2.2x, son productos distintos
+    const sCost = Number(s.cost_crc || s.costCrc || 0);
+    if (lineCost > 0 && sCost > 0 && (lineCost > sCost * 2.2 || lineCost < sCost * 0.4)) {
+      continue;
+    }
+
+    const sNorm = normText(sFullText);
     const overlap = lineTokens.filter((tok) => sNorm.includes(tok)).length;
     if (overlap > bestOverlap) {
       bestOverlap = overlap;
       bestSupply = s;
     }
   }
-  if (bestSupply && bestOverlap >= 2) {
+  if (bestSupply && bestOverlap >= 3) {
     return { action: 'LINK_SUPPLY', supplyId: bestSupply.id };
   }
 
   return { action: 'CREATE_SUPPLY', supplyId: null };
 }
 
+function extractColorVariantLabel(rawDesc, fallbackColor) {
+  const afterColon = String(rawDesc || '').match(/(?:Pritonic\s*\d{4}|Color|Variante)\s*:\s*([^-\n]+?)(?:\s+Promo\s*:|$)/i);
+  if (afterColon) {
+    const cleaned = afterColon[1].replace(/\s*-\s*3dpaintcr.*$/i, '').trim();
+    if (cleaned.length >= 2 && cleaned.length <= 36) return cleaned;
+  }
+  return fallbackColor || null;
+}
+
 function buildCleanSupplyFromInvoiceLine(item, seqIndex = 1) {
   const rawDesc = String(item.description || 'Insumo nuevo').trim();
   const specs = detectLineSpecs(`${item.sku || ''} ${rawDesc}`);
-  const supplyType = specs.supplyType || 'FILAMENTO';
+  const supplyType = specs.supplyType || 'REPUESTO';
   const polymer = supplyType === 'FILAMENTO' ? (specs.polymer || 'PLA+') : null;
-  const colorLabel = specs.color ? specs.color.label : null;
-  const brandMatch = rawDesc.match(/\b(Pritonic|Polymaker|eSUN|Bambu|Creality|Sunlu|Elegoo|Hatchbox)\b/i);
+  const colorLabel =
+    supplyType === 'FILAMENTO'
+      ? extractColorVariantLabel(rawDesc, specs.color ? specs.color.label : null)
+      : null;
+  const brandMatch = rawDesc.match(/\b(Pritonic|Polymaker|eSUN|Bambu|Creality|Sunlu|Elegoo|Hatchbox|Snapmaker)\b/i);
   const brand = brandMatch ? brandMatch[1] : '';
 
-  let cleanName = rawDesc.slice(0, 140);
+  let cleanName = rawDesc
+    .replace(/\s*Promo\s*:\s*\d+\s*-\s*3dpaintcr/gi, '')
+    .replace(/\s*-\s*3dpaintcr\b/gi, '')
+    .replace(/\s*Tamaño\s+de\s+boquilla\s*$/i, '')
+    .replace(/\s*Alta\s+Potencia\s+para\s+Impresi[oó]n\s*3D,\s*Manualidades\s+y\s+Proyectos\s+DIY\s*/gi, ' ')
+    .replace(/\s*-\s*100\s+unidades\s*-\s*/gi, ' (100 uds.) ')
+    .replace(/\s*Tamaño\s*:\s*/gi, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 140);
+
   if (supplyType === 'FILAMENTO' && polymer) {
     const mod = specs.hasCarbon ? ' CF' : specs.hasSilk ? ' Silk' : '';
     const weightMatch = rawDesc.match(/\b(\d+(?:[.,]\d+)?\s*(?:kg|g))\b/i);
@@ -1067,7 +1134,7 @@ async function assistSupplierInvoiceWithElena({
     }));
   }
 
-  // Soporte LLM (Gemini) para instrucciones específicas de línea o ajustes complejos
+  // Soporte LLM (DeepSeek primario con respaldo Gemini) para razonar y auditar la factura con tokens reales
   let providerModel = 'deterministic-elena-invoice-assistant';
   let tokensIn = 0;
   let tokensOut = 0;
@@ -1085,116 +1152,167 @@ async function assistSupplierInvoiceWithElena({
     isMonthlyAiBudgetAvailable(),
   ]);
 
-  if (env.geminiApiKey && aiActive && budgetOk && cleanInst.length >= 3) {
-    try {
-      const modelName = env.geminiModel;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelName
-      )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-      const prompt = [
-        'Sos Elena (AG-04), especialista contable y de bodega de Vértice CR (Costa Rica).',
-        'Revisá las líneas de esta factura de proveedor y aplicá la instrucción del operador.',
-        'Regla crítica de inventario: NUNCA vinculés un filamento de un color (ej. Rosado, Blanco, Azul) a un insumo en bodega de otro color (ej. Negro Mate). Si el color o variante exacta NO existe en "activeSupplies", la acción DEBE ser "CREATE_SUPPLY" con supplyId null.',
-        'Si una línea es envío, flete, transporte, comisión o consumible de oficina, su acción debe ser "EXPENSE_ONLY" con supplyId null.',
-        `Factura: Proveedor "${inv.supplier_name}", Número "${inv.invoice_number || 'S/N'}", Moneda ${inv.currency}, Subtotal ₡${Number(inv.subtotal_crc)}, IVA ₡${Number(inv.tax_crc)}, Total ₡${Number(inv.total_crc)}.`,
-        `Líneas actuales (después de pre-chequeo): ${JSON.stringify(
-          nextItems.map((it) => ({
-            index: it.index,
-            sku: it.sku,
-            description: it.description,
-            qty: it.qty,
-            unitCostCrc: it.unitCostCrc,
-            action: it.action,
-            supplyId: it.supplyId,
-          }))
-        )}`,
-        `Insumos activos en bodega (activeSupplies): ${JSON.stringify(
-          supplies.map((s) => ({
-            id: s.id,
-            sku: s.sku,
-            name: s.name,
-            supplyType: s.supply_type,
-            polymer: s.polymer,
-            colorName: s.color_name,
-            stockQty: Number(s.stock_qty),
-          }))
-        )}`,
-        `Instrucción del operador: "${cleanInst}"`,
-        'Devolvé EXCLUSIVAMENTE JSON válido con esta estructura:',
-        '{"reply":"Explicación clara en español costarricense (sin emojis) de lo corregido y verificado.","updates":[{"index":0,"description":"opcional","qty":1,"unitCostCrc":9072,"action":"LINK_SUPPLY|CREATE_SUPPLY|EXPENSE_ONLY","supplyId":"uuid-o-null"}]}',
-      ].join('\n');
+  const canCallLlm = aiActive && budgetOk && (Boolean(env.deepseekApiKey) || Boolean(env.geminiApiKey));
+  if (canCallLlm) {
+    const prompt = [
+      'Sos Elena (AG-04), especialista contable y de bodega de Vértice CR (Costa Rica).',
+      'Revisá las líneas de esta factura de proveedor y aplicá la instrucción del operador.',
+      'Reglas críticas de inventario:',
+      '1. NUNCA vinculés un filamento de un color (ej. Rosado, Blanco, Pure Gold, Luxury Gold) a un insumo de otro color (ej. Negro Mate).',
+      '2. NUNCA vinculés un repuesto de marca/material distinto (ej. Hotend Snapmaker U1 de Acero Inoxidable/Templado) a un kit genérico de Latón.',
+      '3. Tornillos, insertos M3 e imanes de neodimio son repuestos/insumos nuevos (CREATE_SUPPLY), nunca filamento.',
+      '4. Si una línea es envío, flete, transporte o comisión, usá "EXPENSE_ONLY" con supplyId null.',
+      `Factura: Proveedor "${inv.supplier_name}", Número "${inv.invoice_number || 'S/N'}", Moneda ${inv.currency}, Subtotal ₡${Number(inv.subtotal_crc)}, Descuento ₡${Number(inv.discount_crc || 0)}, IVA ₡${Number(inv.tax_crc)}, Total ₡${Number(inv.total_crc)}.`,
+      `Líneas actuales (pre-evaluadas): ${JSON.stringify(
+        nextItems.map((it) => ({
+          index: it.index,
+          sku: it.sku,
+          description: it.description,
+          qty: it.qty,
+          unitCostCrc: it.unitCostCrc,
+          action: it.action,
+          supplyId: it.supplyId,
+        }))
+      )}`,
+      `Insumos activos en bodega: ${JSON.stringify(
+        supplies.slice(0, 40).map((s) => ({
+          id: s.id,
+          name: s.name,
+          type: s.supply_type,
+          polymer: s.polymer,
+          color: s.color_name,
+          costCrc: Number(s.cost_crc || 0),
+        }))
+      )}`,
+      `Instrucción del operador: "${cleanInst || 'Auditá los vínculos por polímero, color y modelo, y verificá que los montos cuadren.'}"`,
+      'Devolvé EXCLUSIVAMENTE JSON válido:',
+      '{"reply":"Explicación clara en español costarricense (sin emojis) de lo revisado y corregido.","updates":[{"index":0,"description":"opcional","qty":1,"unitCostCrc":9072,"action":"LINK_SUPPLY|CREATE_SUPPLY|EXPENSE_ONLY","supplyId":"uuid-o-null"}]}',
+    ].join('\n');
 
-      const res = await safeExternalFetch(
-        url,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.15,
-              responseMimeType: 'application/json',
+    let parsedObj = null;
+
+    if (env.deepseekApiKey) {
+      try {
+        const dsRes = await safeExternalFetch(
+          'https://api.deepseek.com/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${env.deepseekApiKey}`,
             },
-          }),
-        },
-        ELENA_TIMEOUT_MS
-      );
+            body: JSON.stringify({
+              model: env.deepseekModel,
+              temperature: 0.15,
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: 'Sos Elena (AG-04). Respondé únicamente JSON válido.' },
+                { role: 'user', content: prompt },
+              ],
+            }),
+          },
+          ELENA_TIMEOUT_MS
+        );
+        if (dsRes.ok) {
+          const data = await dsRes.json();
+          ({ tokensIn, tokensOut, usageAvailable } = getDeepseekTokens(data));
+          providerModel = data.model || env.deepseekModel;
+          costUsd = (tokensIn * 0.14 + tokensOut * 0.28) / 1_000_000;
+          const raw = String(data?.choices?.[0]?.message?.content || '').trim();
+          parsedObj = tryParseJsonBlock(raw);
+        }
+      } catch {
+        // Respaldo con Gemini abajo.
+      }
+    }
 
-      if (res.ok) {
-        const data = await res.json();
-        ({ tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data));
-        providerModel = data.modelVersion || modelName;
-        costUsd = (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000;
-        const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
-        const obj = tryParseJsonBlock(raw);
-        if (obj && typeof obj === 'object') {
-          if (typeof obj.reply === 'string' && obj.reply.trim().length >= 6) {
-            llmReply = obj.reply.trim().slice(0, 700);
+    if (!parsedObj && env.geminiApiKey) {
+      try {
+        const modelName = env.geminiModel;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName
+        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+        const gRes = await safeExternalFetch(
+          url,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.15 },
+            }),
+          },
+          ELENA_TIMEOUT_MS
+        );
+        if (gRes.ok) {
+          const data = await gRes.json();
+          ({ tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data));
+          providerModel = data.modelVersion || modelName;
+          costUsd = (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000;
+          const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+          parsedObj = tryParseJsonBlock(raw);
+        }
+      } catch {
+        // Conserva el resultado determinístico.
+      }
+    }
+
+    if (parsedObj && typeof parsedObj === 'object') {
+      if (typeof parsedObj.reply === 'string' && parsedObj.reply.trim().length >= 6) {
+        llmReply = parsedObj.reply.trim().slice(0, 700);
+      }
+      if (Array.isArray(parsedObj.updates)) {
+        for (const u of parsedObj.updates) {
+          const idx = Number(u?.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= nextItems.length) continue;
+          const target = { ...nextItems[idx] };
+          if (typeof u.description === 'string' && u.description.trim().length >= 2) {
+            target.description = u.description.trim().slice(0, 160);
           }
-          if (Array.isArray(obj.updates)) {
-            for (const u of obj.updates) {
-              const idx = Number(u?.index);
-              if (!Number.isInteger(idx) || idx < 0 || idx >= nextItems.length) continue;
-              const target = { ...nextItems[idx] };
-              if (typeof u.description === 'string' && u.description.trim().length >= 2) {
-                target.description = u.description.trim().slice(0, 160);
-              }
-              if (u.qty !== undefined && Number.isFinite(Number(u.qty))) {
-                target.qty = Math.max(1, Math.round(Number(u.qty)));
-              }
-              if (u.unitCostCrc !== undefined && Number.isFinite(Number(u.unitCostCrc))) {
-                target.unitCostCrc = Math.max(0, Math.round(Number(u.unitCostCrc)));
-              }
-              if (['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY'].includes(u.action)) {
-                if (u.action === 'LINK_SUPPLY' && u.supplyId && supplyById.has(u.supplyId)) {
-                  // Guardrail de seguridad: verificar que el LLM no haya vinculado colores incompatibles
-                  const chosenSupply = supplyById.get(u.supplyId);
-                  const lineColor = detectColorGroup(`${target.sku} ${target.description}`);
-                  const supColor = detectColorGroup(`${chosenSupply.color_name || ''} ${chosenSupply.name || ''}`);
-                  if (lineColor && (!supColor || lineColor.key !== supColor.key)) {
-                    target.action = 'CREATE_SUPPLY';
-                    target.supplyId = null;
-                  } else {
-                    target.action = 'LINK_SUPPLY';
-                    target.supplyId = u.supplyId;
-                  }
-                } else if (u.action === 'EXPENSE_ONLY') {
-                  target.action = 'EXPENSE_ONLY';
-                  target.supplyId = null;
-                } else {
-                  target.action = 'CREATE_SUPPLY';
-                  target.supplyId = null;
+          if (u.qty !== undefined && Number.isFinite(Number(u.qty))) {
+            target.qty = Math.max(1, Math.round(Number(u.qty)));
+          }
+          if (u.unitCostCrc !== undefined && Number.isFinite(Number(u.unitCostCrc))) {
+            target.unitCostCrc = Math.max(0, Math.round(Number(u.unitCostCrc)));
+          }
+          if (['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY'].includes(u.action)) {
+            if (u.action === 'LINK_SUPPLY' && u.supplyId && supplyById.has(u.supplyId)) {
+              const chosenSupply = supplyById.get(u.supplyId);
+              const lineSpecs = detectLineSpecs(`${target.sku} ${target.description}`);
+              const supFull = `${chosenSupply.name || ''} ${chosenSupply.color_name || ''} ${chosenSupply.sku || ''}`;
+              const supColor = detectColorGroup(supFull);
+              const lineQuals = extractHardwareQualifiers(`${target.sku} ${target.description}`);
+              const supQuals = extractHardwareQualifiers(supFull);
+              let qualMismatch = false;
+              for (const q of lineQuals) {
+                if (!supQuals.has(q)) {
+                  qualMismatch = true;
+                  break;
                 }
               }
-              target.lineTotalCrc = target.qty * target.unitCostCrc;
-              nextItems[idx] = target;
+              if (
+                (lineSpecs.color && (!supColor || lineSpecs.color.key !== supColor.key)) ||
+                (lineSpecs.supplyType !== 'FILAMENTO' && qualMismatch)
+              ) {
+                target.action = 'CREATE_SUPPLY';
+                target.supplyId = null;
+              } else {
+                target.action = 'LINK_SUPPLY';
+                target.supplyId = u.supplyId;
+              }
+            } else if (u.action === 'EXPENSE_ONLY') {
+              target.action = 'EXPENSE_ONLY';
+              target.supplyId = null;
+            } else {
+              target.action = 'CREATE_SUPPLY';
+              target.supplyId = null;
             }
           }
-          usedLlm = true;
+          target.lineTotalCrc = target.qty * target.unitCostCrc;
+          nextItems[idx] = target;
         }
       }
-    } catch {
-      // Conserva el re-emparejamiento inteligente determinístico.
+      usedLlm = true;
     }
   }
 

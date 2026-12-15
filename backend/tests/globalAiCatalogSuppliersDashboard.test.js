@@ -69,7 +69,74 @@ describe('Proveedores y facturas Pritonic (#9747 y #9769) + Elena IA (AG-04)', (
       stock_qty: 0,
       is_active: false, // Archivado: nunca debe vincularse
     },
+    {
+      id: '55555555-5555-4555-8555-555555555555',
+      sku: 'REP-HOTEND-LATON',
+      name: 'Kit Hotend y Boquilla de Latón 0.4 mm para Impresora 3D',
+      supply_type: 'REPUESTO',
+      polymer: null,
+      color_name: 'Latón 0.4 mm',
+      cost_crc: 6200,
+      stock_qty: 4,
+      is_active: true,
+    },
   ];
+
+  test('no vincula Hotend Snapmaker U1 de acero a Kit Hotend de Latón y clasifica tornillos e imanes como REPUESTO (nunca FILAMENTO)', () => {
+    const lineSnapmaker = {
+      sku: '22036-789',
+      description: 'Hotend Snapmaker U1 - Boquillas de Acero Inoxidable y Acero Templado opciones de 0.2, 0.4, 0.6 y 0.8 mm Tamaño de boquilla',
+      unitCostCrc: 24831,
+    };
+    const lineTornillos = {
+      sku: 'BK8374S',
+      description: 'Kit de Tornillos e Insertos Roscados M3 - 200 Unidades Promo: 3 - 3dpaintcr',
+      unitCostCrc: 4730,
+    };
+    const lineImanes = {
+      sku: 'BK0982-782',
+      description: 'Imanes de Neodimio - 100 unidades- Alta Potencia para Impresión 3D, Manualidades y Proyectos DIY Tamaño: 3×6 mm Promo: 3 - 3dpaintcr',
+      unitCostCrc: 7890,
+    };
+    const linePureGold = {
+      sku: 'P1869454012155076-795',
+      description: 'Filamento PLA Silk Pritonic 1.75 mm 1 kg - Acabado Sedoso para Impresión 3D Pritonic 2026: Pure Gold Promo: 3 - 3dpaintcr',
+      unitCostCrc: 9861,
+    };
+
+    expect(suggestLineDestination(lineSnapmaker, catalogSupplies)).toEqual({
+      action: 'CREATE_SUPPLY',
+      supplyId: null,
+    });
+    expect(suggestLineDestination(lineTornillos, catalogSupplies)).toEqual({
+      action: 'CREATE_SUPPLY',
+      supplyId: null,
+    });
+    expect(suggestLineDestination(lineImanes, catalogSupplies)).toEqual({
+      action: 'CREATE_SUPPLY',
+      supplyId: null,
+    });
+
+    const cleanSnap = buildCleanSupplyFromInvoiceLine(lineSnapmaker, 4);
+    expect(cleanSnap.supply_type).toBe('REPUESTO');
+    expect(cleanSnap.polymer).toBeNull();
+
+    const cleanTornillos = buildCleanSupplyFromInvoiceLine(lineTornillos, 8);
+    expect(cleanTornillos.supply_type).toBe('REPUESTO');
+    expect(cleanTornillos.polymer).toBeNull();
+    expect(cleanTornillos.name).not.toContain('3dpaintcr');
+
+    const cleanImanes = buildCleanSupplyFromInvoiceLine(lineImanes, 9);
+    expect(cleanImanes.supply_type).toBe('REPUESTO');
+    expect(cleanImanes.polymer).toBeNull();
+    expect(cleanImanes.name).toContain('3×6 mm');
+
+    const cleanGold = buildCleanSupplyFromInvoiceLine(linePureGold, 6);
+    expect(cleanGold.supply_type).toBe('FILAMENTO');
+    expect(cleanGold.polymer).toBe('PLA+');
+    expect(cleanGold.color_name).toBe('Pure Gold');
+    expect(cleanGold.name).toBe('Filamento PLA+ Silk Pure Gold 1 kg (Pritonic)');
+  });
 
   test('no mezcla colores distintos en PLA+ Negro Mate ni vincula a insumos archivados', () => {
     const lineRosado = {

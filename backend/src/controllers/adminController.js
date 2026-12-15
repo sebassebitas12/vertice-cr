@@ -398,8 +398,10 @@ async function generateProductAiDraft(req, res, next) {
       notes: req.body.notes || '',
       instruction: req.body.instruction || '',
       imageUrl: req.body.imageUrl || '',
+      galleryUrls: Array.isArray(req.body.galleryUrls) ? req.body.galleryUrls : [],
       imageBase64: req.body.imageBase64 || '',
       imageMimeType: req.body.imageMimeType,
+      imagesBase64: Array.isArray(req.body.imagesBase64) ? req.body.imagesBase64 : [],
       currentForm: req.body.currentForm || {},
       ...actorCtx(req),
     });

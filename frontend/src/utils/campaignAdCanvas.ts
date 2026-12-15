@@ -8,6 +8,7 @@ const EXPORT_SIZES: Record<CampaignImageRatio, { width: number; height: number }
 
 export type CampaignAdLayoutMode = 'hero' | 'showcase';
 export type CampaignAdPhotoFit = 'cover' | 'contain';
+export type CampaignAdPhotoEnhance = 'enhanced' | 'natural';
 
 interface CampaignAdProductPhoto {
   url: string;
@@ -25,6 +26,7 @@ interface CampaignAdArtworkInput {
   couponBadge?: string | null;
   layoutMode?: CampaignAdLayoutMode;
   photoFit?: CampaignAdPhotoFit;
+  photoEnhance?: CampaignAdPhotoEnhance;
 }
 
 async function loadBitmap(url: string): Promise<ImageBitmap> {
@@ -141,7 +143,8 @@ function drawFramedPhoto(
   radius: number,
   scale: number,
   fit: CampaignAdPhotoFit,
-  accentBorder = false
+  accentBorder = false,
+  photoEnhance: CampaignAdPhotoEnhance = 'enhanced'
 ) {
   context.save();
   context.shadowColor = 'rgba(0, 0, 0, 0.62)';
@@ -155,19 +158,23 @@ function drawFramedPhoto(
   context.save();
   roundedRect(context, x, y, width, height, radius);
   context.clip();
+  if (photoEnhance === 'enhanced') {
+    context.filter = 'brightness(1.1) contrast(1.08) saturate(1.1)';
+  }
   drawFittedImage(context, image, x, y, width, height, fit, 14 * scale);
+  context.filter = 'none';
 
-  // Sutil viñeta interior para integrar bordes oscuros con elegancia
-  const innerShade = context.createLinearGradient(0, y + height * 0.72, 0, y + height);
+  // Degradado suave inferior para fundir fotos de taller oscuras con el bloque tipográfico
+  const innerShade = context.createLinearGradient(0, y + height * 0.68, 0, y + height);
   innerShade.addColorStop(0, 'rgba(22, 22, 24, 0)');
-  innerShade.addColorStop(1, 'rgba(22, 22, 24, 0.28)');
+  innerShade.addColorStop(1, 'rgba(22, 22, 24, 0.36)');
   context.fillStyle = innerShade;
-  context.fillRect(x, y + height * 0.72, width, height * 0.28);
+  context.fillRect(x, y + height * 0.68, width, height * 0.32);
   context.restore();
 
   context.strokeStyle = accentBorder
-    ? 'rgba(255, 106, 31, 0.42)'
-    : 'rgba(255, 255, 255, 0.22)';
+    ? 'rgba(255, 106, 31, 0.45)'
+    : 'rgba(255, 255, 255, 0.24)';
   context.lineWidth = (accentBorder ? 2.2 : 1.8) * scale;
   roundedRect(context, x, y, width, height, radius);
   context.stroke();
@@ -181,7 +188,8 @@ function drawProductShowcase(
   aspectRatio: CampaignImageRatio,
   scale: number,
   layoutMode: CampaignAdLayoutMode,
-  photoFit: CampaignAdPhotoFit
+  photoFit: CampaignAdPhotoFit,
+  photoEnhance: CampaignAdPhotoEnhance
 ) {
   if (!images.length) return;
 
@@ -195,8 +203,8 @@ function drawProductShowcase(
   const cx = width / 2;
   const cy = topY + stageHeight * 0.48;
   const glow = context.createRadialGradient(cx, cy, 30 * scale, cx, cy, stageWidth * 0.62);
-  glow.addColorStop(0, 'rgba(255, 106, 31, 0.22)');
-  glow.addColorStop(0.55, 'rgba(255, 106, 31, 0.06)');
+  glow.addColorStop(0, 'rgba(255, 106, 31, 0.24)');
+  glow.addColorStop(0.55, 'rgba(255, 106, 31, 0.08)');
   glow.addColorStop(1, 'rgba(255, 106, 31, 0)');
   context.fillStyle = glow;
   context.fillRect(0, Math.max(0, topY - 60 * scale), width, stageHeight + 120 * scale);
@@ -214,7 +222,8 @@ function drawProductShowcase(
     24 * scale,
     scale,
     photoFit,
-    true
+    true,
+    photoEnhance
   );
 
   if (detailImages.length > 0) {
@@ -236,7 +245,8 @@ function drawProductShowcase(
         16 * scale,
         scale,
         'cover',
-        false
+        false,
+        photoEnhance
       );
     });
   }
@@ -250,6 +260,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   }
   const layoutMode: CampaignAdLayoutMode = input.layoutMode || 'hero';
   const photoFit: CampaignAdPhotoFit = input.photoFit || 'cover';
+  const photoEnhance: CampaignAdPhotoEnhance = input.photoEnhance || 'enhanced';
 
   const [image, logo, ...productImages] = await Promise.all([
     loadBitmap(input.imageUrl),
@@ -331,7 +342,8 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
       input.aspectRatio,
       scale,
       layoutMode,
-      photoFit
+      photoFit,
+      photoEnhance
     );
 
     const textBlockTop =
