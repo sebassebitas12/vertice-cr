@@ -79,6 +79,12 @@ const Supply = sequelize.define(
       allowNull: false,
       defaultValue: true,
     },
+    usage_scope: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: 'VENTA_Y_TALLER',
+      validate: { isIn: [['VENTA_Y_TALLER', 'SOLO_TALLER']] },
+    },
   },
   {
     tableName: 'supplies',

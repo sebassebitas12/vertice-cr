@@ -402,6 +402,7 @@ export default function AdminSuppliersPage() {
       sku: `${(item.sku || `INS-${idx + 1}`).replace(/[^a-zA-Z0-9-]+/g, '-').toUpperCase().slice(0, 24)}-${idx + 1}`,
       supplyType,
       polymer,
+      usageScope: 'SOLO_TALLER',
       colorName: '',
       priceCrc: Math.ceil((unitCost * 1.45) / 100) * 100,
       minStock: 3,
@@ -416,12 +417,14 @@ export default function AdminSuppliersPage() {
         if (nextValue === 'EXPENSE_ONLY') {
           return { ...item, action: 'EXPENSE_ONLY', supplyId: null, newSupplyDraft: null };
         }
-        if (nextValue === 'CREATE_SUPPLY') {
+        if (nextValue === 'CREATE_SUPPLY' || nextValue === 'CREATE_SUPPLY_WORKSHOP' || nextValue === 'CREATE_SUPPLY_STORE') {
+          const scope = nextValue === 'CREATE_SUPPLY_STORE' ? 'VENTA_Y_TALLER' : 'SOLO_TALLER';
+          const baseDraft = item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx);
           return {
             ...item,
             action: 'CREATE_SUPPLY',
             supplyId: null,
-            newSupplyDraft: item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx),
+            newSupplyDraft: { ...baseDraft, usageScope: scope },
           };
         }
         return { ...item, action: 'LINK_SUPPLY', supplyId: nextValue, newSupplyDraft: null };
@@ -572,10 +575,11 @@ export default function AdminSuppliersPage() {
   const destinationOptions = useMemo(
     () => [
       { value: 'EXPENSE_ONLY', label: 'Solo gasto de taller (sin sumar stock)' },
-      { value: 'CREATE_SUPPLY', label: '+ Crear nuevo insumo en bodega' },
+      { value: 'CREATE_SUPPLY_WORKSHOP', label: '+ Crear insumo · Solo uso interno taller (oculto en tienda)' },
+      { value: 'CREATE_SUPPLY_STORE', label: '+ Crear insumo · Publicar en tienda y taller' },
       ...activeSupplies.map((s) => ({
         value: s.id,
-        label: `Vincular: ${s.name} (${s.stockQty} uds.)`,
+        label: `Vincular: ${s.name} (${s.stockQty} uds.${s.usageScope === 'SOLO_TALLER' ? ' · Solo taller' : ''})`,
       })),
     ],
     [activeSupplies]
@@ -1066,6 +1070,10 @@ export default function AdminSuppliersPage() {
                     const currentVal =
                       item.action === 'LINK_SUPPLY' && item.supplyId
                         ? item.supplyId
+                        : item.action === 'CREATE_SUPPLY'
+                        ? item.newSupplyDraft?.usageScope === 'VENTA_Y_TALLER'
+                          ? 'CREATE_SUPPLY_STORE'
+                          : 'CREATE_SUPPLY_WORKSHOP'
                         : item.action;
                     return (
                       <div
@@ -1142,13 +1150,38 @@ export default function AdminSuppliersPage() {
                               const draft = item.newSupplyDraft || buildFallbackNewSupplyDraft(item, idx);
                               return (
                                 <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--bg-surface)]/90 p-3 space-y-2">
-                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
                                       Ficha limpia que se creará en bodega (editable)
                                     </span>
-                                    <span className="text-[10px] text-[var(--text-muted)]">
-                                      No usará el texto largo de la factura
-                                    </span>
+                                    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] p-0.5 text-[10px]">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleNewSupplyDraftChange(idx, { usageScope: 'SOLO_TALLER' })
+                                        }
+                                        className={`rounded-full px-2.5 py-0.5 font-semibold transition cursor-pointer ${
+                                          (draft.usageScope || 'SOLO_TALLER') === 'SOLO_TALLER'
+                                            ? 'bg-[var(--accent)] text-white'
+                                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                      >
+                                        Solo taller (oculto en tienda)
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleNewSupplyDraftChange(idx, { usageScope: 'VENTA_Y_TALLER' })
+                                        }
+                                        className={`rounded-full px-2.5 py-0.5 font-semibold transition cursor-pointer ${
+                                          draft.usageScope === 'VENTA_Y_TALLER'
+                                            ? 'bg-[var(--status-ok)] text-white'
+                                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                      >
+                                        Tienda y taller
+                                      </button>
+                                    </div>
                                   </div>
                                   <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px]">
                                     <div>

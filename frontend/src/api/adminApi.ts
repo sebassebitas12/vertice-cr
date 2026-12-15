@@ -216,6 +216,8 @@ export interface QuoteCalcPayload {
   clientNote?: string;
 }
 
+export type SupplyUsageScope = 'VENTA_Y_TALLER' | 'SOLO_TALLER';
+
 export interface AdminSupply {
   id: string;
   sku: string;
@@ -230,6 +232,7 @@ export interface AdminSupply {
   minStock: number;
   imageUrl?: string | null;
   isActive: boolean;
+  usageScope?: SupplyUsageScope;
 }
 
 export interface AdminSuppliesResponse {
@@ -733,6 +736,7 @@ export function createAdminSupply(payload: {
   stockQty?: number;
   minStock?: number;
   imageUrl?: string | null;
+  usageScope?: SupplyUsageScope;
 }) {
   return apiRequest<{ supply: AdminSupply }>('/admin/supplies', {
     method: 'POST',
@@ -753,6 +757,7 @@ export function updateAdminSupply(
     colorName?: string | null;
     imageUrl?: string | null;
     isActive?: boolean;
+    usageScope?: SupplyUsageScope;
   }
 ) {
   return apiRequest<{ supply: AdminSupply }>(`/admin/supplies/${supplyId}`, {
@@ -906,6 +911,7 @@ export interface SupplierNewSupplyDraft {
   sku: string;
   supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
   polymer: FdmPolymer | null;
+  usageScope?: SupplyUsageScope;
   colorName: string;
   priceCrc: number;
   minStock: number;
