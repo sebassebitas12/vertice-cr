@@ -29,6 +29,7 @@ const PROVIDERS = {
     kind: 'gradio',
     model: 'tencent/Hunyuan3D-2',
     baseUrl: 'https://tencent-hunyuan3d-2.hf.space',
+    apiPrefix: '',
     preprocessEndpoint: null,
     generationEndpoint: 'shape_generation',
     detailedGenerationEndpoint: 'generation_all',
@@ -40,6 +41,7 @@ const PROVIDERS = {
     kind: 'gradio',
     model: 'microsoft/TRELLIS.2',
     baseUrl: 'https://microsoft-trellis-2.hf.space',
+    apiPrefix: '/gradio_api',
     preprocessEndpoint: 'preprocess_image',
     generationEndpoint: 'generate_glb',
     quotaSeconds: 240,
@@ -49,6 +51,7 @@ const PROVIDERS = {
     kind: 'gradio',
     model: 'trellis-community/TRELLIS',
     baseUrl: 'https://trellis-community-trellis.hf.space',
+    apiPrefix: '/gradio_api',
     preprocessEndpoint: 'preprocess_image',
     generationEndpoint: 'generate_and_extract_glb',
     quotaSeconds: 120,
@@ -116,10 +119,18 @@ async function fetchProvider(url, options, timeoutMs, providerModel) {
   }
 }
 
-async function uploadImage(provider, buffer, mimeType, filename) {
+function resolveApiPrefix(provider, config) {
+  if (typeof config?.api_prefix === 'string') {
+    return config.api_prefix.replace(/\/+$/, '');
+  }
+  return typeof provider.apiPrefix === 'string' ? provider.apiPrefix.replace(/\/+$/, '') : '/gradio_api';
+}
+
+async function uploadImage(provider, buffer, mimeType, filename, config = null) {
+  const apiPrefix = resolveApiPrefix(provider, config);
   const multipart = makeMultipartFile(buffer, filename, mimeType);
   const response = await fetchProvider(
-    `${provider.baseUrl}/gradio_api/upload`,
+    `${provider.baseUrl}${apiPrefix}/upload`,
     {
       method: 'POST',
       headers: {
@@ -226,10 +237,11 @@ function resolveFunctionIdFromConfig(config, endpoint, required = true) {
 
 async function postGradioJob(provider, endpoint, data, options = {}) {
   const config = options.config || (await fetchGradioConfig(provider));
+  const apiPrefix = resolveApiPrefix(provider, config);
   const functionId = resolveFunctionIdFromConfig(config, endpoint, true);
   const sessionHash = options.sessionHash || crypto.randomUUID().replace(/-/g, '');
   const response = await fetchProvider(
-    provider.baseUrl + '/gradio_api/queue/join',
+    provider.baseUrl + apiPrefix + '/queue/join',
     {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -302,10 +314,11 @@ function parseEventStream(raw) {
 }
 
 async function awaitGradioJob(provider, sessionHash, options = {}) {
+  const apiPrefix = resolveApiPrefix(provider, options.config);
   const timeoutMs = Number(options.timeoutMs || provider.quotaSeconds * 1000 + 90000);
   const deadline = Date.now() + timeoutMs;
   const response = await fetchProvider(
-    provider.baseUrl + "/gradio_api/queue/data?session_hash=" + encodeURIComponent(sessionHash),
+    provider.baseUrl + apiPrefix + "/queue/data?session_hash=" + encodeURIComponent(sessionHash),
     { headers: authHeaders() },
     timeoutMs,
     provider.model
@@ -371,11 +384,12 @@ function findFileResult(value) {
   return null;
 }
 
-function getOutputUrl(provider, result) {
+function getOutputUrl(provider, result, config = null) {
+  const apiPrefix = resolveApiPrefix(provider, config);
   const file = findFileResult(result);
   if (!file) throw new AppError('La respuesta del proveedor no incluye archivo GLB.', 502, '3D_OUTPUT_MISSING');
   const rawUrl = typeof file === 'string' ? file : file.url;
-  if (rawUrl && (/^https:\/\//i.test(rawUrl) || rawUrl.startsWith('/gradio_api/file='))) {
+  if (rawUrl && (/^https:\/\//i.test(rawUrl) || rawUrl.startsWith('/gradio_api/file=') || rawUrl.startsWith('/file='))) {
     const url = new URL(rawUrl, provider.baseUrl);
     if (url.protocol !== 'https:' || url.hostname !== new URL(provider.baseUrl).hostname) {
       throw new AppError('El proveedor devolvió un enlace de descarga no permitido.', 502, '3D_OUTPUT_INVALID_URL');
@@ -384,7 +398,7 @@ function getOutputUrl(provider, result) {
   }
   const path = typeof file === 'string' ? file : file.path;
   if (typeof path !== 'string' || !path.startsWith('/')) throw new AppError('El proveedor devolvió una ruta inválida.', 502, '3D_OUTPUT_INVALID_URL');
-  return provider.baseUrl + '/gradio_api/file=' + encodeURI(path);
+  return provider.baseUrl + apiPrefix + '/file=' + encodeURI(path);
 }
 async function downloadGlbFromUrl(url, headers, providerModel) {
   const response = await fetchProvider(url, { headers }, 60000, providerModel);
@@ -531,14 +545,14 @@ async function generateWithTripo3d(provider, imageBuffer, mimeType, extension, d
   throw new AppError('Tripo3D tardó más del tiempo permitido. Intentá de nuevo.', 504, '3D_PROVIDER_TIMEOUT');
 }
 
-async function downloadGlb(provider, result, detail = 'fast') {
+async function downloadGlb(provider, result, detail = 'fast', config = null) {
   let selectedResult = result;
   if (provider.code === 'trellis' && Array.isArray(result)) {
     selectedResult = result[3] || result[2];
   } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
     selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
   }
-  return await downloadGlbFromUrl(getOutputUrl(provider, selectedResult), authHeaders(), provider.model);
+  return await downloadGlbFromUrl(getOutputUrl(provider, selectedResult, config), authHeaders(), provider.model);
 }
 
 async function generateQuotePreview(params) {
@@ -639,21 +653,22 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       const uploadBuffer = cleanCutout?.buffer || imageBuffer;
       const uploadMime = cleanCutout?.mime || sourceAttachment.mime_type;
       const uploadExt = cleanCutout?.ext || extension;
+      const spaceConfig = await fetchGradioConfig(provider);
       await checkPermission();
       const imageFile = await uploadImage(
         provider,
         uploadBuffer,
         uploadMime,
-        'referencia.' + uploadExt
+        'referencia.' + uploadExt,
+        spaceConfig
       );
-      const spaceConfig = await fetchGradioConfig(provider);
       const sessionHash = crypto.randomUUID().replace(/-/g, '');
 
       // Los Spaces TRELLIS / TRELLIS.2 crean su carpeta temporal por session_hash en start_session.
       const startSessionFn = resolveFunctionIdFromConfig(spaceConfig, 'start_session', false);
       if (startSessionFn !== null) {
         await postGradioJob(provider, 'start_session', [], { config: spaceConfig, sessionHash });
-        await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000 }).catch(() => {});
+        await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000, config: spaceConfig }).catch(() => {});
       }
 
       let inputForGeneration = imageFile;
@@ -662,7 +677,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
           config: spaceConfig,
           sessionHash,
         });
-        const processedResult = await awaitGradioJob(provider, preprocessedEvent);
+        const processedResult = await awaitGradioJob(provider, preprocessedEvent, { config: spaceConfig });
         const processedImage = findFileResult(processedResult);
         if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
         inputForGeneration = processedImage;
@@ -675,8 +690,9 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       );
       const modelResult = await awaitGradioJob(provider, generateEvent, {
         timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
+        config: spaceConfig,
       });
-      glbBuffer = await downloadGlb(provider, modelResult, detail);
+      glbBuffer = await downloadGlb(provider, modelResult, detail, spaceConfig);
     }
     const preview = await quoteService.saveQuotePreview(
       request.id, { buffer: glbBuffer, originalname: 'vista-previa.glb' }, { actorId, actorRole, ip }
