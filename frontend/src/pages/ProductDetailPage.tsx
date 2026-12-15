@@ -40,6 +40,12 @@ import { usePreferences } from '../context/PreferencesContext';
 import { fetchPublicSettings } from '../api/clientAreaApi';
 import type { ExchangeRate, Product3D, Product3DDetail, Supply } from '../types/catalog';
 import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
+import {
+  POLYMER_CATALOG,
+  getPolymerFamily,
+  getPolymerTierDeltaCrc,
+  normalizePolymerValue,
+} from '../constants/polymers';
 
 interface ProductDetailPageProps {
   mode: 'product' | 'supply';
@@ -47,18 +53,29 @@ interface ProductDetailPageProps {
 
 type DetailTab = 'details' | 'reviews' | 'questions';
 
-const POLYMER_UPGRADE_OPTIONS = [
-  { id: 'PLA+', label: 'PLA+ Mate', note: 'Interior y escritorio · hasta 55 °C', tierCostCrc: 0 },
-  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', tierCostCrc: 800 },
-  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', tierCostCrc: 1400 },
+const DETAIL_POLYMER_IDS = [
+  'PLA',
+  'PLA+',
+  'PLA Matte',
+  'PLA Silk',
+  'PLA-CF',
+  'PETG',
+  'PETG-CF',
+  'ASA',
+  'TPU',
 ] as const;
 
+const POLYMER_UPGRADE_OPTIONS = POLYMER_CATALOG.filter((p) =>
+  (DETAIL_POLYMER_IDS as readonly string[]).includes(p.id)
+).map((p) => ({
+  id: p.id,
+  label: p.label,
+  note: `${p.tagEs} · hasta ${p.temp}`,
+  tierCostCrc: p.tierCostCrc,
+}));
+
 function getPolymerDeltaCrc(basePolymer: string, targetPolymer: string): number {
-  const normBase = basePolymer === 'PLA' ? 'PLA+' : basePolymer;
-  const baseOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === normBase);
-  const targetOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === targetPolymer);
-  if (!baseOpt || !targetOpt) return 0;
-  return Math.max(0, targetOpt.tierCostCrc - baseOpt.tierCostCrc);
+  return getPolymerTierDeltaCrc(basePolymer, targetPolymer);
 }
 
 function getSwatchHex(colorName: string | null | undefined): string {
@@ -157,7 +174,7 @@ function ProductDetailContent({
   const [selectedPolymer, setSelectedPolymer] = useState<string>(() => {
     const warm = mode === 'product' ? buildWarmProductDetail(slug) : null;
     if (!warm) return 'PLA+';
-    return warm.defaultPolymer === 'PLA' ? 'PLA+' : warm.defaultPolymer;
+    return normalizePolymerValue(warm.defaultPolymer) ?? warm.defaultPolymer;
   });
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -198,13 +215,13 @@ function ProductDetailContent({
         if (mode === 'product') {
           const detail = mainRes as Product3DDetail;
           setProduct(detail);
-          const basePoly = detail.defaultPolymer === 'PLA' ? 'PLA+' : detail.defaultPolymer;
+          const basePoly = normalizePolymerValue(detail.defaultPolymer) ?? detail.defaultPolymer;
           setSelectedPolymer(basePoly);
-          const polyMatch = detail.availableFilaments.find(
-            (f) =>
-              f.inStock &&
-              (f.polymer === basePoly || (basePoly === 'PLA+' && f.polymer === 'PLA'))
-          );
+          const polyMatch =
+            detail.availableFilaments.find((f) => f.inStock && normalizePolymerValue(f.polymer) === basePoly) ??
+            detail.availableFilaments.find(
+              (f) => f.inStock && getPolymerFamily(f.polymer) === getPolymerFamily(basePoly)
+            );
           const fallbackMatch = detail.availableFilaments.find((f) => f.inStock);
           setSelectedColor(polyMatch?.colorName ?? fallbackMatch?.colorName ?? '');
         } else {
@@ -311,7 +328,7 @@ function ProductDetailContent({
   const heatDowngradeWarning =
     Boolean(activeProduct) &&
     activeProduct?.defaultPolymer === 'ASA' &&
-    selectedPolymer === 'PLA+';
+    getPolymerFamily(selectedPolymer) === 'PLA';
 
   const finalUnitPriceCrc = activeProduct
     ? activeProduct.basePriceCrc + polymerDelta
@@ -319,10 +336,16 @@ function ProductDetailContent({
 
   const matchingColors = useMemo(() => {
     if (!activeProduct) return [];
-    const byPoly = activeProduct.availableFilaments.filter(
-      (f) => f.polymer === selectedPolymer || (selectedPolymer === 'PLA+' && f.polymer === 'PLA')
+    const exactPoly = activeProduct.availableFilaments.filter(
+      (f) => normalizePolymerValue(f.polymer) === normalizePolymerValue(selectedPolymer)
     );
-    const source = byPoly.length > 0 ? byPoly : activeProduct.availableFilaments;
+    const sameFamily =
+      exactPoly.length > 0
+        ? exactPoly
+        : activeProduct.availableFilaments.filter(
+            (f) => getPolymerFamily(f.polymer) === getPolymerFamily(selectedPolymer)
+          );
+    const source = sameFamily.length > 0 ? sameFamily : activeProduct.availableFilaments;
     const seen = new Set<string>();
     return source.filter((f) => {
       const key = f.colorName ?? '';
@@ -664,9 +687,8 @@ function ProductDetailContent({
                     {POLYMER_UPGRADE_OPTIONS.map((opt) => {
                       const active = selectedPolymer === opt.id;
                       const basePoly =
-                        activeProduct.defaultPolymer === 'PLA'
-                          ? 'PLA+'
-                          : activeProduct.defaultPolymer;
+                        normalizePolymerValue(activeProduct.defaultPolymer) ??
+                        activeProduct.defaultPolymer;
                       const isBase = basePoly === opt.id;
                       const optDelta = getPolymerDeltaCrc(basePoly, opt.id);
                       const priceHint = isBase
@@ -702,7 +724,7 @@ function ProductDetailContent({
                     <p className="flex items-start gap-1.5 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2 text-[11px] text-[var(--text-primary)]">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                       <span>
-                        Esta pieza está pensada para sol directo o calor en ASA; en PLA+ solo se recomienda bajo techo.
+                        Esta pieza está pensada para sol directo o calor en ASA; en {selectedPolymer} solo se recomienda bajo techo.
                       </span>
                     </p>
                   )}

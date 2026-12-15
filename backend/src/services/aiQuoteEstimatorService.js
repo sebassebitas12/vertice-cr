@@ -12,13 +12,18 @@ const { AppError } = require('../utils/errors');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { getDeepseekTokens, getGeminiTokens, getLoggedAiUsage } = require('../utils/aiUsage');
 const { calculateQuoteTotals, resolveQuoteRates } = require('./quoteFormula');
+const {
+  FDM_POLYMERS,
+  normalizePolymer,
+  getPolymerPrintSpeedGramsPerHour,
+} = require('../constants/polymers');
 
 const AGENT_CODE = 'AG-03';
 const PROVIDER_TIMEOUT_MS = 18000;
-const ALLOWED_POLYMERS = ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'];
+const ALLOWED_POLYMERS = FDM_POLYMERS;
 
 const estimatorOutputSchema = z.object({
-  suggestedPolymer: z.enum(['PLA+', 'PETG', 'ASA', 'ABS', 'TPU']),
+  suggestedPolymer: z.enum(FDM_POLYMERS),
   weightGrams: z.coerce.number().min(5).max(3000),
   printHours: z.coerce.number().min(0.2).max(96),
   wastePct: z.coerce.number().min(0).max(100).default(10),
@@ -30,7 +35,7 @@ const estimatorOutputSchema = z.object({
 });
 
 const quoteFormPatchSchema = z.object({
-  polymer: z.enum(['PLA+', 'PETG', 'ABS', 'ASA', 'TPU']).optional(),
+  polymer: z.enum(FDM_POLYMERS).optional(),
   supplyId: z.string().uuid().nullable().optional(),
   quantity: z.coerce.number().int().min(1).max(99).optional(),
   weightGrams: z.coerce.number().min(1).max(5000).optional(),
@@ -52,7 +57,7 @@ const CHAT_PATCH_SYSTEM_PROMPT = `Sos Tomás (AG-03), asistente técnico y edito
 Podés analizar la pieza y REEMPLAZAR directamente cualquiera de los campos del formulario JSON de cálculo de producción cuando el operador lo pida.
 
 Campos editables del objeto "patch" (incluí SOLO los campos que deben cambiar):
-- "polymer": "PLA+" | "PETG" | "ABS" | "ASA" | "TPU"
+- "polymer": "PLA" | "PLA+" | "PLA Silk" | "PLA Matte" | "PLA-CF" | "PLA High Speed" | "PLA Especial" | "PETG" | "PETG-CF" | "ABS" | "ASA" | "TPU" | "PA-CF"
 - "supplyId": UUID exacto de la lista availableSupplies que coincida con el polímero (o null para dejar sin bobina). Nunca inventes UUIDs.
 - "quantity": entero entre 1 y 99
 - "weightGrams": peso unitario en gramos (1 a 5000)
@@ -81,15 +86,16 @@ Tu tarea es sugerir parámetros técnicos realistas de impresión 3D para que el
 Reglas obligatorias:
 1. Usá español profesional, claro y directo (sin jerga coloquial como "diay", "mae", "compa", dichos populares, emojis ni jerga de software).
 2. Elegí el polímero técnico correcto:
-   - PETG: mecanismos, tapas a presión, piezas con calor hasta 78 °C, humedad, soportes con peso o uso diario.
+   - PETG / PETG-CF: mecanismos, tapas a presión, piezas con calor hasta 78 °C, humedad, soportes con peso o rigidez con fibra de carbono.
    - ASA: exterior, sol directo, carro, moto o bicicleta en Costa Rica.
    - ABS: calor industrial (>80 °C) en interior.
    - TPU: piezas flexibles, empaques, fundas o topes.
-   - PLA+: decoración interior, figuras, organizadores livianos sin calor.
+   - PA-CF: repuestos de ingeniería, engranajes o carga mecánica pesada.
+   - Familia PLA: PLA (prototipo/económico), PLA+ (uso diario resistente), PLA Silk (brillo sedoso/regalos), PLA Matte (opaco/disimula capas), PLA-CF (rígido fibra de carbono), PLA High Speed (alto flujo), PLA Especial (glow/madera/mármol).
 3. Si hay archivo 3D (.STL o .3MF), cadFixedCrc debe ser 0 (salvo que la descripción pida rediseño). Si solo hay fotos o texto, sugerí entre 3000 y 6500 colones de CAD por lote.
 4. Devolvé EXCLUSIVAMENTE un JSON válido sin markdown:
 {
-  "suggestedPolymer": "PLA+ | PETG | ASA | ABS | TPU",
+  "suggestedPolymer": "PLA | PLA+ | PLA Silk | PLA Matte | PLA-CF | PLA High Speed | PLA Especial | PETG | PETG-CF | ASA | ABS | TPU | PA-CF",
   "weightGrams": 58,
   "printHours": 2.4,
   "wastePct": 8,
@@ -135,13 +141,19 @@ async function isMonthlyBudgetAvailable() {
 }
 
 function pickPolymerDeterministic(description, desiredPolymer) {
-  if (desiredPolymer && ALLOWED_POLYMERS.includes(desiredPolymer)) {
-    return desiredPolymer;
+  const normDesired = normalizePolymer(desiredPolymer, null);
+  if (normDesired && ALLOWED_POLYMERS.includes(normDesired)) {
+    return normDesired;
   }
   const lower = normalizeText(description);
+  if (/nylon|\bpa-?cf\b|engranaje\s+industrial|carga\s+pesada/.test(lower)) return 'PA-CF';
+  if (/petg-?cf|petg.*carbon/.test(lower)) return 'PETG-CF';
   if (/sol|carro|auto|moto|bici|exterior|porton|patio|jardin/.test(lower)) return 'ASA';
   if (/flexible|goma|hule|tope|funda|empaque|amortiguador/.test(lower)) return 'TPU';
   if (/motor|cautin|soldadura|horno|alta temperatura/.test(lower)) return 'ABS';
+  if (/pla-?cf|fibra\s+de\s+carbono/.test(lower)) return 'PLA-CF';
+  if (/silk|seda|sedos|metaliz|trofeo/.test(lower)) return 'PLA Silk';
+  if (/\bmatte\b|\bmate\b/.test(lower) && /\bpla\b|maceta|decoracion|escritorio/.test(lower)) return 'PLA Matte';
   if (
     /tapa|presion|encaj|broche|bisagra|soporte|gancho|repuesto|engranaje|rosca|portavasos|cafe|caliente|mecanismo|articulad|audifono|estuche/.test(
       lower
@@ -173,7 +185,7 @@ function buildDeterministicEstimate(quoteRequest, settings) {
     // Effective FDM infill (~35% solid + walls) * ~1.25 g/cm3 + 12% supports
     const effectiveGrams = Math.round(volumeCm3 * 0.48);
     weightGrams = Math.max(12, Math.min(1800, effectiveGrams));
-    const gramsPerHour = polymer === 'TPU' ? 12 : polymer === 'ASA' ? 16 : 22;
+    const gramsPerHour = getPolymerPrintSpeedGramsPerHour(polymer);
     printHours = Number(Math.max(0.5, weightGrams / gramsPerHour).toFixed(1));
     sourceDetail = `volumen 3D (${volumeCm3.toFixed(1)} cm³)`;
   } else if (bbox && Number(bbox.x) > 0 && Number(bbox.y) > 0 && Number(bbox.z) > 0) {
@@ -563,9 +575,7 @@ async function chatAndPatchQuoteForm({
   ]);
 
   const normalizedForm = {
-    polymer: ALLOWED_POLYMERS.includes(String(currentForm.polymer || '').toUpperCase())
-      ? String(currentForm.polymer).toUpperCase()
-      : 'PLA+',
+    polymer: normalizePolymer(currentForm.polymer, 'PLA+'),
     supplyId: currentForm.supplyId || null,
     quantity: Math.max(1, Math.min(99, Math.round(Number(currentForm.quantity) || quoteRequest.quantity || 1))),
     weightGrams: Math.max(1, Number(currentForm.weightGrams) || 55),

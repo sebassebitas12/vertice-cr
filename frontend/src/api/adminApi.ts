@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { FdmPolymer } from '../constants/polymers';
 
 export const SINPE_REJECTION_REASONS = [
   'Comprobante ilegible',
@@ -200,7 +201,7 @@ export interface AdminQuoteRequest {
 }
 
 export interface QuoteCalcPayload {
-  polymer?: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'RESINA';
+  polymer?: FdmPolymer | 'RESINA';
   supplyId?: string | null;
   quantity?: number;
   weightGrams: number;
@@ -557,7 +558,7 @@ export interface QuoteAiEstimateResponse {
   usedLlm: boolean;
   aiUsage?: AiUsageInfo;
   suggestion: {
-    suggestedPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+    suggestedPolymer: FdmPolymer;
     weightGrams: number;
     printHours: number;
     wastePct: number;
@@ -588,7 +589,7 @@ export function estimateAdminQuoteWithAi(requestId: string) {
 }
 
 export interface QuoteFormSnapshot {
-  polymer: 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU';
+  polymer: FdmPolymer;
   supplyId: string | null;
   quantity: number;
   weightGrams: number;
@@ -643,7 +644,7 @@ export interface SupplyFormSnapshot {
   name: string;
   sku: string;
   supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
-  polymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU' | null;
+  polymer: FdmPolymer | null;
   colorName: string;
   costCrc: number;
   priceCrc: number;
@@ -777,7 +778,7 @@ export function createAdminProduct(payload: {
   name: string;
   description?: string;
   category: string;
-  defaultPolymer: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'RESINA';
+  defaultPolymer: FdmPolymer | 'RESINA';
   basePriceCrc: number;
   unitCostCrc?: number;
   estHours: number;
@@ -801,7 +802,7 @@ export function updateAdminProduct(
     name: string;
     description: string;
     category: string;
-    defaultPolymer: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'RESINA';
+    defaultPolymer: FdmPolymer | 'RESINA';
     basePriceCrc: number;
     unitCostCrc: number;
     estHours: number;
@@ -832,7 +833,7 @@ export interface ProductFormSnapshot {
   name: string;
   sku: string;
   category: string;
-  defaultPolymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+  defaultPolymer: FdmPolymer;
   description: string;
   estHours: number;
   unitCostCrc: number;
@@ -904,7 +905,7 @@ export interface SupplierNewSupplyDraft {
   name: string;
   sku: string;
   supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
-  polymer: 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU' | null;
+  polymer: FdmPolymer | null;
   colorName: string;
   priceCrc: number;
   minStock: number;

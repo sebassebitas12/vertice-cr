@@ -1,6 +1,5 @@
 import { VERSION, PolicyLink } from '../components/LegalControls';
 import {
-  lazy,
   Suspense,
   useEffect,
   useMemo,
@@ -32,8 +31,13 @@ import CustomSelect from '../components/ui/CustomSelect';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { QuoteRequestSummary } from '../types/catalog';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  POLYMER_CATALOG,
+  normalizePolymerValue,
+} from '../constants/polymers';
 
-const QuoteModelPreview = lazy(() => import('../components/three/QuoteModelPreview'));
+const QuoteModelPreview = lazyWithRetry(() => import('../components/three/QuoteModelPreview'));
 
 type StepNum = 1 | 2 | 3 | 4;
 
@@ -171,11 +175,10 @@ export default function QuotePage() {
     return initialDraft.description ?? '';
   });
   const [guideAnswer, setGuideAnswer] = useState(() => initialDraft.guideAnswer ?? '');
-  const [desiredPolymer, setDesiredPolymer] = useState(() =>
-    queryPolymer && ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(queryPolymer)
-      ? queryPolymer
-      : initialDraft.desiredPolymer ?? ''
-  );
+  const [desiredPolymer, setDesiredPolymer] = useState(() => {
+    const normalized = normalizePolymerValue(queryPolymer);
+    return normalized ?? initialDraft.desiredPolymer ?? '';
+  });
   const [widthCm, setWidthCm] = useState(() => initialDraft.widthCm ?? '');
   const [heightCm, setHeightCm] = useState(() => initialDraft.heightCm ?? '');
   const [depthCm, setDepthCm] = useState(() => initialDraft.depthCm ?? '');
@@ -971,11 +974,10 @@ export default function QuotePage() {
                   ariaLabel="Material preferido"
                   options={[
                     { value: '', label: 'Dejar a criterio del taller' },
-                    { value: 'PLA+', label: 'PLA+ · Interior y detalle' },
-                    { value: 'PETG', label: 'PETG · Mecánico y golpes' },
-                    { value: 'ASA', label: 'ASA · Exterior y sol UV' },
-                    { value: 'ABS', label: 'ABS · Alta temperatura' },
-                    { value: 'TPU', label: 'TPU · Flexible antichoque' },
+                    ...POLYMER_CATALOG.map((p) => ({
+                      value: p.id,
+                      label: `${p.id} · ${p.tagEs}`,
+                    })),
                   ]}
                 />
               </div>

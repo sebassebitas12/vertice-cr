@@ -178,7 +178,7 @@ export default function ShopChatbotWidget() {
           <div className="dark-scroll flex-1 space-y-3 overflow-y-auto bg-[var(--bg-canvas)] p-3.5 text-xs">
             <div className="rounded-2xl rounded-tl-sm border border-[var(--hairline)] bg-[var(--bg-surface)] p-3 text-[var(--text-secondary)] leading-relaxed">
               {isEs
-                ? 'Hola, soy el asesor de Vértice CR. Preguntame sobre piezas 3D, filamentos en stock, materiales (PLA+, PETG, ASA, ABS, TPU), envíos por Correos CR o cómo cotizar tu diseño.'
+                ? 'Hola, soy el asesor de Vértice CR. Preguntame sobre piezas 3D, filamentos en stock (PLA, PLA+, PLA Silk, PLA Matte, PLA-CF, PETG, PETG-CF, ASA, ABS, TPU, PA-CF), envíos por Correos CR o cómo cotizar tu diseño.'
                 : 'Hi, I am the Vértice CR assistant. Ask about 3D prints, filaments in stock, shipping, or custom quotes.'}
             </div>
 

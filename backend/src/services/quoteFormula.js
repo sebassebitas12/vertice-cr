@@ -1,8 +1,14 @@
-const DEFAULT_POLYMER_RATES = { PLA: 14, 'PLA+': 14, PETG: 18, ABS: 22, ASA: 24, TPU: 28 };
+const { DEFAULT_POLYMER_RATES, normalizePolymer } = require('../constants/polymers');
 
 function resolveQuoteRates(settings, polymer) {
+  const key = normalizePolymer(polymer) || polymer;
   return {
-    polymerRateCrcG: Number(settings?.polymer_rates_crc?.[polymer]) || DEFAULT_POLYMER_RATES[polymer] || 20,
+    polymerRateCrcG:
+      Number(settings?.polymer_rates_crc?.[key]) ||
+      Number(settings?.polymer_rates_crc?.[polymer]) ||
+      DEFAULT_POLYMER_RATES[key] ||
+      DEFAULT_POLYMER_RATES[polymer] ||
+      20,
     machineRateCrcHour: Number(settings?.machine_rate_crc_hour) || 1800,
   };
 }

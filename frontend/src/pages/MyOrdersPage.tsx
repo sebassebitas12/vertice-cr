@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -34,8 +34,9 @@ import {
 import { ApiError } from '../api/client';
 import { formatCrc } from '../utils/format';
 import CustomSelect from '../components/ui/CustomSelect';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const QuoteModelPreview = lazy(() => import('../components/three/QuoteModelPreview'));
+const QuoteModelPreview = lazyWithRetry(() => import('../components/three/QuoteModelPreview'));
 
 const MAX_SINPE_PROOF_BYTES = 5 * 1024 * 1024;
 const ALLOWED_SINPE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];

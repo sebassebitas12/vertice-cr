@@ -51,11 +51,30 @@ import {
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
 import { formatCrc } from '../../utils/format';
+import {
+  PETG_SUBTYPES,
+  PLA_SUBTYPES,
+  POLYMER_SELECT_OPTIONS,
+  getPolymerFamily,
+  getPolymerSearchTokens,
+  matchesPolymerFilter,
+  normalizePolymerValue,
+  type FdmPolymer,
+} from '../../constants/polymers';
 
 type CatalogTab = 'supplies' | 'products' | 'kardex' | 'questions';
 type StockFilter = 'all' | 'low' | 'critical' | 'ok' | 'archived';
 
-const POLYMER_CHIPS = ['Todos', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'Repuestos'] as const;
+const POLYMER_CHIPS: ReadonlyArray<{ value: string; label: string; supplyOnly?: boolean }> = [
+  { value: 'Todos', label: 'Todos' },
+  { value: 'PLA_ALL', label: 'Familia PLA' },
+  { value: 'PETG_ALL', label: 'PETG / CF' },
+  { value: 'ASA', label: 'ASA' },
+  { value: 'ABS', label: 'ABS' },
+  { value: 'TPU', label: 'TPU' },
+  { value: 'PA-CF', label: 'PA-CF' },
+  { value: 'Repuestos', label: 'Repuestos', supplyOnly: true },
+];
 
 const SUPPLY_TYPE_OPTIONS = [
   { value: 'FILAMENTO', label: 'Filamento 3D' },
@@ -147,7 +166,7 @@ export default function AdminCatalogPage() {
   const [editProdName, setEditProdName] = useState('');
   const [editProdDesc, setEditProdDesc] = useState('');
   const [editProdCategory, setEditProdCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
-  const [editProdPolymer, setEditProdPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
+  const [editProdPolymer, setEditProdPolymer] = useState<FdmPolymer>('PLA+');
   const [editProdPrice, setEditProdPrice] = useState(9500);
   const [editProdCost, setEditProdCost] = useState(4500);
   const [editProdHours, setEditProdHours] = useState(2);
@@ -169,7 +188,7 @@ export default function AdminCatalogPage() {
   const [newColorName, setNewColorName] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
-  const [newPolymer, setNewPolymer] = useState<'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU'>('PLA+');
+  const [newPolymer, setNewPolymer] = useState<FdmPolymer>('PLA+');
   const [newCost, setNewCost] = useState(4500);
   const [newPrice, setNewPrice] = useState(9500);
   const [newStock, setNewStock] = useState(5);
@@ -293,16 +312,20 @@ export default function AdminCatalogPage() {
     [supplies]
   );
 
+  const isPlaFamilyFilter = polymerChip === 'PLA_ALL' || getPolymerFamily(polymerChip) === 'PLA';
+  const isPetgFamilyFilter = polymerChip === 'PETG_ALL' || getPolymerFamily(polymerChip) === 'PETG';
+
   const filteredSupplies = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = supplies.filter((s) => {
-      if (q && !s.name.toLowerCase().includes(q) && !s.sku.toLowerCase().includes(q)) {
-        return false;
+      if (q) {
+        const hay = `${s.name} ${s.sku} ${s.colorName || ''} ${getPolymerSearchTokens(s.polymer)}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       if (polymerChip === 'Repuestos') {
         if (s.supplyType === 'FILAMENTO') return false;
       } else if (polymerChip !== 'Todos') {
-        if (String(s.polymer || '').toUpperCase() !== polymerChip.toUpperCase()) return false;
+        if (!matchesPolymerFilter(s.polymer, polymerChip)) return false;
       }
       if (stockFilter === 'archived') return s.isActive === false;
       if (stockFilter === 'critical') return s.isActive !== false && s.stockQty <= 1;
@@ -319,14 +342,15 @@ export default function AdminCatalogPage() {
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.sku || '').toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
-    );
-  }, [products, search]);
+    return products.filter((p) => {
+      if (polymerChip !== 'Todos' && polymerChip !== 'Repuestos') {
+        if (!matchesPolymerFilter(p.defaultPolymer, polymerChip)) return false;
+      }
+      if (!q) return true;
+      const hay = `${p.name} ${p.sku || ''} ${p.category} ${getPolymerSearchTokens(p.defaultPolymer)}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [products, search, polymerChip]);
 
   const openAdjustModal = (supply: AdminSupply, defaultDelta = 5) => {
     setModalError(null);
@@ -448,9 +472,7 @@ export default function AdminCatalogPage() {
         ? p.category
         : PRODUCT_CATEGORIES[3]
     );
-    const poly = (['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(p.defaultPolymer)
-      ? p.defaultPolymer
-      : 'PLA+') as 'PLA+' | 'PETG' | 'ASA' | 'ABS' | 'TPU';
+    const poly: FdmPolymer = normalizePolymerValue(p.defaultPolymer) ?? 'PLA+';
     setEditProdPolymer(poly);
     setEditProdPrice(p.basePriceCrc);
     setEditProdCost(p.unitCostCrc || 0);
@@ -1526,21 +1548,91 @@ export default function AdminCatalogPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-1">
-                {POLYMER_CHIPS.map((chip) => (
+                {POLYMER_CHIPS.map((chip) => {
+                  const active =
+                    polymerChip === chip.value ||
+                    (chip.value === 'PLA_ALL' && isPlaFamilyFilter) ||
+                    (chip.value === 'PETG_ALL' && isPetgFamilyFilter);
+                  return (
+                    <button
+                      key={chip.value}
+                      type="button"
+                      onClick={() => setPolymerChip(chip.value)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                        active
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
+                          : 'border border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {isPlaFamilyFilter && (
+                <div className="flex w-full flex-wrap items-center gap-1 pt-1">
+                  <span className="mr-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                    Subtipo PLA:
+                  </span>
                   <button
-                    key={chip}
                     type="button"
-                    onClick={() => setPolymerChip(chip)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                      polymerChip === chip
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
-                        : 'border border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    onClick={() => setPolymerChip('PLA_ALL')}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      polymerChip === 'PLA_ALL'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {chip}
+                    Todos los PLA
                   </button>
-                ))}
-              </div>
+                  {PLA_SUBTYPES.map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setPolymerChip(sub.id)}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                        polymerChip === sub.id
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {sub.id}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {isPetgFamilyFilter && (
+                <div className="flex w-full flex-wrap items-center gap-1 pt-1">
+                  <span className="mr-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                    Subtipo PETG:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPolymerChip('PETG_ALL')}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      polymerChip === 'PETG_ALL'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Todos los PETG
+                  </button>
+                  {PETG_SUBTYPES.map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setPolymerChip(sub.id)}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                        polymerChip === sub.id
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {sub.id}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="w-full sm:w-56">
@@ -1771,20 +1863,110 @@ export default function AdminCatalogPage() {
       {/* Pestaña 2: Piezas 3D */}
       {tab === 'products' && (
         <section className="matte-card rounded-2xl p-4 sm:p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar pieza 3D o categoría..."
-                className="input-matte w-full rounded-xl py-2 pl-8 pr-3 text-xs"
-              />
+          <div className="mb-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar pieza 3D, categoría o filamento (PLA Silk, Matte, CF)..."
+                    className="input-matte w-full rounded-xl py-2 pl-8 pr-3 text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {POLYMER_CHIPS.filter((c) => !c.supplyOnly).map((chip) => {
+                    const active =
+                      polymerChip === chip.value ||
+                      (chip.value === 'PLA_ALL' && isPlaFamilyFilter) ||
+                      (chip.value === 'PETG_ALL' && isPetgFamilyFilter);
+                    return (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        onClick={() => setPolymerChip(chip.value)}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/40'
+                            : 'border border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                Publicar u ocultar refleja al instante en la tienda pública.
+              </p>
             </div>
-            <p className="text-xs text-[var(--text-muted)]">
-              Publicar u ocultar refleja al instante en la tienda pública.
-            </p>
+            {isPlaFamilyFilter && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                  Subtipo PLA:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPolymerChip('PLA_ALL')}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                    polymerChip === 'PLA_ALL'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Todos los PLA
+                </button>
+                {PLA_SUBTYPES.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setPolymerChip(sub.id)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      polymerChip === sub.id
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {sub.id}
+                  </button>
+                ))}
+              </div>
+            )}
+            {isPetgFamilyFilter && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                  Subtipo PETG:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPolymerChip('PETG_ALL')}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                    polymerChip === 'PETG_ALL'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Todos los PETG
+                </button>
+                {PETG_SUBTYPES.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setPolymerChip(sub.id)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                      polymerChip === sub.id
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {sub.id}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -2383,13 +2565,7 @@ export default function AdminCatalogPage() {
                     <CustomSelect
                       value={editPolymer}
                       onChange={setEditPolymer}
-                      options={[
-                        { value: 'PLA+', label: 'PLA+' },
-                        { value: 'PETG', label: 'PETG' },
-                        { value: 'ASA', label: 'ASA' },
-                        { value: 'ABS', label: 'ABS' },
-                        { value: 'TPU', label: 'TPU' },
-                      ]}
+                      options={POLYMER_SELECT_OPTIONS}
                     />
                   </div>
                 ) : (
@@ -2689,14 +2865,8 @@ export default function AdminCatalogPage() {
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
                 <CustomSelect
                   value={editProdPolymer}
-                  onChange={(v) => setEditProdPolymer(v as typeof editProdPolymer)}
-                  options={[
-                    { value: 'PLA+', label: 'PLA+' },
-                    { value: 'PETG', label: 'PETG' },
-                    { value: 'ASA', label: 'ASA' },
-                    { value: 'ABS', label: 'ABS' },
-                    { value: 'TPU', label: 'TPU' },
-                  ]}
+                  onChange={(v) => setEditProdPolymer(v as FdmPolymer)}
+                  options={POLYMER_SELECT_OPTIONS}
                 />
               </div>
             </div>
@@ -3121,14 +3291,8 @@ export default function AdminCatalogPage() {
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">Polímero *</label>
                   <CustomSelect
                     value={newPolymer}
-                    onChange={(v) => setNewPolymer(v as typeof newPolymer)}
-                    options={[
-                      { value: 'PLA+', label: 'PLA+' },
-                      { value: 'PETG', label: 'PETG' },
-                      { value: 'ASA', label: 'ASA' },
-                      { value: 'ABS', label: 'ABS' },
-                      { value: 'TPU', label: 'TPU' },
-                    ]}
+                    onChange={(v) => setNewPolymer(v as FdmPolymer)}
+                    options={POLYMER_SELECT_OPTIONS}
                   />
                 </div>
               )}
