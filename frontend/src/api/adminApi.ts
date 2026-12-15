@@ -1065,7 +1065,16 @@ export interface FinancialReportResponse {
     netMarginPct: number;
     paidOrdersCount: number;
   };
-  series: Array<{ label: string; baseCrc: number; costCrc: number; marginPct: number }>;
+  series: Array<{ label: string; baseCrc: number; costCrc: number; profitCrc?: number; marginPct: number }>;
+  seriesGranularity?: 'day' | 'week';
+  topItems?: Array<{
+    label: string;
+    kind: string;
+    qty: number;
+    grossCrc: number;
+    baseCrc: number;
+    sharePct: number;
+  }>;
   categoryBreakdown: Array<{
     key: string;
     label: string;

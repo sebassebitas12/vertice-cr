@@ -71,9 +71,30 @@ function makeMultipartFile(buffer, filename, mimeType) {
   };
 }
 
+async function fetchProvider(url, options, timeoutMs, providerModel) {
+  try {
+    return await safeExternalFetch(url, options, timeoutMs);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    const isAbort = error?.name === 'AbortError' || /abort|timeout/i.test(String(error?.message || ''));
+    if (isAbort) {
+      throw new AppError(
+        `El motor ${providerModel} en Hugging Face tardó demasiado o está saturado en este momento. Probá con otro motor (por ejemplo TRELLIS) o intentá en unos minutos.`,
+        504,
+        '3D_PROVIDER_TIMEOUT'
+      );
+    }
+    throw new AppError(
+      `No se pudo conectar con ${providerModel} en Hugging Face. Probá con otro motor o intentá de nuevo.`,
+      502,
+      '3D_PROVIDER_UNREACHABLE'
+    );
+  }
+}
+
 async function uploadImage(provider, buffer, mimeType, filename) {
   const multipart = makeMultipartFile(buffer, filename, mimeType);
-  const response = await safeExternalFetch(
+  const response = await fetchProvider(
     `${provider.baseUrl}/gradio_api/upload`,
     {
       method: 'POST',
@@ -84,7 +105,8 @@ async function uploadImage(provider, buffer, mimeType, filename) {
       },
       body: multipart.body,
     },
-    45000
+    45000,
+    provider.model
   );
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -148,10 +170,11 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast') {
 }
 
 async function fetchGradioConfig(provider) {
-  const response = await safeExternalFetch(
+  const response = await fetchProvider(
     provider.baseUrl + '/config',
     { headers: authHeaders() },
-    20000
+    20000,
+    provider.model
   );
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -181,14 +204,15 @@ async function postGradioJob(provider, endpoint, data, options = {}) {
   const config = options.config || (await fetchGradioConfig(provider));
   const functionId = resolveFunctionIdFromConfig(config, endpoint, true);
   const sessionHash = options.sessionHash || crypto.randomUUID().replace(/-/g, '');
-  const response = await safeExternalFetch(
+  const response = await fetchProvider(
     provider.baseUrl + '/gradio_api/queue/join',
     {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ data, fn_index: functionId, session_hash: sessionHash }),
     },
-    30000
+    30000,
+    provider.model
   );
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -256,10 +280,11 @@ function parseEventStream(raw) {
 async function awaitGradioJob(provider, sessionHash, options = {}) {
   const timeoutMs = Number(options.timeoutMs || provider.quotaSeconds * 1000 + 90000);
   const deadline = Date.now() + timeoutMs;
-  const response = await safeExternalFetch(
+  const response = await fetchProvider(
     provider.baseUrl + "/gradio_api/queue/data?session_hash=" + encodeURIComponent(sessionHash),
     { headers: authHeaders() },
-    timeoutMs
+    timeoutMs,
+    provider.model
   );
   if (!response.ok) {
     throw new AppError("No se pudo obtener el resultado 3D (HTTP " + response.status + ").", 502, '3D_RESULT_FAILED');
@@ -344,10 +369,11 @@ async function downloadGlb(provider, result, detail = 'fast') {
   } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
     selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
   }
-  const response = await safeExternalFetch(
+  const response = await fetchProvider(
     getOutputUrl(provider, selectedResult),
     { headers: authHeaders() },
-    60000
+    60000,
+    provider.model
   );
   if (!response.ok) throw new AppError('No se pudo descargar la previsualización 3D.', 502, '3D_DOWNLOAD_FAILED');
   const reader = response.body?.getReader();

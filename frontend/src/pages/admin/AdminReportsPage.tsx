@@ -17,6 +17,7 @@ import {
   type ValeriaBriefResponse,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
+import { DonutPieChart, type DonutSlice } from '../../components/admin/ReportCharts';
 import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import CustomSelect from '../../components/ui/CustomSelect';
@@ -37,8 +38,27 @@ const GATEWAY_LABELS: Record<string, string> = {
 
 const RATE_SOURCE_LABELS: Record<string, string> = {
   HACIENDA_API: 'Ministerio de Hacienda CR',
+  HACIENDA_CR: 'Ministerio de Hacienda CR',
   CACHE_FALLBACK: 'Última tasa registrada',
   MANUAL: 'Registro manual',
+};
+
+const CATEGORY_COLORS: Record<string, string> = {
+  PRODUCT_3D: '#ff6a1f',
+  QUOTE_CUSTOM: '#38bdf8',
+  SUPPLY: '#34d399',
+};
+
+const GATEWAY_COLORS: Record<string, string> = {
+  SINPE: '#ff6a1f',
+  PAYPAL: '#38bdf8',
+  PAYPAL_SANDBOX: '#38bdf8',
+};
+
+const ITEM_KIND_LABELS: Record<string, string> = {
+  PRODUCT_3D: 'Pieza 3D',
+  QUOTE_CUSTOM: 'A medida',
+  SUPPLY: 'Insumo',
 };
 
 const RANGE_OPTIONS = [
@@ -203,8 +223,52 @@ export default function AdminReportsPage() {
 
   const maxBar = Math.max(
     1,
-    ...(report?.series || []).map((s) => Math.max(s.baseCrc, s.costCrc))
+    ...(report?.series || []).map((s) => Math.max(s.baseCrc, s.costCrc, s.profitCrc ?? 0))
   );
+
+  const categorySlices: DonutSlice[] = (report?.categoryBreakdown || []).map((cat) => ({
+    key: cat.key,
+    label: cat.label,
+    value: Math.max(0, cat.baseCrc),
+    color: CATEGORY_COLORS[cat.key] || '#a78bfa',
+    sublabel: `${cat.ordersCount} ped. · margen ${cat.marginPct} %`,
+  }));
+
+  const revenueSplitSlices: DonutSlice[] = report
+    ? [
+        {
+          key: 'cost',
+          label: 'Costos de taller',
+          value: Math.max(0, report.kpis.productionCostCrc),
+          color: '#f59e0b',
+          sublabel: 'Filamento, máquina y mano de obra',
+        },
+        {
+          key: 'profit',
+          label: 'Ganancia neta',
+          value: Math.max(0, report.kpis.netProfitCrc),
+          color: '#22c55e',
+          sublabel: `Margen neto real ${report.kpis.netMarginPct} %`,
+        },
+        {
+          key: 'iva',
+          label: 'IVA 13 % Hacienda',
+          value: Math.max(0, report.kpis.taxIvaCrc),
+          color: '#a78bfa',
+          sublabel: 'Impuesto recaudado de ventas',
+        },
+      ]
+    : [];
+
+  const gatewaySlices: DonutSlice[] = (report?.gateways || []).map((g) => ({
+    key: g.method,
+    label: GATEWAY_LABELS[g.method] || g.method,
+    value: Math.max(0, g.totalCrc),
+    color: GATEWAY_COLORS[g.method] || '#a78bfa',
+    sublabel: `${g.ordersCount} pedido(s)`,
+  }));
+
+  const totalGatewayCrc = gatewaySlices.reduce((sum, g) => sum + g.value, 0);
 
   return (
     <AdminLayout title="Costos y reportes" headerCenter={headerCenter} headerRight={headerRight}>
@@ -403,86 +467,166 @@ export default function AdminReportsPage() {
         )}
       </section>
 
-      {/* Gráfica semanal + Rentabilidad por categoría */}
+      {/* 3 Gráficas de pastel / dona */}
+      <section className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <DonutPieChart
+          title="Distribución por categoría"
+          subtitle="Tocá una categoría para filtrar todo el reporte"
+          slices={categorySlices}
+          centerLabel="Base sin IVA"
+          centerValue={report ? formatCrc(report.kpis.taxableBaseCrc) : '—'}
+          activeKey={category === 'all' ? null : category}
+          onSelectSlice={(key) => setCategory(category === key ? 'all' : key)}
+        />
+
+        <DonutPieChart
+          title="¿A dónde va cada colón vendido?"
+          subtitle="Desglose real entre costo, ganancia e IVA 13 %"
+          slices={revenueSplitSlices}
+          centerLabel="Ingresos brutos"
+          centerValue={report ? formatCrc(report.kpis.grossCrc) : '—'}
+        />
+
+        <DonutPieChart
+          title="Cobros por pasarela de pago"
+          subtitle="Participación de SINPE Móvil vs PayPal / Tarjeta"
+          slices={gatewaySlices}
+          centerLabel="Total cobrado"
+          centerValue={formatCrc(totalGatewayCrc)}
+        />
+      </section>
+
+      {/* Gráfica evolutiva + Rentabilidad por categoría */}
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="matte-card rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
-              <TrendingUp className="h-4 w-4 text-[var(--accent)]" />
-              Ingresos base vs costos de taller
-            </h2>
-            <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                <TrendingUp className="h-4 w-4 text-[var(--accent)]" />
+                Evolución de ingresos, costos y ganancia
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                Agrupado {report?.seriesGranularity === 'day' ? 'por día' : 'por semana'} según el corte activo
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" /> Base sin IVA
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-xs bg-zinc-500" /> Costo taller
+                <span className="h-2.5 w-2.5 rounded-xs bg-amber-400/90" /> Costo taller
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-400" /> Ganancia
               </span>
             </div>
           </div>
 
           {loading ? (
-            <div className="mt-6 h-48 animate-pulse rounded-xl bg-[var(--bg-elevated)]" />
+            <div className="mt-6 h-52 animate-pulse rounded-xl bg-[var(--bg-elevated)]" />
           ) : !report || report.series.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-[var(--hairline)] p-10 text-center text-xs text-[var(--text-muted)]">
               Aún no hay pedidos pagados en este rango de fechas para graficar.
             </div>
           ) : (
-            <div className="mt-6 flex h-52 items-end gap-4 overflow-x-auto pb-2">
-              {report.series.map((bar) => (
-                <div key={bar.label} className="flex min-w-[64px] flex-1 flex-col items-center gap-2">
-                  <span className="text-[10px] font-semibold text-[var(--status-ok)]">
-                    {bar.marginPct}%
-                  </span>
-                  <div className="flex h-36 w-full items-end justify-center gap-1.5">
-                    <div
-                      title={`Base: ${formatCrc(bar.baseCrc)}`}
-                      className="w-5 rounded-t-md bg-sky-500 dark:bg-sky-400 transition-all"
-                      style={{
-                        height: `${bar.baseCrc <= 0 ? 2 : Math.max(8, (bar.baseCrc / maxBar) * 100)}%`,
-                      }}
-                    />
-                    <div
-                      title={`Costo: ${formatCrc(bar.costCrc)}`}
-                      className="w-5 rounded-t-md bg-zinc-500/80 transition-all"
-                      style={{
-                        height: `${bar.costCrc <= 0 ? 2 : Math.max(6, (bar.costCrc / maxBar) * 100)}%`,
-                      }}
-                    />
+            <div className="mt-6 flex h-56 items-end gap-4 overflow-x-auto pb-2">
+              {report.series.map((bar) => {
+                const profitVal = Math.max(0, bar.profitCrc ?? bar.baseCrc - bar.costCrc);
+                return (
+                  <div key={bar.label} className="flex min-w-[76px] flex-1 flex-col items-center gap-1.5">
+                    <span className="rounded-full bg-[var(--status-ok)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--status-ok)]">
+                      {bar.marginPct} %
+                    </span>
+                    <div className="flex h-36 w-full items-end justify-center gap-1.5">
+                      <div
+                        title={`Base sin IVA: ${formatCrc(bar.baseCrc)}`}
+                        className="w-4 rounded-t-md bg-sky-400 transition-all hover:brightness-110"
+                        style={{
+                          height: `${bar.baseCrc <= 0 ? 2 : Math.max(8, (bar.baseCrc / maxBar) * 100)}%`,
+                        }}
+                      />
+                      <div
+                        title={`Costo taller: ${formatCrc(bar.costCrc)}`}
+                        className="w-4 rounded-t-md bg-amber-400/90 transition-all hover:brightness-110"
+                        style={{
+                          height: `${bar.costCrc <= 0 ? 2 : Math.max(6, (bar.costCrc / maxBar) * 100)}%`,
+                        }}
+                      />
+                      <div
+                        title={`Ganancia neta: ${formatCrc(profitVal)}`}
+                        className="w-4 rounded-t-md bg-emerald-400 transition-all hover:brightness-110"
+                        style={{
+                          height: `${profitVal <= 0 ? 2 : Math.max(6, (profitVal / maxBar) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-medium text-[var(--text-primary)]">{bar.label}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{formatCrc(bar.baseCrc)}</span>
                   </div>
-                  <span className="text-[10px] text-[var(--text-muted)]">{bar.label}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
-          {/* Cobros por pasarela + Histórico Hacienda */}
-          <div className="mt-5 grid gap-3 border-t border-[var(--hairline)] pt-4 sm:grid-cols-2">
+          {/* Top 5 productos + Histórico Hacienda */}
+          <div className="mt-5 grid gap-4 border-t border-[var(--hairline)] pt-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <p className="text-xs font-bold text-[var(--text-primary)]">Cobros por pasarela</p>
-              {(report?.gateways || []).map((g) => (
-                <div
-                  key={g.method}
-                  className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
-                >
-                  <span>
-                    <strong>{GATEWAY_LABELS[g.method] || g.method}</strong> · {g.ordersCount} ped.
-                  </span>
-                  <strong>{formatCrc(g.totalCrc)}</strong>
-                </div>
-              ))}
+              <p className="text-xs font-bold text-[var(--text-primary)]">
+                Top 5 más vendidos del período
+              </p>
+              {report?.topItems && report.topItems.length > 0 ? (
+                report.topItems.map((it) => (
+                  <div
+                    key={`${it.kind}-${it.label}`}
+                    className="space-y-1 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/50 px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-semibold text-[var(--text-primary)]">
+                        {it.label}
+                      </span>
+                      <span className="shrink-0 font-bold text-[var(--text-primary)]">
+                        {formatCrc(it.baseCrc)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(6, it.sharePct))}%`,
+                          backgroundColor: CATEGORY_COLORS[it.kind] || '#ff6a1f',
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                      <span>
+                        {ITEM_KIND_LABELS[it.kind] || it.kind} · {it.qty} ud(s).
+                      </span>
+                      <span>{it.sharePct} % de ventas</span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  Sin artículos confirmados en este período.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs font-bold text-[var(--text-primary)]">Histórico Hacienda CR</p>
-              {(report?.exchangeHistory || []).slice(0, 2).map((r) => (
+              <p className="text-xs font-bold text-[var(--text-primary)]">Histórico tipo de cambio Hacienda CR</p>
+              {(report?.exchangeHistory || []).slice(0, 4).map((r) => (
                 <div
                   key={r.id}
                   className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs"
                 >
-                  <span className="text-[var(--text-muted)]">
-                    {RATE_SOURCE_LABELS[r.source] || r.source}
-                  </span>
+                  <div>
+                    <p className="font-medium text-[var(--text-primary)]">
+                      {RATE_SOURCE_LABELS[r.source] || r.source}
+                    </p>
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      Compra ₡{r.buyRate.toFixed(2)} · {new Date(r.fetchedAt).toLocaleDateString('es-CR', { day: '2-digit', month: 'short' })}
+                    </p>
+                  </div>
                   <strong className="text-[var(--status-ok)]">₡{r.sellRate.toFixed(2)}</strong>
                 </div>
               ))}

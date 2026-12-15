@@ -36,6 +36,13 @@ function getIsoWeekKey(dateInput) {
   return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+function getDayBucketInfo(dateInput) {
+  const d = new Date(dateInput);
+  const isoDay = d.toISOString().slice(0, 10);
+  const label = d.toLocaleDateString('es-CR', { day: '2-digit', month: 'short' });
+  return { key: isoDay, label };
+}
+
 function escapeCsvCell(value) {
   const str = String(value ?? '');
   const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
@@ -115,7 +122,9 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   let grossCrc = 0;
   let shippingTotalCrc = 0;
   let paidOrdersCount = 0;
-  const buckets = new Map();
+  const weekBuckets = new Map();
+  const dayBuckets = new Map();
+  const itemTotals = new Map();
 
   for (const ord of orders) {
     const items = ord.items || [];
@@ -207,15 +216,35 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
         categories[kind].ordersCount += 1;
         countedKinds.add(kind);
       }
+
+      const itemLabel = String(item.title || item.name || (kind === 'QUOTE_CUSTOM' ? 'Cotización a medida' : 'Artículo 3D')).trim().slice(0, 64);
+      const itemKey = `${kind}:${itemLabel.toLowerCase()}`;
+      const prevItem = itemTotals.get(itemKey) || { label: itemLabel, kind, qty: 0, grossCrc: 0, baseCrc: 0 };
+      prevItem.qty += Number(item.qty || 1);
+      prevItem.grossCrc += lineGross;
+      prevItem.baseCrc += lineBase;
+      itemTotals.set(itemKey, prevItem);
     }
 
     const weekKey = getIsoWeekKey(ord.created_at);
-    const prev = buckets.get(weekKey) || { label: weekKey, baseCrc: 0, costCrc: 0 };
     const ordBase = Math.round(orderGross / 1.13);
-    prev.baseCrc += ordBase;
-    prev.costCrc += orderCostCrc || Math.round(ordBase * 0.44);
-    buckets.set(weekKey, prev);
+    const ordCost = orderCostCrc || Math.round(ordBase * 0.44);
+
+    const prevWeek = weekBuckets.get(weekKey) || { label: weekKey, baseCrc: 0, costCrc: 0 };
+    prevWeek.baseCrc += ordBase;
+    prevWeek.costCrc += ordCost;
+    weekBuckets.set(weekKey, prevWeek);
+
+    const dayInfo = getDayBucketInfo(ord.created_at);
+    const prevDay = dayBuckets.get(dayInfo.key) || { label: dayInfo.label, baseCrc: 0, costCrc: 0 };
+    prevDay.baseCrc += ordBase;
+    prevDay.costCrc += ordCost;
+    dayBuckets.set(dayInfo.key, prevDay);
   }
+
+  const useDailySeries = range === '7d' || range === '30d' || weekBuckets.size <= 2;
+  const chosenBuckets = useDailySeries && dayBuckets.size > 0 ? dayBuckets : weekBuckets;
+  const seriesGranularity = useDailySeries && dayBuckets.size > 0 ? 'day' : 'week';
 
   const supplierSpendCrc = invoices.reduce((a, i) => a + Number(i.total_crc || 0), 0);
   const taxableBaseCrc = Math.round(grossCrc / 1.13);
@@ -226,12 +255,21 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
   const netProfitCrc = taxableBaseCrc - estimatedProductionCostCrc;
   const netMarginPct = taxableBaseCrc > 0 ? Math.round((netProfitCrc / taxableBaseCrc) * 1000) / 10 : 0;
 
-  const series = Array.from(buckets.values()).map((b) => ({
+  const series = Array.from(chosenBuckets.values()).map((b) => ({
     label: b.label,
     baseCrc: b.baseCrc,
     costCrc: b.costCrc,
+    profitCrc: Math.max(0, b.baseCrc - b.costCrc),
     marginPct: b.baseCrc > 0 ? Math.round(((b.baseCrc - b.costCrc) / b.baseCrc) * 100) : 0,
   }));
+
+  const topItems = Array.from(itemTotals.values())
+    .sort((a, b) => b.baseCrc - a.baseCrc)
+    .slice(0, 5)
+    .map((it) => ({
+      ...it,
+      sharePct: merchandiseBaseCrc > 0 ? Math.round((it.baseCrc / merchandiseBaseCrc) * 1000) / 10 : 0,
+    }));
 
   const categoryBreakdown = Object.values(categories).map((c) => ({
     ...c,
@@ -255,7 +293,9 @@ async function getFinancialReport({ range = '30d', category = 'all' } = {}) {
       paidOrdersCount,
     },
     series,
+    seriesGranularity,
     categoryBreakdown,
+    topItems,
     gateways: Object.values(gateways),
     exchangeHistory: rates.map((r) => ({
       id: r.id,
