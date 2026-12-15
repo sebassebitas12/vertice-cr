@@ -149,3 +149,51 @@ test('rechaza generar anuncios sin foto aprobada', async () => {
   expect(safeExternalFetch).not.toHaveBeenCalled();
   expect(campaign.update).not.toHaveBeenCalled();
 });
+
+test('recorta el fondo del producto con BRIA RMBG-2.0 al pedir cutout=true y cachea el PNG recortado', async () => {
+  const campaign = setupCampaign();
+  await generateCampaignImage(campaign.id, {
+    audience: '',
+    message: '',
+    aspectRatio: '4:5',
+    style: 'workshop',
+    references: [{ kind: 'product', itemId: '6fd19e26-3a5d-41e7-9da8-955cb99e1622', photoIndex: 0 }],
+  }, { actorId: 'admin-fixture', actorRole: 'admin' });
+
+  storage.readPrivateFile.mockResolvedValue(Buffer.from('approved-catalog-photo'));
+  const cutoutPng = Buffer.from('transparent-product-cutout-png');
+  safeExternalFetch.mockImplementation(async (rawUrl) => {
+    const u = new URL(rawUrl);
+    if (u.pathname === '/gradio_api/upload') {
+      return { ok: true, json: async () => ['/tmp/producto.png'] };
+    }
+    if (u.pathname === '/gradio_api/call/image') {
+      return { ok: true, json: async () => ({ event_id: 'evt-rmbg-1' }) };
+    }
+    if (u.pathname === '/gradio_api/call/image/evt-rmbg-1') {
+      const payload = JSON.stringify([
+        [{ url: 'https://briaai-bria-rmbg-2-0.hf.space/gradio_api/file=/tmp/slider.webp' }],
+        { url: 'https://briaai-bria-rmbg-2-0.hf.space/gradio_api/file=/tmp/no_bg_image.png' },
+      ]);
+      return { ok: true, text: async () => `event: complete\ndata: ${payload}\n\n` };
+    }
+    if (u.pathname.endsWith('/no_bg_image.png')) {
+      return { ok: true, arrayBuffer: async () => cutoutPng };
+    }
+    throw new Error('Unexpected cutout URL: ' + rawUrl);
+  });
+
+  const cutout = await getCampaignImageReference(
+    campaign.id,
+    campaign.creative_assets.images[0].id,
+    '0',
+    { cutout: true }
+  );
+
+  expect(cutout.cutoutApplied).toBe(true);
+  expect(cutout.mime).toBe('image/png');
+  expect(cutout.buffer).toEqual(cutoutPng);
+  expect(campaign.creative_assets.images[0].referencePhotos[0].cutoutStoragePath).toBe(
+    'campaign-creative-cutouts/private-image.png'
+  );
+});

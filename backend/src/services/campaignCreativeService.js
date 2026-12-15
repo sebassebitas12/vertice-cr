@@ -9,6 +9,7 @@ const { assertCommercialAiActive, isMonthlyAiBudgetAvailable } = require('./aiGu
 const { recordAudit } = require('./auditService');
 const storage = require('./storageService');
 const { loadCampaignReferences } = require('./campaignReferenceService');
+const { removeImageBackgroundSafe } = require('./imageCutoutService');
 
 const MAX_VARIANTS = 8;
 const MAX_REFERENCE_PHOTOS = 3;
@@ -224,10 +225,20 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     const references = await loadCampaignReferences(referenceSpecs);
     const destinationPath = brief.destinationPath ||
       (String(campaign.destination_path || '').startsWith('/cotizar') ? '/cotizar' : '/tienda');
-    const { bytes, mime, ext, costUsd } = await requestImage({
-      aspectRatio: brief.aspectRatio,
-      style: brief.style,
-    });
+    const [imageResult, heroCutout] = await Promise.all([
+      requestImage({
+        aspectRatio: brief.aspectRatio,
+        style: brief.style,
+      }),
+      references[0]
+        ? removeImageBackgroundSafe({
+            buffer: references[0].bytes,
+            mimeType: references[0].mime,
+            filename: 'producto-principal.' + references[0].ext,
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const { bytes, mime, ext, costUsd } = imageResult;
     const tokensIn = 0;
     const tokensOut = 0;
     const id = crypto.randomUUID();
@@ -259,7 +270,8 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
     });
     storagePaths.push(storagePath);
     const referencePhotos = [];
-    for (const reference of references) {
+    for (let refIdx = 0; refIdx < references.length; refIdx += 1) {
+      const reference = references[refIdx];
       const referenceStoragePath = await storage.uploadPrivateFile({
         folder: 'campaign-creative-references',
         buffer: reference.bytes,
@@ -267,6 +279,20 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
         ext: reference.ext,
       });
       storagePaths.push(referenceStoragePath);
+      let cutoutStoragePath = null;
+      let cutoutMime = null;
+      let cutoutExt = null;
+      if (refIdx === 0 && heroCutout) {
+        cutoutStoragePath = await storage.uploadPrivateFile({
+          folder: 'campaign-creative-cutouts',
+          buffer: heroCutout.buffer,
+          contentType: heroCutout.mime,
+          ext: heroCutout.ext,
+        });
+        storagePaths.push(cutoutStoragePath);
+        cutoutMime = heroCutout.mime;
+        cutoutExt = heroCutout.ext;
+      }
       referencePhotos.push({
         name: reference.name,
         kind: reference.kind,
@@ -275,6 +301,7 @@ async function generateCampaignImage(campaignId, brief, { actorId, actorRole }) 
         storagePath: referenceStoragePath,
         mime: reference.mime,
         ext: reference.ext,
+        ...(cutoutStoragePath ? { cutoutStoragePath, cutoutMime, cutoutExt } : {}),
       });
     }
     const asset = {
@@ -321,19 +348,84 @@ async function getCampaignImage(campaignId, imageId) {
   };
 }
 
-async function getCampaignImageReference(campaignId, imageId, referenceIndex) {
+async function getCampaignImageReference(campaignId, imageId, referenceIndex, { cutout = false } = {}) {
   const index = Number(referenceIndex);
   if (!Number.isInteger(index) || index < 0 || index > 2) {
     throw new AppError('Referencia de imagen inválida.', 400, 'CAMPAIGN_REFERENCE_INDEX_INVALID');
   }
   const campaign = await requireCampaign(campaignId);
-  const asset = readStudio(campaign).images.find((image) => image.id === imageId);
+  const studio = readStudio(campaign);
+  const asset = studio.images.find((image) => image.id === imageId);
   const reference = asset?.referencePhotos?.[index];
   if (!reference) throw new AppError('Foto de referencia no encontrada en esta variante.', 404, 'CAMPAIGN_REFERENCE_NOT_FOUND');
+
+  if (cutout) {
+    if (reference.cutoutStoragePath) {
+      try {
+        const cachedBuffer = await storage.readPrivateFile(reference.cutoutStoragePath);
+        return {
+          mime: reference.cutoutMime || 'image/png',
+          filename: 'vertice-producto-' + asset.id + '-' + index + '.' + (reference.cutoutExt || 'png'),
+          buffer: cachedBuffer,
+          cutoutApplied: true,
+        };
+      } catch {
+        // Si el archivo cacheado ya no existe, regenera abajo.
+      }
+    }
+
+    const originalBuffer = await storage.readPrivateFile(reference.storagePath);
+    const cutoutResult = await removeImageBackgroundSafe({
+      buffer: originalBuffer,
+      mimeType: reference.mime,
+      filename: 'producto-' + index + '.' + reference.ext,
+    });
+    if (cutoutResult) {
+      try {
+        const cutoutStoragePath = await storage.uploadPrivateFile({
+          folder: 'campaign-creative-cutouts',
+          buffer: cutoutResult.buffer,
+          contentType: cutoutResult.mime,
+          ext: cutoutResult.ext,
+        });
+        await sequelize.transaction(async (transaction) => {
+          const fresh = await requireCampaign(campaignId, { transaction, lock: transaction.LOCK.UPDATE });
+          const freshStudio = readStudio(fresh);
+          const freshAsset = freshStudio.images.find((img) => img.id === imageId);
+          if (freshAsset?.referencePhotos?.[index]) {
+            freshAsset.referencePhotos[index] = {
+              ...freshAsset.referencePhotos[index],
+              cutoutStoragePath,
+              cutoutMime: cutoutResult.mime,
+              cutoutExt: cutoutResult.ext,
+            };
+            await fresh.update({ creative_assets: freshStudio }, { transaction });
+          }
+        });
+      } catch {
+        // Devuelve el recorte aunque falle guardar la caché.
+      }
+      return {
+        mime: cutoutResult.mime,
+        filename: 'vertice-producto-' + asset.id + '-' + index + '.' + cutoutResult.ext,
+        buffer: cutoutResult.buffer,
+        cutoutApplied: true,
+      };
+    }
+
+    return {
+      mime: reference.mime,
+      filename: 'vertice-referencia-' + asset.id + '-' + index + '.' + reference.ext,
+      buffer: originalBuffer,
+      cutoutApplied: false,
+    };
+  }
+
   return {
     mime: reference.mime,
     filename: 'vertice-referencia-' + asset.id + '-' + index + '.' + reference.ext,
     buffer: await storage.readPrivateFile(reference.storagePath),
+    cutoutApplied: false,
   };
 }
 
@@ -359,7 +451,10 @@ async function changeCampaignImage(campaignId, imageId, action, { actorId, actor
         throw new AppError('Elegí otra variante antes de descartar la imagen seleccionada.', 409, 'CAMPAIGN_IMAGE_SELECTED');
       }
       studio.images = studio.images.filter((entry) => entry.id !== imageId);
-      removedPaths = [image.storagePath, ...(image.referencePhotos || []).map((photo) => photo.storagePath)].filter(Boolean);
+      removedPaths = [
+        image.storagePath,
+        ...(image.referencePhotos || []).flatMap((photo) => [photo.storagePath, photo.cutoutStoragePath]),
+      ].filter(Boolean);
     }
     await campaign.update({ creative_assets: studio }, { transaction });
     await recordAudit({

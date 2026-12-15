@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Check, Download, ImagePlus, Images, PenLine, Sparkles, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Check, Download, ImagePlus, Images, PenLine, Scissors, Sparkles, Trash2 } from 'lucide-react';
 import {
   campaignImageUrl,
   campaignImageReferenceUrl,
@@ -18,6 +18,8 @@ import CustomSelect from '../ui/CustomSelect';
 import CampaignReferencePicker, { type ReferencePhoto } from './CampaignReferencePicker';
 import {
   composeCampaignAdPng,
+  prepareTrimmedCutoutPreview,
+  type CampaignAdCutoutMode,
   type CampaignAdLayoutMode,
   type CampaignAdPhotoEnhance,
   type CampaignAdPhotoFit,
@@ -88,6 +90,13 @@ export default function CampaignStudio({
   const [layoutMode, setLayoutMode] = useState<CampaignAdLayoutMode>('hero');
   const [photoFit, setPhotoFit] = useState<CampaignAdPhotoFit>('cover');
   const [photoEnhance, setPhotoEnhance] = useState<CampaignAdPhotoEnhance>('enhanced');
+  const [cutoutMode, setCutoutMode] = useState<CampaignAdCutoutMode>('cutout');
+  const [cutoutPreview, setCutoutPreview] = useState<{
+    key: string;
+    objectUrl: string;
+    hasTransparency: boolean;
+  } | null>(null);
+  const [cutoutLoadingKey, setCutoutLoadingKey] = useState<string | null>(null);
 
   const defaultDestination = initialDestination(campaign);
   const [destinationSelection, setDestinationSelection] = useState(() => ({
@@ -215,6 +224,45 @@ export default function CampaignStudio({
   const currentCompositeReady = currentReady && referencesMatchCurrent;
   const chosen = Boolean(current && current.id === studio.selectedId && currentCompositeReady);
 
+  const heroCutoutSourceUrl =
+    cutoutMode === 'cutout' && current && currentCompositeReady && savedReferencePhotos[0]
+      ? campaignImageReferenceUrl(campaign.id, current.id, currentReferencePhotos[0]?.index ?? 0, true)
+      : null;
+
+  useEffect(() => {
+    if (!heroCutoutSourceUrl) return;
+    const controller = new AbortController();
+    let active = true;
+    setCutoutLoadingKey(heroCutoutSourceUrl);
+    prepareTrimmedCutoutPreview(heroCutoutSourceUrl, controller.signal)
+      .then((res) => {
+        if (!active) {
+          URL.revokeObjectURL(res.objectUrl);
+          return;
+        }
+        setCutoutPreview((prev) => {
+          if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl);
+          return { key: heroCutoutSourceUrl, objectUrl: res.objectUrl, hasTransparency: res.hasTransparency };
+        });
+      })
+      .catch(() => {
+        // Si el servicio de recorte no responde, mantiene la foto original sin romper la vista previa.
+      })
+      .finally(() => {
+        if (active) setCutoutLoadingKey((prev) => (prev === heroCutoutSourceUrl ? null : prev));
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [heroCutoutSourceUrl]);
+
+  const activeCutout =
+    cutoutMode === 'cutout' && heroCutoutSourceUrl && cutoutPreview?.key === heroCutoutSourceUrl
+      ? cutoutPreview
+      : null;
+  const isCuttingOut = Boolean(heroCutoutSourceUrl && cutoutLoadingKey === heroCutoutSourceUrl);
+
   const imageRatioClass =
     current?.aspectRatio === '9:16'
       ? 'aspect-[9/16]'
@@ -270,9 +318,16 @@ export default function CampaignStudio({
     setFeedback(null);
     setWorking('export');
     try {
+      const exportPhotos = savedReferencePhotos.map(({ url, name }, idx) => ({
+        url:
+          idx === 0 && cutoutMode === 'cutout' && current
+            ? campaignImageReferenceUrl(campaign.id, current.id, currentReferencePhotos[0]?.index ?? 0, true)
+            : url,
+        name,
+      }));
       const { blob, width, height } = await composeCampaignAdPng({
         imageUrl: campaignImageUrl(campaign.id, current.id),
-        productPhotos: savedReferencePhotos.map(({ url, name }) => ({ url, name })),
+        productPhotos: exportPhotos,
         aspectRatio: current.aspectRatio,
         kicker: creativeKicker,
         headline: creativeHeadline,
@@ -282,6 +337,7 @@ export default function CampaignStudio({
         layoutMode,
         photoFit,
         photoEnhance,
+        cutoutMode,
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -397,24 +453,53 @@ export default function CampaignStudio({
 
                 {currentCompositeReady ? (
                   <div style={stageBounds} className="absolute z-10">
-                    {/* Halo cálido detrás de la foto protagonista */}
+                    {/* Halo cálido detrás de la pieza protagonista */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-6 rounded-full bg-[#ff6a1f]/15 blur-2xl"
+                      className="pointer-events-none absolute -inset-6 rounded-full bg-[#ff6a1f]/18 blur-2xl"
                     />
-                    <div
-                      className={`relative overflow-hidden rounded-2xl border border-[#ff6a1f]/40 bg-[#18181c] shadow-2xl ${
-                        detailPhotos.length > 0 ? 'h-[88%]' : 'h-full'
-                      } w-full`}
-                    >
-                      <img
-                        src={savedReferencePhotos[0]?.url}
-                        alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'}
-                        className={`h-full w-full ${
-                          photoFit === 'cover' ? 'object-cover' : 'object-contain p-2.5'
-                        } ${photoEnhance === 'enhanced' ? 'brightness-110 contrast-105 saturate-110' : ''}`}
-                      />
-                    </div>
+                    {cutoutMode === 'cutout' && activeCutout?.hasTransparency ? (
+                      <div
+                        className={`relative flex items-center justify-center ${
+                          detailPhotos.length > 0 ? 'h-[88%]' : 'h-full'
+                        } w-full`}
+                      >
+                        {/* Sombra de contacto sobre la superficie del fondo */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute bottom-1 h-7 w-[72%] rounded-full bg-black/80 blur-xl"
+                        />
+                        <img
+                          src={activeCutout.objectUrl}
+                          alt={savedReferencePhotos[0]?.name || 'Producto recortado'}
+                          className={`relative z-10 max-h-full max-w-full object-contain drop-shadow-[0_18px_24px_rgba(0,0,0,0.78)] ${
+                            photoEnhance === 'enhanced' ? 'brightness-110 contrast-105 saturate-110' : ''
+                          }`}
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`relative overflow-hidden rounded-2xl border border-[#ff6a1f]/40 bg-[#18181c] shadow-2xl ${
+                          detailPhotos.length > 0 ? 'h-[88%]' : 'h-full'
+                        } w-full`}
+                      >
+                        <img
+                          src={savedReferencePhotos[0]?.url}
+                          alt={savedReferencePhotos[0]?.name || 'Foto aprobada del producto'}
+                          className={`h-full w-full ${
+                            photoFit === 'cover' ? 'object-cover' : 'object-contain p-2.5'
+                          } ${photoEnhance === 'enhanced' ? 'brightness-110 contrast-105 saturate-110' : ''}`}
+                        />
+                        {isCuttingOut && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ff6a1f]/60 bg-[#161618]/90 px-3 py-1.5 text-[11px] font-semibold text-white">
+                              <Scissors className="h-3.5 w-3.5 animate-pulse text-[#ff6a1f]" />
+                              Recortando solo el producto con IA…
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {detailPhotos.length > 0 && (
                       <div className="absolute bottom-0 right-3 flex items-center gap-2">
@@ -527,19 +612,35 @@ export default function CampaignStudio({
                   <button
                     type="button"
                     onClick={() =>
+                      setCutoutMode((prev) => (prev === 'cutout' ? 'framed' : 'cutout'))
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                      cutoutMode === 'cutout'
+                        ? 'border-[var(--accent)]/55 bg-[var(--accent-soft)]/35 text-[var(--accent)]'
+                        : 'border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Scissors className="h-3 w-3" />
+                    {cutoutMode === 'cutout' ? 'Solo producto (sin fondo)' : 'Foto completa'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
                       setPhotoEnhance((prev) => (prev === 'enhanced' ? 'natural' : 'enhanced'))
                     }
                     className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Luz de foto: {photoEnhance === 'enhanced' ? 'Realzada' : 'Original'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setPhotoFit((prev) => (prev === 'cover' ? 'contain' : 'cover'))}
-                    className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  >
-                    Encuadre: {photoFit === 'cover' ? 'Llenar marco' : 'Foto completa'}
-                  </button>
+                  {cutoutMode === 'framed' && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoFit((prev) => (prev === 'cover' ? 'contain' : 'cover'))}
+                      className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      Encuadre: {photoFit === 'cover' ? 'Llenar marco' : 'Foto completa'}
+                    </button>
+                  )}
                   {savedReferencePhotos.length > 1 && (
                     <button
                       type="button"
