@@ -28,6 +28,7 @@ import {
   fetchSupplierInvoices,
   getSupplierInvoiceFileUrl,
   saveSupplierInvoiceDraft,
+  uploadAdminCatalogImage,
   type AdminSupply,
   type AiUsageInfo,
   type SupplierInvoice,
@@ -63,6 +64,7 @@ export default function AdminSuppliersPage() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [uploadingDraftIdx, setUploadingDraftIdx] = useState<number | null>(null);
   const [confirmApply, setConfirmApply] = useState(false);
   const [confirmDeleteSupplierKey, setConfirmDeleteSupplierKey] = useState<string | null>(null);
   const [supplierFilter, setSupplierFilter] = useState<string | null>(null);
@@ -403,6 +405,7 @@ export default function AdminSuppliersPage() {
       supplyType,
       polymer,
       usageScope: 'SOLO_TALLER',
+      imageUrl: null,
       colorName: '',
       priceCrc: Math.ceil((unitCost * 1.45) / 100) * 100,
       minStock: 3,
@@ -456,6 +459,24 @@ export default function AdminSuppliersPage() {
         };
       })
     );
+  };
+
+  const handleUploadDraftImage = async (idx: number, file: File | undefined) => {
+    if (!file) return;
+    setUploadingDraftIdx(idx);
+    setFeedback(null);
+    try {
+      const res = await uploadAdminCatalogImage(file);
+      handleNewSupplyDraftChange(idx, { imageUrl: res.imageUrl });
+      setFeedback({ type: 'ok', text: 'Foto adjuntada al insumo nuevo.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos subir la foto del insumo',
+      });
+    } finally {
+      setUploadingDraftIdx(null);
+    }
   };
 
   const handleElenaAssist = async (overrideInstruction?: string) => {
@@ -1277,6 +1298,76 @@ export default function AdminSuppliersPage() {
                                         }
                                         className="input-matte w-full rounded-lg px-2 py-1.5 font-mono text-[11px]"
                                       />
+                                    </div>
+                                  </div>
+                                  <div
+                                    onDragOver={(e) => e.preventDefault()}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      const f = e.dataTransfer.files?.[0];
+                                      if (f) void handleUploadDraftImage(idx, f);
+                                    }}
+                                    className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-canvas)]/70 p-2"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      {draft.imageUrl ? (
+                                        <img
+                                          src={draft.imageUrl}
+                                          alt={draft.name}
+                                          className="h-11 w-11 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
+                                          <Upload className="h-4 w-4" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0">
+                                        <p className="text-[11px] font-semibold text-[var(--text-primary)]">
+                                          {draft.imageUrl
+                                            ? 'Foto lista para catálogo'
+                                            : draft.usageScope === 'VENTA_Y_TALLER'
+                                            ? 'Foto del producto (recomendada para tienda)'
+                                            : 'Foto del insumo (opcional para uso interno)'}
+                                        </p>
+                                        <p className="text-[10px] text-[var(--text-muted)]">
+                                          Arrastrá una foto aquí o subila antes de confirmar la factura.
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--hairline)] px-2.5 py-1.5 text-[11px] font-semibold">
+                                        <Upload className="h-3 w-3 text-[var(--accent)]" />
+                                        <span>
+                                          {uploadingDraftIdx === idx
+                                            ? 'Subiendo...'
+                                            : draft.imageUrl
+                                            ? 'Cambiar foto'
+                                            : 'Subir foto'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/jpeg,image/png,image/webp"
+                                          className="hidden"
+                                          disabled={uploadingDraftIdx === idx}
+                                          onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            e.target.value = '';
+                                            void handleUploadDraftImage(idx, f);
+                                          }}
+                                        />
+                                      </label>
+                                      {draft.imageUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleNewSupplyDraftChange(idx, { imageUrl: null })
+                                          }
+                                          className="rounded-lg border border-[var(--hairline)] p-1.5 text-[var(--text-muted)] hover:text-red-400 cursor-pointer"
+                                          aria-label="Quitar foto"
+                                        >
+                                          <X className="h-3.5 w-3.5" />
+                                        </button>
+                                      )}
                                     </div>
                                   </div>
                                 </div>

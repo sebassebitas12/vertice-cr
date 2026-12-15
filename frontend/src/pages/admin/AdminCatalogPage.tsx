@@ -2459,7 +2459,15 @@ export default function AdminCatalogPage() {
             {modalError && <div className="alert-danger mt-3 text-xs">{modalError}</div>}
             <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
               <div className="space-y-3.5 lg:col-span-5">
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) handleUploadImageFile(f, setEditImageUrl, setEditImageBase64);
+                }}
+                className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-elevated)] p-2.5"
+              >
                 {editImageUrl ? (
                   <img
                     src={editImageUrl}
@@ -3120,7 +3128,15 @@ export default function AdminCatalogPage() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-2.5">
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) handleUploadImageFile(f, setNewImageUrl, setNewImageBase64);
+                }}
+                className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--hairline-strong)] bg-[var(--bg-elevated)] p-2.5"
+              >
                 {newImageUrl ? (
                   <img
                     src={newImageUrl}
