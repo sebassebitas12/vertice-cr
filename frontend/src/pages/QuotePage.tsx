@@ -829,8 +829,33 @@ export default function QuotePage() {
               />
             </div>
 
-            <p className="text-xs">La guía analiza tu descripción con IA. Evitá incluir datos personales. <PolicyLink /></p>
-            {photos.length > 0 && <label className="block text-sm"><input type="checkbox" checked={allowVision} onChange={e => setVision(e.target.checked)} /> Autorizo enviar estas fotos a Google Gemini para orientar esta solicitud (opcional).</label>}
+            <p className="text-xs text-[var(--text-muted)]">
+              La guía analiza tu descripción con IA. Evitá incluir datos personales. <PolicyLink />
+            </p>
+            {photos.length > 0 && (
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 text-sm transition ${
+                  allowVision
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25 text-[var(--text-primary)]'
+                    : 'border-[var(--accent)]/50 bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowVision}
+                  onChange={(e) => setVision(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+                />
+                <span className="space-y-0.5">
+                  <span className="block font-bold text-[var(--text-primary)]">
+                    Analizar fotos con la guía IA (opcional)
+                  </span>
+                  <span className="block text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Autorizo enviar estas fotos a Google Gemini para orientar esta solicitud.
+                  </span>
+                </span>
+              </label>
+            )}
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1165,28 +1190,36 @@ export default function QuotePage() {
           <aside className="lg:col-span-5 space-y-4">
             {photos.length > 0 && !modelFiles.length && (
               <div
-                className={`rounded-2xl border p-4 space-y-2.5 transition ${
+                className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 transition ${
                   photo3dWarning
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35 ring-2 ring-[var(--accent)]/60'
-                    : 'border-[var(--accent)]/40 bg-[var(--bg-surface)]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/40 ring-4 ring-[var(--accent)]/40'
+                    : photo3dChoice === null
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/20 shadow-lg shadow-[var(--accent)]/10'
+                    : 'border-[var(--accent)]/55 bg-[var(--bg-surface)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-                    Vista previa 3D desde tu foto *
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent)]">
+                    Paso obligatorio · Vista previa 3D *
                   </p>
-                  <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                    Elegí una opción
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      photo3dChoice === null
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/15 text-[var(--status-ok)]'
+                    }`}
+                  >
+                    {photo3dChoice === null ? 'Falta elegir' : 'Listo'}
                   </span>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Para que el taller pueda mostrarte un modelo 3D interactivo de tu pieza antes de imprimir, necesitamos que confirmés tu preferencia:
+                <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                  Para que el taller pueda generar un modelo 3D interactivo desde tu foto antes de imprimir, elegí una de estas dos opciones:
                 </p>
                 <label
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed transition ${
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-xs leading-relaxed transition ${
                     photo3dChoice === 'yes'
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 text-[var(--text-primary)]'
-                      : 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)]/45'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35 text-[var(--text-primary)] shadow-sm'
+                      : 'border-[var(--hairline-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
                   }`}
                 >
                   <input
@@ -1198,18 +1231,22 @@ export default function QuotePage() {
                       setPhoto3dWarning(false);
                       setFormError(null);
                     }}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
                   />
                   <span>
-                    <strong className="text-[var(--text-primary)]">Sí, autorizo vista previa 3D (recomendado).</strong>{' '}
-                    Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
+                    <strong className="block text-sm text-[var(--text-primary)]">
+                      Sí, autorizo vista previa 3D (recomendado)
+                    </strong>
+                    <span className="mt-0.5 block">
+                      Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
+                    </span>
                   </span>
                 </label>
                 <label
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed transition ${
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-xs leading-relaxed transition ${
                     photo3dChoice === 'no'
                       ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'border-[var(--hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--hairline-strong)]'
+                      : 'border-[var(--hairline-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
                   }`}
                 >
                   <input
@@ -1221,25 +1258,40 @@ export default function QuotePage() {
                       setPhoto3dWarning(false);
                       setFormError(null);
                     }}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
                   />
                   <span>
-                    <strong className="text-[var(--text-primary)]">No, prefiero cotización sin vista previa 3D.</strong>{' '}
-                    El taller revisará las fotos de forma manual sin enviarlas a proveedores externos de 3D.
+                    <strong className="block text-sm text-[var(--text-primary)]">
+                      No, prefiero cotización sin vista previa 3D
+                    </strong>
+                    <span className="mt-0.5 block">
+                      El taller revisará las fotos de forma manual sin enviarlas a proveedores externos de 3D.
+                    </span>
                   </span>
                 </label>
               </div>
             )}
             {photos.length > 0 && (
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 text-xs leading-relaxed transition ${
+                  allowPhotoReview
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25 text-[var(--text-primary)]'
+                    : 'border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent)]/60'
+                }`}
+              >
                 <input
                   type="checkbox"
                   checked={allowPhotoReview}
                   onChange={(e) => setPhotoReview(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
                 />
                 <span>
-                  Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud (opcional). Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
+                  <strong className="block text-sm text-[var(--text-primary)]">
+                    Revisión automática de fotos con Gemini (opcional)
+                  </strong>
+                  <span className="mt-0.5 block">
+                    Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud. Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
+                  </span>
                 </span>
               </label>
             )}
