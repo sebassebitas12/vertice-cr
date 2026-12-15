@@ -323,6 +323,7 @@ async function markQuoteAcceptedInTransaction(quoteId, transaction) {
 }
 
 async function createCheckoutOrder({
+  expectedTotal,
   userId,
   idempotencyKey,
   deliveryMethod,
@@ -360,6 +361,7 @@ async function createCheckoutOrder({
     const pendingPaypal = (existing.payments || []).find(
       (payment) => payment.method === 'PAYPAL_SANDBOX' && payment.status === 'PENDIENTE'
     );
+    if (pendingPaypal) await require('./legalService').confirmPending(existing, expectedTotal);
     return {
       idempotentReplay: true,
       order: formatOrder(existing),
@@ -438,6 +440,7 @@ async function createCheckoutOrder({
         existingActiveOrder.status === 'PENDIENTE_PAGO' &&
         pendingPaypal?.external_ref
       ) {
+        await require('./legalService').confirmPending(existingActiveOrder, expectedTotal);
         return {
           idempotentReplay: true,
           order: formatOrder(existingActiveOrder),
@@ -567,6 +570,9 @@ async function createCheckoutOrder({
 
   const netMerchandiseCrc = Math.max(0, subtotalCrc - discountCrc);
   const totalCrc = netMerchandiseCrc + shippingCrc;
+  if (totalCrc !== expectedTotal) {
+    throw new AppError('El total cambió. Actualizá el resumen antes de confirmar.', 409, 'TOTAL_CHANGED');
+  }
   const taxableBase = Math.round(totalCrc / 1.13);
   const taxIvaCrc = totalCrc - taxableBase;
 
@@ -624,6 +630,7 @@ async function createCheckoutOrder({
         },
         { transaction }
       );
+      await require('./legalService').record(userId, 'PURCHASE', paymentMethod, order.id, transaction);
 
       for (const item of resolvedItems) {
         await OrderItem.create(
@@ -733,6 +740,7 @@ async function capturePayPalCheckout({ userId, orderId, paypalOrderId, ip = null
     );
   }
 
+  await require('./legalService').requirePurchase(orderPrecheck);
   const pendingPay = (orderPrecheck.payments || []).find(
     (p) => p.method === 'PAYPAL_SANDBOX' && p.status === 'PENDIENTE'
   );

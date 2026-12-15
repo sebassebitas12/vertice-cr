@@ -22,6 +22,8 @@ const advisorSchema = z.object({
 });
 
 const quoteGuideSchema = z.object({
+  allowVision: z.boolean().optional(),
+  policyVersion: z.string().optional(),
   description: z.string().trim().min(10).max(1000),
   photosCount: z.number().int().min(0).max(4).optional().default(0),
   hasModel3d: z.boolean().optional().default(false),
@@ -37,7 +39,8 @@ const quoteGuideSchema = z.object({
     .max(4)
     .optional()
     .default([]),
-});
+}).refine(data => !data.photos.length || (data.allowVision === true &&
+  data.policyVersion === require('../services/legalService').VERSION), { message: 'Falta permiso para analizar fotos.' });
 
 router.post(
   '/advisor',

@@ -26,7 +26,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
         fullName: 'Prueba Clave Filtrada',
         email: `hibp.${Date.now()}@verticecr.app`,
         password: 'Superman123!',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
 

@@ -305,7 +305,11 @@ function googleStart(req, res, next) {
     const { authUrl, state, codeVerifier } =
       googleOAuthService.buildGoogleAuthStart();
 
-    const sealed = encryptAes256Gcm(JSON.stringify({ state, codeVerifier }));
+    const acceptance = req.method === 'POST' ? {
+      acceptTerms: req.body.acceptTerms, acceptPrivacy: req.body.acceptPrivacy, policyVersion: req.body.policyVersion,
+    } : null;
+    if (acceptance) require('../services/legalService').validateAcceptance(acceptance);
+    const sealed = encryptAes256Gcm(JSON.stringify({ state, codeVerifier, acceptance }));
     res.cookie(OAUTH_PKCE_COOKIE, sealed, {
       httpOnly: true,
       secure: env.cookieSecure,
@@ -356,6 +360,7 @@ async function googleCallback(req, res, next) {
       state: req.query.state,
       expectedState: parsed.state,
       codeVerifier: parsed.codeVerifier,
+      acceptance: parsed.acceptance,
       ip: req.ip,
       userAgent: req.get('user-agent'),
     });

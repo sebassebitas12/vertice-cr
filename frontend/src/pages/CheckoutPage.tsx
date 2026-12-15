@@ -1,3 +1,4 @@
+import { VERSION } from '../components/LegalControls';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -45,7 +46,7 @@ export default function CheckoutPage() {
   const quoteParam = searchParams.get('quote');
 
   const { user, loading: authLoading } = useAuth();
-  const { availableItems: items, subtotalCrc, deliveryEstimate, clearCart } = useCart();
+  const { openDrawer, availableItems: items, subtotalCrc, deliveryEstimate, clearCart } = useCart();
 
   const [settings, setSettings] = useState<PublicWorkshopSettings | null>(null);
   const [provinces, setProvinces] = useState<CrProvince[]>([]);
@@ -252,6 +253,10 @@ export default function CheckoutPage() {
 
   const totalCrc = Math.max(0, effectiveSubtotalCrc - discountCrc + shippingCrc);
   const sellRate = settings?.exchangeRate?.sellRate || 0;
+  const [acceptedSummary, setAcceptedSummary] = useState('');
+  const summaryKey = JSON.stringify([totalCrc, paymentMethod, deliveryMethod, selectedAddressId, recipientName,
+    phoneCr, province, canton, district, addressDetails, postalCode, appliedCoupon, quoteData?.quoteRequest.code, items, sellRate]);
+  const accepted = acceptedSummary === summaryKey;
   const totalUsd = sellRate > 0 ? Number((totalCrc / sellRate).toFixed(2)) : 0;
 
   const handleProvinceChange = (nextProv: string) => {
@@ -385,6 +390,7 @@ export default function CheckoutPage() {
   };
 
   const handleSaveNewAddressNow = async () => {
+    if (!accepted) throw new Error('Aceptá las condiciones de compra.');
     const delErr = validateDelivery();
     if (delErr) {
       setDeliveryError(delErr);
@@ -443,7 +449,7 @@ export default function CheckoutPage() {
       const res = await createCheckoutOrder(
         {
           deliveryMethod,
-          paymentMethod: 'PAYPAL_SANDBOX',
+          paymentMethod: 'PAYPAL_SANDBOX', acceptPurchase: accepted, expectedTotal: totalCrc, policyVersion: VERSION,
           addressId: resolvedAddressId,
           shippingAddress: resolvedAddressId ? null : shippingPayload || null,
           items: orderItems,
@@ -495,6 +501,11 @@ export default function CheckoutPage() {
       setDeliveryError(delErr);
       return;
     }
+    if (!accepted) {
+      setSinpeError('Aceptá las condiciones de compra antes de confirmar.');
+      document.getElementById('purchase-terms')?.focus();
+      return;
+    }
     if (!sinpeFile) {
       setSinpeError('Adjuntá la captura o PDF del comprobante SINPE Móvil antes de confirmar.');
       return;
@@ -518,6 +529,9 @@ export default function CheckoutPage() {
 
       const { idempotencyKey, orderItems, shippingPayload } = buildOrderInputs();
       const form = new FormData();
+      form.append('acceptPurchase', String(accepted));
+      form.append('expectedTotal', String(totalCrc));
+      form.append('policyVersion', VERSION);
       form.append('deliveryMethod', deliveryMethod);
       form.append('paymentMethod', 'SINPE');
       if (resolvedAddressId) {
@@ -1281,8 +1295,15 @@ export default function CheckoutPage() {
               </button>
             </div>
 
+            <div className="rounded-xl border border-[var(--hairline)] p-4 space-y-3 text-sm">
+              {!quoteData && <button type="button" className="underline" onClick={openDrawer}>Editar carrito</button>}
+              <p className="font-bold">Total {formatCrc(totalCrc)} · IVA incluido {formatCrc(totalCrc - Math.round(totalCrc/1.13))}</p>
+              <p>{deliveryMethod==='CORREOS_CR'?'Envío por Correos de Costa Rica':'Retiro en el taller'} · {formatCrc(shippingCrc)}</p>
+              <label className="flex gap-2 items-start"><input id="purchase-terms" type="checkbox" checked={accepted} aria-invalid={Boolean(!accepted && sinpeError)} onChange={e=>{setAcceptedSummary(e.target.checked?summaryKey:'');setSinpeError(null);}}/>
+                <span>Revisé el pedido y acepto los <a className="underline" href="/terminos" target="_blank" rel="noreferrer">términos de compra</a> y las <a className="underline" href="/garantias" target="_blank" rel="noreferrer">condiciones de entrega, garantía y retracto</a>. <b className="text-[var(--accent)]">*</b></span></label>
+            </div>
             {paymentMethod === 'PAYPAL_SANDBOX' ? (
-              isPayPalReady ? (
+              !accepted ? <p className="text-sm">Confirmá las condiciones para habilitar PayPal.</p> : isPayPalReady ? (
                 <PayPalEmbeddedGateway
                   clientId={paypalConfig?.clientId || ''}
                   currency={paypalConfig?.currency || 'USD'}

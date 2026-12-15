@@ -66,6 +66,14 @@ const cookieSecure =
       : nodeEnv === 'production';
 
 module.exports = {
+  publicLegal: {
+    name: process.env.PUBLIC_LEGAL_NAME?.trim(),
+    identification: process.env.PUBLIC_LEGAL_ID?.trim(),
+    address: process.env.PUBLIC_LEGAL_ADDRESS?.trim(),
+    email: process.env.PUBLIC_LEGAL_EMAIL?.trim(),
+    phone: process.env.PUBLIC_LEGAL_PHONE?.trim(),
+    responseTime: process.env.PUBLIC_LEGAL_RESPONSE_TIME?.trim(),
+  },
   nodeEnv,
   isTest,
   port,

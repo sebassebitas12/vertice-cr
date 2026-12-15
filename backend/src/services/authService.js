@@ -138,7 +138,7 @@ async function register({
         {
           user_id: user.id,
           doc_type: docType,
-          policy_version: '2026.1',
+          policy_version: require('./legalService').VERSION, source: 'registration',
         },
         { transaction }
       );

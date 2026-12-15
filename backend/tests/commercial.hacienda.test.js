@@ -63,6 +63,8 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
 
   beforeAll(async () => {
     clienteSession = await loginAs('cliente@verticecr.app');
+    await clienteSession.agent.post('/api/v1/me/legal').set('X-CSRF-Token', clienteSession.csrfToken)
+      .send({ action: 'accept', acceptPrivacy: true, acceptTerms: true, policyVersion: require('../src/services/legalService').VERSION }).expect(200);
     tallerSession = await loginAs('taller@verticecr.app');
   });
 
@@ -377,6 +379,9 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       .set('X-CSRF-Token', clienteSession.csrfToken)
       .set('Idempotency-Key', idempKey)
       .field('deliveryMethod', 'CORREOS_CR')
+       .field('acceptPurchase', 'true')
+      .field('policyVersion', require('../src/services/legalService').VERSION)
+      .field('expectedTotal', String(Number(supply.price_crc) * 2 + 2500))
       .field('paymentMethod', 'SINPE')
       .field('addressId', addrId)
       .field('sinpeRef', 'SINPE-998877')
@@ -399,6 +404,9 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       .set('X-CSRF-Token', clienteSession.csrfToken)
       .set('Idempotency-Key', idempKey)
       .field('deliveryMethod', 'CORREOS_CR')
+       .field('acceptPurchase', 'true')
+      .field('policyVersion', require('../src/services/legalService').VERSION)
+      .field('expectedTotal', String(Number(supply.price_crc) * 2 + 2500))
       .field('paymentMethod', 'SINPE')
       .field('addressId', addrId)
       .field('items', itemsPayload)
@@ -501,7 +509,7 @@ describe('Catálogo, Hacienda CR, Anti-SSRF, Cotizaciones 3D, Checkout SINPE/Pay
       .set('Idempotency-Key', `paypal-test-${Date.now()}`)
       .send({
         deliveryMethod: 'RETIRO_TALLER',
-        paymentMethod: 'PAYPAL_SANDBOX',
+        paymentMethod: 'PAYPAL_SANDBOX', acceptPurchase: true, policyVersion: require('../src/services/legalService').VERSION, expectedTotal: product.body.items[0].basePriceCrc,
         items: [{ itemKind: 'PRODUCT_3D', id: prodId, qty: 1 }],
       });
 

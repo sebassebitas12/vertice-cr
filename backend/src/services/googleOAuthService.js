@@ -102,6 +102,7 @@ async function handleGoogleCallback({
   state,
   expectedState,
   codeVerifier,
+  acceptance,
   ip = null,
   userAgent = null,
 }) {
@@ -178,6 +179,7 @@ async function handleGoogleCallback({
         .trim()
         .slice(0, 120);
 
+      require('./legalService').validateAcceptance(acceptance);
       user = await User.create(
         {
           full_name: fullName.length >= 2 ? fullName : 'Cliente Google',
@@ -209,7 +211,7 @@ async function handleGoogleCallback({
           defaults: {
             user_id: user.id,
             doc_type: docType,
-            policy_version: '2026.1',
+            policy_version: require('./legalService').VERSION, source: 'google',
           },
           transaction,
         });

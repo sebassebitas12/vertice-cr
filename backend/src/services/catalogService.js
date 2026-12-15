@@ -783,6 +783,7 @@ async function getPublicWorkshopSettings() {
   const exchangeRate = await haciendaService.getExchangeRate();
 
   return {
+    legal: require('../config/env').publicLegal,
     sinpePhone: settings.sinpe_phone,
     sinpeHolder: settings.sinpe_holder,
     workshopHours: settings.workshop_hours,

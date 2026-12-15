@@ -67,6 +67,7 @@ function formatCheckoutValidationMessage(issues = []) {
 
 async function createOrder(req, res, next) {
   try {
+    const expectedTotal = require('../services/legalService').validatePurchase(req.body);
     const rawBody = { ...req.body };
     if (rawBody.addressId === '') rawBody.addressId = null;
     if (rawBody.quoteCode === '') rawBody.quoteCode = null;
@@ -117,6 +118,7 @@ async function createOrder(req, res, next) {
       req.get('idempotency-key') || req.body.idempotencyKey;
 
     const result = await orderService.createCheckoutOrder({
+      expectedTotal,
       userId: req.user.id,
       idempotencyKey,
       deliveryMethod: parsed.data.deliveryMethod,

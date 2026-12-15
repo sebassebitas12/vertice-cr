@@ -16,12 +16,15 @@ const LegalConsent = sequelize.define(
     doc_type: {
       type: DataTypes.TEXT,
       allowNull: false,
-      validate: { isIn: [['PRIVACY', 'TERMS']] },
+      validate: { isIn: [['PRIVACY', 'TERMS', 'PURCHASE', 'PHOTO_3D', 'VISION', 'MARKETING']] },
     },
     policy_version: {
       type: DataTypes.TEXT,
       allowNull: false,
     },
+    source: { type: DataTypes.TEXT, defaultValue: 'legacy' },
+    resource_id: DataTypes.UUID,
+    revoked_at: DataTypes.DATE,
     accepted_at: {
       type: DataTypes.DATE,
       allowNull: false,

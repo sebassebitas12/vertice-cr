@@ -99,7 +99,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         fullName: 'Prueba Corta',
         email: testEmail,
         password: 'Corta12345',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(shortPwdRes.status).toBe(400);
@@ -113,7 +113,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         email: testEmail,
         password: testPassword,
         phoneCr: '88997766',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
 
@@ -294,7 +294,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         fullName: 'Usuario Fuerza Bruta',
         email: bruteEmail,
         password: testPassword,
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(regRes.status).toBe(201);

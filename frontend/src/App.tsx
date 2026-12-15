@@ -1,3 +1,4 @@
+import { CookieNotice, ConsentCenter } from './components/LegalControls';
 import { lazy, Suspense, useEffect, type ReactElement } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
@@ -322,6 +323,8 @@ function AppShell() {
         </div>
       </div>
       <Footer />
+      <CookieNotice />
+      <ConsentCenter />
       <CartDrawer />
       <ShopChatbotWidget />
       <VoiceReaderOverlay />

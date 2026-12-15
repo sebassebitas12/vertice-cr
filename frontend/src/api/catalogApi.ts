@@ -215,6 +215,7 @@ export interface QuoteGuideResponse {
 }
 
 export async function askQuoteGuide(payload: {
+  allowVision: boolean; policyVersion: string;
   description: string;
   photosCount: number;
   hasModel3d: boolean;

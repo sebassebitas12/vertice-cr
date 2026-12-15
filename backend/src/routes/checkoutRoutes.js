@@ -40,6 +40,7 @@ router.post(
   '/orders',
   authenticate,
   csrfProtection,
+  require('../services/legalService').requireCurrent,
   uploadProof.single('proof'),
   checkoutController.createOrder
 );

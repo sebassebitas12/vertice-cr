@@ -474,6 +474,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
     if (imageBuffer.length > MAX_REFERENCE_BYTES) {
       throw new AppError('La foto supera el máximo de 12 MB para generación 3D.', 413, '3D_SOURCE_TOO_LARGE');
     }
+    await require('./legalService').requirePhoto(request.user_id, requestId);
     const imageFile = await uploadImage(
       provider,
       imageBuffer,

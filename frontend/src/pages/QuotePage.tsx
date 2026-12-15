@@ -1,3 +1,4 @@
+import { VERSION, PolicyLink } from '../components/LegalControls';
 import {
   lazy,
   Suspense,
@@ -181,6 +182,8 @@ export default function QuotePage() {
   const [quantity, setQuantity] = useState(() => initialDraft.quantity ?? '1');
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [allowVision, setVision] = useState(false);
+  const [allowPhoto3d, setPhoto3d] = useState(false);
   const [guideLoading, setGuideLoading] = useState(false);
   const [aiGuide, setAiGuide] = useState<QuoteGuideResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -355,10 +358,11 @@ export default function QuotePage() {
     setGuideLoading(true);
     try {
       const encodedPhotos = (
-        await Promise.all(photos.slice(0, 4).map((p) => compressPhotoForVision(p.file)))
+        await Promise.all((allowVision ? photos : []).slice(0, 4).map((p) => compressPhotoForVision(p.file)))
       ).filter((x): x is { mimeType: 'image/jpeg'; base64: string } => Boolean(x));
 
       const guideRes = await askQuoteGuide({
+        allowVision, policyVersion: VERSION,
         description: description.trim(),
         photosCount: photos.length,
         hasModel3d: modelFiles.length > 0,
@@ -433,6 +437,8 @@ export default function QuotePage() {
         : description.trim();
 
       const fd = new FormData();
+      fd.append('allowPhoto3d', String(allowPhoto3d && !modelFiles.length));
+      fd.append('policyVersion', VERSION);
       fd.append('description', fullDesc);
       fd.append('quantity', String(Number(quantity) || 1));
       if (desiredPolymer) {
@@ -510,6 +516,7 @@ export default function QuotePage() {
     } catch {
       // ignore
     }
+    setVision(false); setPhoto3d(false);
     setStep(1);
   };
 
@@ -811,6 +818,8 @@ export default function QuotePage() {
               />
             </div>
 
+            <p className="text-xs">La guía analiza tu descripción con IA. Evitá incluir datos personales. <PolicyLink /></p>
+            {photos.length > 0 && <label className="block text-sm"><input type="checkbox" checked={allowVision} onChange={e => setVision(e.target.checked)} /> Autorizo enviar estas fotos a Google Gemini para orientar esta solicitud (opcional).</label>}
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1143,6 +1152,7 @@ export default function QuotePage() {
           </div>
 
           <aside className="lg:col-span-5 space-y-4">
+            {photos.length > 0 && !modelFiles.length && <label className="block matte-card p-4 text-sm"><input type="checkbox" checked={allowPhoto3d} onChange={e => setPhoto3d(e.target.checked)} /> Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores del generador para crear una vista 3D (opcional). Podés retirarlo en Mi perfil antes del envío. <PolicyLink /></label>}
             <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">

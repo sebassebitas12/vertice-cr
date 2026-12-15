@@ -20,6 +20,7 @@ router.post(
   '/',
   authenticate,
   csrfProtection,
+  require('../services/legalService').requireCurrent,
   uploadQuoteFiles.fields([
     { name: 'photos', maxCount: 4 },
     { name: 'model3d', maxCount: MAX_MODEL_3D_FILES },

@@ -133,6 +133,7 @@ function formatQuoteRequest(reqRow, { includeInternal = false } = {}) {
 }
 
 async function createQuoteRequest({
+  allowPhoto3d = false,
   userId,
   description,
   desiredPolymer = null,
@@ -310,6 +311,7 @@ async function createQuoteRequest({
         },
         { transaction }
       );
+      if (allowPhoto3d) await require('./legalService').record(userId, 'PHOTO_3D', 'quote', reqRow.id, transaction);
 
       for (const att of attachmentsToCreate) {
         await RequestAttachment.create(

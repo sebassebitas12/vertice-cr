@@ -28,6 +28,7 @@ const Campaign = require('./Campaign');
 
 const AiAgentLog = require('./AiAgentLog');
 const N8nWebhookLog = require('./N8nWebhookLog');
+const CustomerClaim = require('./CustomerClaim');
 const LegalConsent = require('./LegalConsent');
 const AccountDeletionRequest = require('./AccountDeletionRequest');
 
@@ -223,6 +224,7 @@ module.exports = {
   Campaign,
   AiAgentLog,
   N8nWebhookLog,
+  CustomerClaim,
   LegalConsent,
   AccountDeletionRequest,
   WorkshopSetting,

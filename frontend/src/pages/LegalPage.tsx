@@ -1,7 +1,8 @@
+import { CookieSettings } from '../components/LegalControls';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Mail, Phone, Printer } from 'lucide-react';
-import { fetchPublicSettings } from '../api/clientAreaApi';
+import { ArrowLeft, ArrowRight, Printer } from 'lucide-react';
+import { fetchPublicSettings, type PublicWorkshopSettings } from '../api/clientAreaApi';
 import { formatCrc } from '../utils/format';
 
 type LegalDocId = 'privacidad' | 'terminos' | 'garantias' | 'cookies';
@@ -51,7 +52,7 @@ const EXTRA_POLICIES: {
     to: '/cookies',
     title: 'Política de Cookies',
     description:
-      'Qué cookies esenciales usamos para mantener tu sesión segura y recordar tus preferencias sin rastreadores externos.',
+      'Qué cookies esenciales usamos para mantener tu sesión segura y recordar tus preferencias en este dispositivo.',
   },
   {
     to: '/mi-perfil#privacidad',
@@ -77,7 +78,7 @@ const DOC_META: Record<
     pageTitle: 'Política de Privacidad · Vértice CR',
     description:
       'Conocé cómo Taller Vértice CR recopila, protege y conserva tus datos personales y archivos 3D en Costa Rica bajo la Ley N.° 8968.',
-    effectiveDate: '27 NOV 2026',
+    effectiveDate: '15 DIC 2026',
     framework: 'Ley N.° 8968 · Decreto 37554-JP',
     sections: [
       { id: 'priv-responsable', label: '1. Responsable de la base de datos' },
@@ -91,7 +92,7 @@ const DOC_META: Record<
     pageTitle: 'Términos de Servicio · Vértice CR',
     description:
       'Condiciones de compra, precios con IVA 13 %, cotizaciones a medida y propiedad intelectual de archivos 3D en Vértice CR.',
-    effectiveDate: '27 NOV 2026',
+    effectiveDate: '15 DIC 2026',
     framework: 'Ley N.° 7472 · Decreto 37899-MEIC',
     sections: [
       { id: 'term-precios', label: '1. Precios, IVA 13 % y pagos' },
@@ -104,7 +105,7 @@ const DOC_META: Record<
     pageTitle: 'Garantías y Devoluciones · Vértice CR',
     description:
       'Garantía legal de 30 días hábiles, derecho de retracto y condiciones de retiro en taller o envío con Correos de Costa Rica.',
-    effectiveDate: '27 NOV 2026',
+    effectiveDate: '15 DIC 2026',
     framework: 'Ley N.° 7472 · Defensa del Consumidor',
     sections: [
       { id: 'gar-legal', label: '1. Garantía legal (30 días hábiles)' },
@@ -117,7 +118,7 @@ const DOC_META: Record<
     pageTitle: 'Política de Cookies · Vértice CR',
     description:
       'Detalle de las cookies esenciales que utiliza Vértice CR para mantener tu sesión y preferencias de forma segura.',
-    effectiveDate: '27 NOV 2026',
+    effectiveDate: '15 DIC 2026',
     framework: 'Decreto 37554-JP · Reglamento Ley N.° 8968',
     sections: [
       { id: 'cook-tipos', label: '1. Qué cookies utilizamos' },
@@ -137,7 +138,7 @@ const PRIVACY_ROWS = [
     category: 'Fotos y archivos 3D',
     purpose:
       'Imágenes de referencia y modelos .STL / .3MF para cotizar e imprimir tu pieza. Nunca se revenden ni publican.',
-    retention: '90 días tras la entrega o borrado a solicitud.',
+    retention: 'Podés solicitar su eliminación. La baja del perfil no borra automáticamente los adjuntos.',
   },
   {
     category: 'Pagos y facturación',
@@ -149,21 +150,16 @@ const PRIVACY_ROWS = [
 
 const COOKIE_ROWS = [
   {
-    category: 'Sesión y seguridad',
+    category: 'Sesión, seguridad y carrito',
     purpose:
-      'Cookies técnicas seguras para mantener tu sesión iniciada y proteger tus formularios contra envíos no autorizados.',
+      'Acceso por 15 minutos, renovación y protección de formularios por siete días. El acceso con Google y la verificación adicional usan cookies de hasta diez minutos. El carrito y tu decisión se guardan en el dispositivo. El borrador y la entrega duran la sesión de la pestaña.',
     status: 'Esenciales',
   },
   {
     category: 'Preferencias locales',
     purpose:
-      'Recordar el tema claro u oscuro, idioma y artículos de tu carrito directamente en tu navegador.',
-    status: 'Esenciales',
-  },
-  {
-    category: 'Publicidad de terceros',
-    purpose: 'No recopilamos ni compartimos perfiles de navegación con redes publicitarias.',
-    status: 'Desactivadas',
+      'Recordar tema, idioma y accesibilidad hasta que retirés el permiso o borrés los datos.',
+    status: 'Opcionales',
   },
 ];
 
@@ -177,6 +173,7 @@ function scrollToSection(id: string) {
 export default function LegalPage() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
+  const [contact,setContact] = useState<PublicWorkshopSettings["legal"]>();
   const [legalRates, setLegalRates] = useState({
     shippingGamCrc: 2500,
     shippingOutsideGamCrc: 3500,
@@ -188,6 +185,7 @@ export default function LegalPage() {
     fetchPublicSettings()
       .then((s) => {
         if (!active) return;
+        setContact(s.legal);
         setLegalRates({
           shippingGamCrc: s.shippingGamCrc ?? 2500,
           shippingOutsideGamCrc: s.shippingOutsideGamCrc ?? 3500,
@@ -305,22 +303,10 @@ export default function LegalPage() {
         </div>
 
         <section className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--hairline)] pt-6 text-sm text-[var(--text-secondary)]">
-          <span>¿Dudas sobre estas políticas? Escribinos o llamanos.</span>
+          <span>¿Dudas sobre estas políticas? Consultá al taller.</span>
           <div className="flex flex-wrap items-center gap-5">
-            <a
-              href="mailto:privacidad@verticecr.app"
-              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
-            >
-              <Mail className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>privacidad@verticecr.app</span>
-            </a>
-            <a
-              href="tel:+50600000000"
-              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
-            >
-              <Phone className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>(506) 0000-0000</span>
-            </a>
+            <Link className="underline" to="/mi-perfil#privacidad">Consultas, reclamos y seguimiento</Link>
+
           </div>
         </section>
       </main>
@@ -403,8 +389,7 @@ export default function LegalPage() {
               tratamos tus datos personales con estricta confidencialidad conforme a la Ley N.° 8968
               y su reglamento (Decreto 37554-JP).{' '}
               <strong className="text-[var(--text-primary)]">
-                Al crear una cuenta, comprar o solicitar una cotización, aceptás las prácticas
-                descritas en esta política.
+                Necesitamos datos de cuenta y contacto para gestionar tus solicitudes. Sin ellos no podremos completar esas gestiones. Las ofertas y el análisis externo de fotos son opcionales.
               </strong>{' '}
               El uso del sitio también está sujeto a nuestros{' '}
               <Link
@@ -427,21 +412,7 @@ export default function LegalPage() {
                 La base de datos de clientes, cotizaciones y pedidos es administrada por Taller
                 Vértice CR, ubicado en Desamparados, San José,{' '}
                 <span className="whitespace-nowrap">Costa Rica</span>. Podés comunicarte para
-                consultas de privacidad al correo{' '}
-                <a
-                  href="mailto:privacidad@verticecr.app"
-                  className="font-semibold text-[var(--text-primary)] whitespace-nowrap underline underline-offset-4 hover:text-[var(--accent)]"
-                >
-                  privacidad@verticecr.app
-                </a>{' '}
-                o al teléfono{' '}
-                <a
-                  href="tel:+50600000000"
-                  className="font-semibold text-[var(--text-primary)] whitespace-nowrap underline underline-offset-4 hover:text-[var(--accent)]"
-                >
-                  (506) 0000-0000
-                </a>
-                .
+                consultas de privacidad desde tu perfil. <Link className="underline" to="/mi-perfil#privacidad">Consultas, reclamos y seguimiento</Link>.
               </p>
             </section>
 
@@ -506,8 +477,7 @@ export default function LegalPage() {
                 3. Consentimiento y control sobre tus datos
               </h2>
               <p>
-                Todo consentimiento se solicita mediante casilla sin premarcar y es revocable en
-                cualquier momento. Tenés derecho a{' '}
+                Podés retirar permisos opcionales desde el perfil. Esto no deshace tratamientos anteriores. La guía puede analizar texto con IA y solo envía fotos a Google Gemini con tu permiso. La vista 3D requiere autorización aparte para Hugging Face y sus proveedores. El procesamiento puede ocurrir fuera de Costa Rica. Evitá subir material confidencial. La baja anonimiza el perfil y retira permisos futuros. Pedidos, comprobantes, reclamos y adjuntos requieren revisión separada. Tenés derecho a{' '}
                 <strong className="text-[var(--text-primary)]">
                   acceder, corregir, eliminar u oponerte al uso de tus datos personales
                 </strong>{' '}
@@ -518,7 +488,7 @@ export default function LegalPage() {
                 >
                   Mi perfil
                 </Link>{' '}
-                o por correo. Atendemos cada solicitud en un plazo máximo de 5 días hábiles y podés
+                o por el canal de reclamos. Atendemos cada solicitud en un plazo máximo de 5 días hábiles y podés
                 acudir ante la Agencia de Protección de Datos (PRODHAB) en caso de desacuerdo.
               </p>
             </section>
@@ -531,10 +501,7 @@ export default function LegalPage() {
                 4. Seguridad y retención fiscal
               </h2>
               <p>
-                Protegemos tu cuenta con contraseñas cifradas, sesiones protegidas y acceso
-                restringido por usuario. Si solicitás la eliminación de tu cuenta, anonimizamos tus
-                datos personales de inmediato y conservamos únicamente los comprobantes exigidos por
-                la Dirección General de Tributación.
+                Protegemos el acceso a tu perfil. La baja elimina tus direcciones guardadas y anonimiza el perfil. Las copias en pedidos, comprobantes, reclamos y archivos requieren una revisión separada.
               </p>
             </section>
           </>
@@ -546,9 +513,7 @@ export default function LegalPage() {
               Estos Términos de Servicio regulan el acceso y uso de la tienda en línea y el servicio
               de impresión 3D a medida de{' '}
               <strong className="text-[var(--text-primary)]">Taller Vértice CR</strong>{' '}
-              (Desamparados, San José, <span className="whitespace-nowrap">Costa Rica</span>). Al
-              realizar una compra o enviar una solicitud de cotización, aceptás quedar vinculado por
-              estas condiciones conforme a la Ley N.° 7472.
+              (Desamparados, San José, <span className="whitespace-nowrap">Costa Rica</span>). Solicitar una cotización no te obliga a comprar. Antes de pagar podés revisar y corregir tu pedido, la entrega y el precio final.
             </p>
 
             <section className="space-y-2.5">
@@ -589,7 +554,7 @@ export default function LegalPage() {
                 3. Propiedad intelectual y uso permitido
               </h2>
               <p>
-                Los archivos .STL y .3MF que subás siguen siendo de tu propiedad exclusiva. No
+                Al subir fotos o modelos confirmás que podés usarlos. Sus titulares conservan sus derechos. Autorizás el uso necesario para cotizar y fabricar tu pieza. Una vista 3D conceptual no acredita dimensiones ni aptitud para imprimir. No
                 fabricamos armas, piezas ilegales ni componentes médicos o estructurales críticos no
                 certificados. El taller puede rechazar una solicitud indicando el motivo claro al
                 cliente.
@@ -614,10 +579,9 @@ export default function LegalPage() {
                 1. Garantía legal (30 días hábiles)
               </h2>
               <p>
-                Todos los filamentos, repuestos y piezas impresas en 3D cuentan con 30 días hábiles
+                Todos los filamentos, repuestos y piezas impresas en 3D cuentan con un mínimo de 30 días hábiles
                 de garantía legal ante defectos de fabricación, errores dimensionales o daños
-                sufridos durante el envío. Si una pieza llega defectuosa, la reimprimimos 1 a 1 o
-                reembolsamos el monto sin costo adicional.
+                sufridos durante el envío. Podés solicitar reparación, cambio o devolución según corresponda. Presentá tu reclamo en Mi perfil con el número de pedido y una descripción del problema.
               </p>
             </section>
 
@@ -629,11 +593,7 @@ export default function LegalPage() {
                 2. Derecho de retracto y excepciones
               </h2>
               <p>
-                Los filamentos sellados al vacío, boquillas y repuestos sin abrir pueden devolverse
-                en un plazo de 8 días hábiles desde la entrega. Las piezas impresas a medida bajo
-                especificaciones o archivos propios del cliente no aplican para devolución por
-                cambio de opinión una vez iniciada la fabricación, manteniendo íntegra su garantía
-                por defectos de calidad.
+                Cuando corresponda, podés ejercer el retracto en ocho días hábiles por el canal de reclamos del perfil. Indicá el pedido y tu decisión de retirarte de la compra. Para piezas a medida puede aplicar una excepción si el taller demuestra que ya las había elaborado o preparado al recibir tu aviso. La personalización no elimina la garantía por defectos.
               </p>
             </section>
 
@@ -645,9 +605,7 @@ export default function LegalPage() {
                 3. Retiro en taller y envíos con Correos de CR
               </h2>
               <p>
-                Podés retirar gratis (₡0) en nuestro taller en Desamparados de lunes a sábado
-                (9:00 a. m. – 6:00 p. m.) o recibir en todo el país por Correos de Costa Rica con
-                número de guía rastreable (1–2 días hábiles en GAM, 2–3 días hábiles fuera del GAM).
+                Podés retirar sin costo en Desamparados al recibir el aviso de disponibilidad o elegir Correos de Costa Rica. Revisá el costo de entrega antes de pagar y consultá el avance en Mis pedidos.
               </p>
             </section>
           </>
@@ -658,8 +616,7 @@ export default function LegalPage() {
             <p>
               Esta política explica qué cookies y datos locales utiliza{' '}
               <strong className="text-[var(--text-primary)]">Taller Vértice CR</strong> para operar
-              la tienda de forma segura. No utilizamos píxeles publicitarios ni rastreadores de
-              terceros.
+              la tienda de forma segura. Al cargar las tipografías, tu navegador se conecta a Google Fonts y transmite datos de conexión como tu dirección IP. Google y PayPal pueden usar sus propias cookies al acceder a sus servicios.
             </p>
 
             <section className="space-y-3">
@@ -669,6 +626,8 @@ export default function LegalPage() {
               >
                 1. Qué cookies utilizamos
               </h2>
+              <CookieSettings />
+              <p>Las fuentes se solicitan a Google. Al ingresar con Google o habilitar PayPal, esos proveedores pueden recibir información técnica de tu dispositivo.</p>
 
               {/* Tarjetas apiladas en móvil (< 640 px) */}
               <div className="space-y-3 sm:hidden">
@@ -732,25 +691,21 @@ export default function LegalPage() {
         {/* Bloque de contacto */}
         <section className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 space-y-2 text-sm">
           <p className="font-semibold text-[var(--text-primary)]">Contacto legal y privacidad</p>
+          <div className="break-words">
+            {contact?.name && <p>{contact.name}</p>}
+            {contact?.identification && <p>Identificación · {contact.identification}</p>}
+            {contact?.address && <p>{contact.address}</p>}
+            {contact?.email && <p><a className="underline" href={'mailto:'+contact.email}>{contact.email}</a></p>}
+            {contact?.phone && <p><a className="underline" href={'tel:'+contact.phone}>{contact.phone}</a></p>}
+            {contact?.responseTime && <p>Plazo de respuesta a reclamos · {contact.responseTime}</p>}
+          </div>
           <p className="text-[var(--text-secondary)]">
             Si tenés consultas sobre este documento o querés ejercer tus derechos sobre tus datos,
-            escribinos o llamanos:
+            contactá al taller desde tu perfil.
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
-            <a
-              href="mailto:privacidad@verticecr.app"
-              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
-            >
-              <Mail className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>privacidad@verticecr.app</span>
-            </a>
-            <a
-              href="tel:+50600000000"
-              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] whitespace-nowrap hover:text-[var(--accent)]"
-            >
-              <Phone className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>(506) 0000-0000</span>
-            </a>
+            <Link className="underline" to="/mi-perfil#privacidad">Consultas, reclamos y seguimiento</Link>
+
           </div>
         </section>
 
