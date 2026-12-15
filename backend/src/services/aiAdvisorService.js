@@ -397,7 +397,7 @@ async function toolBuscarProductos(args = {}) {
 
   const [products, supplies] = await Promise.all([
     Product3D.findAll({ where: { is_published: true } }),
-    Supply.findAll({ where: { is_active: true } }),
+    Supply.findAll({ where: { is_active: true, usage_scope: 'VENTA_Y_TALLER' } }),
   ]);
 
   const pool = [...products.map(formatProductHit), ...supplies.map(formatSupplyHit)];
@@ -460,7 +460,7 @@ async function toolConsultarStock(args = {}) {
   const queryOrCode = String(args.queryOrCode || '').trim();
   const [products, supplies] = await Promise.all([
     Product3D.findAll({ where: { is_published: true, stock_mode: 'STOCK', stock_qty: { [Op.gt]: 0 } } }),
-    Supply.findAll({ where: { is_active: true, stock_qty: { [Op.gt]: 0 } } }),
+    Supply.findAll({ where: { is_active: true, usage_scope: 'VENTA_Y_TALLER', stock_qty: { [Op.gt]: 0 } } }),
   ]);
 
   const pool = [...products.map(formatProductHit), ...supplies.map(formatSupplyHit)];

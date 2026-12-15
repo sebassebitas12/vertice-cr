@@ -116,6 +116,7 @@ const createSupplySchema = z.object({
   stockQty: z.coerce.number().int().min(0).optional(),
   minStock: z.coerce.number().int().min(0).optional(),
   imageUrl: z.string().trim().max(500).optional().nullable(),
+  usageScope: z.enum(['VENTA_Y_TALLER', 'SOLO_TALLER']).optional(),
 });
 
 const updateSupplySchema = z
@@ -130,6 +131,7 @@ const updateSupplySchema = z
     colorName: z.string().trim().max(60).optional().nullable(),
     imageUrl: z.string().trim().max(500).optional().nullable(),
     isActive: z.boolean().optional(),
+    usageScope: z.enum(['VENTA_Y_TALLER', 'SOLO_TALLER']).optional(),
     stockQty: z.any().optional(),
     stock_qty: z.any().optional(),
   });
@@ -355,6 +357,7 @@ const newSupplyDraftSchema = z
     colorName: z.union([z.string().trim().max(60), z.null()]).optional(),
     priceCrc: z.coerce.number().min(0).max(10000000).optional(),
     minStock: z.coerce.number().int().min(0).max(500).optional(),
+    usageScope: z.enum(['VENTA_Y_TALLER', 'SOLO_TALLER']).optional(),
   })
   .optional()
   .nullable();

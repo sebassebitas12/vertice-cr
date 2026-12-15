@@ -65,6 +65,7 @@ function formatSupply(s) {
     imageUrl: s.image_url,
     galleryUrls: s.gallery_urls || [],
     isActive: Boolean(s.is_active),
+    usageScope: s.usage_scope || 'VENTA_Y_TALLER',
     createdAt: s.created_at,
   };
 }
@@ -147,7 +148,7 @@ async function listSupplies({
   limit = 45,
   offset = 0,
 } = {}) {
-  const where = { is_active: true };
+  const where = { is_active: true, usage_scope: 'VENTA_Y_TALLER' };
   if (polymer) {
     const expanded = expandPolymerFilter(polymer);
     where.polymer = expanded && expanded.length > 1 ? { [Op.in]: expanded } : (expanded?.[0] || polymer);
@@ -303,7 +304,9 @@ async function getSupplyDetail(skuOrId) {
     String(skuOrId)
   );
   const supply = await Supply.findOne({
-    where: isUuid ? { id: skuOrId, is_active: true } : { sku: skuOrId, is_active: true },
+    where: isUuid
+      ? { id: skuOrId, is_active: true, usage_scope: 'VENTA_Y_TALLER' }
+      : { sku: skuOrId, is_active: true, usage_scope: 'VENTA_Y_TALLER' },
   });
 
   if (!supply) {
@@ -387,6 +390,7 @@ async function createSupply(payload, { actorId, actorRole, ip }) {
         min_stock: payload.minStock ?? 3,
         image_url: payload.imageUrl || null,
         is_active: true,
+        usage_scope: payload.usageScope === 'SOLO_TALLER' ? 'SOLO_TALLER' : 'VENTA_Y_TALLER',
       },
       { transaction }
     );
@@ -449,6 +453,7 @@ async function updateSupply(supplyId, payload, { actorId, actorRole, ip }) {
     ...(payload.colorName !== undefined ? { color_name: payload.colorName } : {}),
     ...(payload.imageUrl !== undefined ? { image_url: payload.imageUrl } : {}),
     ...(payload.isActive !== undefined ? { is_active: payload.isActive } : {}),
+    ...(payload.usageScope !== undefined ? { usage_scope: payload.usageScope } : {}),
   });
 
   await recordAudit({

@@ -538,11 +538,15 @@ function buildNewSupplyDraft(item, seqIndex = 1) {
       ? (FDM_POLYMERS.includes(existing?.polymer) ? existing.polymer : (spec.polymer || 'PLA'))
       : null;
 
+  const usageScope =
+    existing?.usageScope === 'VENTA_Y_TALLER' ? 'VENTA_Y_TALLER' : 'SOLO_TALLER';
+
   return {
     name: String(existing?.name || spec.name).trim().slice(0, 140),
     sku: String(existing?.sku || spec.sku).trim().slice(0, 40),
     supplyType,
     polymer,
+    usageScope,
     colorName:
       existing?.colorName !== undefined
         ? (existing.colorName ? String(existing.colorName).trim().slice(0, 60) : '')
@@ -885,6 +889,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
             stock_qty: qty,
             min_stock: draft.minStock ?? 3,
             is_active: true,
+            usage_scope: draft.usageScope === 'VENTA_Y_TALLER' ? 'VENTA_Y_TALLER' : 'SOLO_TALLER',
           },
           { transaction }
         );
@@ -1268,6 +1273,7 @@ async function assistSupplierInvoiceWithElena({
       '2. NUNCA vinculés un repuesto de marca/material distinto (ej. Hotend Snapmaker U1 de Acero Inoxidable/Templado) a un kit genérico de Latón.',
       '3. Tornillos, insertos M3 e imanes de neodimio son repuestos/insumos nuevos (CREATE_SUPPLY), nunca filamento.',
       '4. Si una línea es envío, flete, transporte o comisión, usá "EXPENSE_ONLY" con supplyId null.',
+      '5. Por defecto, los insumos nuevos de factura (CREATE_SUPPLY) llevan usageScope "SOLO_TALLER" (uso interno para imprimir, ocultos en la tienda pública). Solo usá "VENTA_Y_TALLER" si el operador pide venderlos en la tienda.',
       `Factura: Proveedor "${inv.supplier_name}", Número "${inv.invoice_number || 'S/N'}", Moneda ${inv.currency}, Subtotal ₡${Number(inv.subtotal_crc)}, Descuento ₡${Number(inv.discount_crc || 0)}, IVA ₡${Number(inv.tax_crc)}, Total ₡${Number(inv.total_crc)}.`,
       `Líneas actuales (pre-evaluadas): ${JSON.stringify(
         nextItems.map((it) => ({
@@ -1292,7 +1298,7 @@ async function assistSupplierInvoiceWithElena({
       )}`,
       `Instrucción del operador: "${cleanInst || 'Auditá los vínculos por polímero, color y modelo, y verificá que los montos cuadren.'}"`,
       'Devolvé EXCLUSIVAMENTE JSON válido:',
-      '{"reply":"Explicación clara en español costarricense (sin emojis) de lo revisado y corregido.","updates":[{"index":0,"description":"opcional","qty":1,"unitCostCrc":9072,"action":"LINK_SUPPLY|CREATE_SUPPLY|EXPENSE_ONLY","supplyId":"uuid-o-null"}]}',
+      '{"reply":"Explicación clara en español costarricense (sin emojis) de lo revisado y corregido.","updates":[{"index":0,"description":"opcional","qty":1,"unitCostCrc":9072,"action":"LINK_SUPPLY|CREATE_SUPPLY|EXPENSE_ONLY","supplyId":"uuid-o-null","usageScope":"SOLO_TALLER|VENTA_Y_TALLER"}]}',
     ].join('\n');
 
     let parsedObj = null;
@@ -1413,6 +1419,12 @@ async function assistSupplierInvoiceWithElena({
               target.action = 'CREATE_SUPPLY';
               target.supplyId = null;
             }
+          }
+          if (u.usageScope === 'SOLO_TALLER' || u.usageScope === 'VENTA_Y_TALLER') {
+            target.newSupplyDraft = {
+              ...(target.newSupplyDraft || buildNewSupplyDraft(target, idx + 1)),
+              usageScope: u.usageScope,
+            };
           }
           target.lineTotalCrc = target.qty * target.unitCostCrc;
           nextItems[idx] = target;

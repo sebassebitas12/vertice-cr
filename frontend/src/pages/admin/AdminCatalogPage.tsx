@@ -47,6 +47,7 @@ import {
   type KardexReasonCode,
   type ProductFormSnapshot,
   type SupplyFormSnapshot,
+  type SupplyUsageScope,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import CustomSelect from '../../components/ui/CustomSelect';
@@ -63,7 +64,7 @@ import {
 } from '../../constants/polymers';
 
 type CatalogTab = 'supplies' | 'products' | 'kardex' | 'questions';
-type StockFilter = 'all' | 'low' | 'critical' | 'ok' | 'archived';
+type StockFilter = 'all' | 'low' | 'critical' | 'ok' | 'archived' | 'workshop_only' | 'store_visible';
 
 const POLYMER_CHIPS: ReadonlyArray<{ value: string; label: string; supplyOnly?: boolean }> = [
   { value: 'Todos', label: 'Todos' },
@@ -107,6 +108,8 @@ const KARDEX_REASON_LABELS: Record<string, string> = {
 
 const STOCK_FILTER_OPTIONS = [
   { value: 'all', label: 'Todos los estados' },
+  { value: 'store_visible', label: 'Visibles en tienda y taller' },
+  { value: 'workshop_only', label: 'Solo uso interno taller (ocultos en tienda)' },
   { value: 'low', label: 'Bajo mínimo y críticos (activos)' },
   { value: 'critical', label: 'Solo críticos (≤ 1 ud. activos)' },
   { value: 'ok', label: 'Óptimos (activos)' },
@@ -153,6 +156,7 @@ export default function AdminCatalogPage() {
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editImageBase64, setEditImageBase64] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editUsageScope, setEditUsageScope] = useState<SupplyUsageScope>('VENTA_Y_TALLER');
   const [editCost, setEditCost] = useState(0);
   const [editPrice, setEditPrice] = useState(0);
   const [editMinStock, setEditMinStock] = useState(3);
@@ -193,6 +197,7 @@ export default function AdminCatalogPage() {
   const [newPrice, setNewPrice] = useState(9500);
   const [newStock, setNewStock] = useState(5);
   const [newMinStock, setNewMinStock] = useState(3);
+  const [newUsageScope, setNewUsageScope] = useState<SupplyUsageScope>('VENTA_Y_TALLER');
   const [newCategory, setNewCategory] = useState<string>(PRODUCT_CATEGORIES[3]);
   const [newEstHours, setNewEstHours] = useState(2);
   const [aiDrafting, setAiDrafting] = useState(false);
@@ -328,6 +333,8 @@ export default function AdminCatalogPage() {
         if (!matchesPolymerFilter(s.polymer, polymerChip)) return false;
       }
       if (stockFilter === 'archived') return s.isActive === false;
+      if (stockFilter === 'workshop_only') return s.isActive !== false && s.usageScope === 'SOLO_TALLER';
+      if (stockFilter === 'store_visible') return s.isActive !== false && s.usageScope !== 'SOLO_TALLER';
       if (stockFilter === 'critical') return s.isActive !== false && s.stockQty <= 1;
       if (stockFilter === 'low') return s.isActive !== false && s.stockQty <= s.minStock;
       if (stockFilter === 'ok') return s.isActive !== false && s.stockQty > s.minStock;
@@ -422,6 +429,7 @@ export default function AdminCatalogPage() {
     setEditImageUrl(s.imageUrl || '');
     setEditImageBase64('');
     setEditIsActive(s.isActive !== false);
+    setEditUsageScope(s.usageScope === 'SOLO_TALLER' ? 'SOLO_TALLER' : 'VENTA_Y_TALLER');
     setEditCost(s.costCrc);
     setEditPrice(s.priceCrc);
     setEditMinStock(s.minStock);
@@ -448,6 +456,7 @@ export default function AdminCatalogPage() {
         colorName: editColorName.trim() || null,
         imageUrl: editImageUrl.trim() || null,
         isActive: editIsActive,
+        usageScope: editUsageScope,
         costCrc: editCost,
         priceCrc: editPrice,
         minStock: editMinStock,
@@ -1000,6 +1009,7 @@ export default function AdminCatalogPage() {
           stockQty: newStock,
           minStock: newMinStock,
           imageUrl: newImageUrl.trim() || null,
+          usageScope: newUsageScope,
         });
         setFeedback({ type: 'ok', text: `Insumo "${newName.trim()}" agregado a bodega.` });
       }
@@ -1697,10 +1707,18 @@ export default function AdminCatalogPage() {
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-semibold text-[var(--text-primary)]">{s.name}</p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-semibold text-[var(--text-primary)]">{s.name}</p>
+                                {s.usageScope === 'SOLO_TALLER' && (
+                                  <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                                    Solo taller
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-[11px] text-[var(--text-muted)]">
                                 {s.sku}
                                 {s.diameterMm ? ` · ${s.diameterMm} mm` : ''}
+                                {s.usageScope === 'SOLO_TALLER' ? ' · Oculto en tienda' : ''}
                                 {!s.isActive ? ' · Archivado' : ''}
                               </p>
                             </div>
@@ -2625,6 +2643,17 @@ export default function AdminCatalogPage() {
                   />
                 </div>
               </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">Destino en tienda y taller</label>
+                <CustomSelect
+                  value={editUsageScope}
+                  onChange={(v) => setEditUsageScope(v as SupplyUsageScope)}
+                  options={[
+                    { value: 'VENTA_Y_TALLER', label: 'Tienda y taller (visible para compra web)' },
+                    { value: 'SOLO_TALLER', label: 'Solo uso interno taller (oculto en tienda)' },
+                  ]}
+                />
+              </div>
               <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-xs text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
@@ -2632,7 +2661,7 @@ export default function AdminCatalogPage() {
                   onChange={(e) => setEditIsActive(e.target.checked)}
                   className="h-4 w-4 accent-[var(--accent)]"
                 />
-                <span>Insumo activo y visible en tienda/bodega</span>
+                <span>Insumo activo en inventario (desmarcar para archivar)</span>
               </label>
               </div>
             </div>
@@ -3346,25 +3375,38 @@ export default function AdminCatalogPage() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock inicial</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={newStock}
-                    onChange={(e) => setNewStock(Number(e.target.value) || 0)}
-                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('stockQty')}`}
-                  />
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock inicial</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newStock}
+                      onChange={(e) => setNewStock(Number(e.target.value) || 0)}
+                      className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('stockQty')}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock mínimo</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newMinStock}
+                      onChange={(e) => setNewMinStock(Number(e.target.value) || 0)}
+                      className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('minStock')}`}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Stock mínimo</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={newMinStock}
-                    onChange={(e) => setNewMinStock(Number(e.target.value) || 0)}
-                    className={`input-matte w-full rounded-xl px-3 py-2 text-xs ${pRing('minStock')}`}
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">Destino en tienda y taller</label>
+                  <CustomSelect
+                    value={newUsageScope}
+                    onChange={(v) => setNewUsageScope(v as SupplyUsageScope)}
+                    options={[
+                      { value: 'VENTA_Y_TALLER', label: 'Tienda y taller (se vende en web)' },
+                      { value: 'SOLO_TALLER', label: 'Solo uso interno taller (oculto en tienda)' },
+                    ]}
                   />
                 </div>
               </div>
