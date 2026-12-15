@@ -556,6 +556,7 @@ function buildNewSupplyDraft(item, seqIndex = 1) {
       Math.round(Number(existing?.priceCrc || spec.price_crc || 9500))
     ),
     minStock: Math.max(0, Math.min(500, Math.round(Number(existing?.minStock ?? 3)))),
+    imageUrl: existing?.imageUrl ? String(existing.imageUrl).trim().slice(0, 500) : null,
   };
 }
 
@@ -888,6 +889,7 @@ async function confirmSupplierInvoice({ invoiceId, itemsMapping, actorId, actorR
             price_crc: draft.priceCrc,
             stock_qty: qty,
             min_stock: draft.minStock ?? 3,
+            image_url: draft.imageUrl || null,
             is_active: true,
             usage_scope: draft.usageScope === 'VENTA_Y_TALLER' ? 'VENTA_Y_TALLER' : 'SOLO_TALLER',
           },

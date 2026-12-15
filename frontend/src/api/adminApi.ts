@@ -912,6 +912,7 @@ export interface SupplierNewSupplyDraft {
   supplyType: 'FILAMENTO' | 'BOQUILLA' | 'CAMA_PEI' | 'ADHESIVO' | 'REPUESTO';
   polymer: FdmPolymer | null;
   usageScope?: SupplyUsageScope;
+  imageUrl?: string | null;
   colorName: string;
   priceCrc: number;
   minStock: number;

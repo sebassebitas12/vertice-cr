@@ -358,6 +358,7 @@ const newSupplyDraftSchema = z
     priceCrc: z.coerce.number().min(0).max(10000000).optional(),
     minStock: z.coerce.number().int().min(0).max(500).optional(),
     usageScope: z.enum(['VENTA_Y_TALLER', 'SOLO_TALLER']).optional(),
+    imageUrl: z.union([z.string().trim().max(500), z.null()]).optional(),
   })
   .optional()
   .nullable();
