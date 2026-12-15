@@ -107,7 +107,6 @@ module.exports = {
   campaignImageOutputTileUsd: Number(process.env.CAMPAIGN_IMAGE_OUTPUT_TILE_USD || 0),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   huggingFaceToken: process.env.HUGGINGFACE_TOKEN || '',
-  tripo3dApiKey: (process.env.TRIPO3D_API_KEY || '').trim(),
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
   myMiniFactoryApiKey: process.env.MYMINIFACTORY_API_KEY || '',
   aiAdvisorMonthlyBudgetUsd: Number(

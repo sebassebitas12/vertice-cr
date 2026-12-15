@@ -16,10 +16,10 @@ interface QuoteModelToolsProps {
 }
 
 const PROVIDER_OPTIONS = [
-  { value: 'tripo3d', label: 'Tripo3D · API oficial (recomendado, ~25 s, sin límite ZeroGPU)' },
-  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · Hugging Face liviano (40 s GPU)' },
-  { value: 'trellis', label: 'TRELLIS · Hugging Face estándar (120 s GPU)' },
-  { value: 'trellis2', label: 'TRELLIS.2 · Hugging Face ultra detalle (240 s GPU)' },
+  { value: 'hunyuan3d_turbo', label: 'Hunyuan3D-2 Turbo · gratis y rápido (~15 s, recomendado)' },
+  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · gratis estándar (40 s GPU)' },
+  { value: 'hunyuan3d_21', label: 'Hunyuan3D-2.1 · gratis alta calidad PBR' },
+  { value: 'trellis', label: 'TRELLIS · gratis con textura (120 s GPU)' },
 ];
 
 export default function QuoteModelTools({ requestId, attachments, onGenerated }: QuoteModelToolsProps) {
@@ -28,7 +28,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     [attachments]
   );
   const [sourceAttachmentId, setSourceAttachmentId] = useState(() => photos[0]?.id || '');
-  const [provider, setProvider] = useState<QuoteModelProvider>('tripo3d');
+  const [provider, setProvider] = useState<QuoteModelProvider>('hunyuan3d_turbo');
   const [detail, setDetail] = useState<QuoteModelDetail>('fast');
   const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false);
   const [highlightAuth, setHighlightAuth] = useState(false);
@@ -180,7 +180,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
                 className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
               />
               <span>
-                Confirmo que el cliente autorizó procesar esta foto con el proveedor 3D externo para generar la vista previa (no usar imágenes confidenciales).
+                Confirmo que el cliente autorizó procesar esta foto en Hugging Face para generar la vista 3D gratuita (no usar imágenes confidenciales).
               </span>
             </label>
 
@@ -207,7 +207,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
             </button>
 
             <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Tripo3D usa API oficial estable (~25 s por modelo, con créditos gratis al crear cuenta en platform.tripo3d.ai). Los motores de Hugging Face comparten cuota ZeroGPU diaria (Hunyuan3D-2 pide 40 s y TRELLIS 120 s).
+              100 % gratuito con Hugging Face Spaces. Hunyuan3D-2 Turbo genera la malla en ~15 segundos (y si un motor está saturado, el sistema intenta automáticamente con los demás motores gratuitos).
             </p>
 
             {generationMessage && (
