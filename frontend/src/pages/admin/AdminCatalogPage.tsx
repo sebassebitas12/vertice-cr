@@ -1201,7 +1201,7 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('supplies')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'supplies'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -1212,7 +1212,7 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('products')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'products'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -1223,7 +1223,7 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('kardex')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'kardex'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -1234,7 +1234,7 @@ export default function AdminCatalogPage() {
       <button
         type="button"
         onClick={() => handleTabChange('questions')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'questions'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'

@@ -160,19 +160,30 @@ async function rejectPayment(req, res, next) {
 
 async function listQuotes(req, res, next) {
   try {
-    const [items, settings] = await Promise.all([
+    const [items, settings, rateInfo] = await Promise.all([
       quoteService.listAdminQuoteRequests(req.query),
       WorkshopSetting.findByPk(1),
+      haciendaService.getCurrentSellRate().catch(() => null),
     ]);
     res.status(200).json({
       items,
       workshopRates: settings
         ? {
-            machineRateCrcHour: Number(settings.machine_rate_crc_hour || 1150),
+            machineRateCrcHour: Number(settings.machine_rate_crc_hour || 1800),
             defaultMarginPct: Number(settings.default_margin_pct || 35),
             defaultWastePct: Number(settings.default_waste_pct || 10),
             quoteValidityDays: Number(settings.quote_validity_days || 7),
             polymerRatesCrc: settings.polymer_rates_crc || {},
+            exchangeRateSell: rateInfo?.sellRate ? Number(rateInfo.sellRate) : null,
+          }
+        : rateInfo?.sellRate
+        ? {
+            machineRateCrcHour: 1800,
+            defaultMarginPct: 35,
+            defaultWastePct: 10,
+            quoteValidityDays: 7,
+            polymerRatesCrc: {},
+            exchangeRateSell: Number(rateInfo.sellRate),
           }
         : null,
     });

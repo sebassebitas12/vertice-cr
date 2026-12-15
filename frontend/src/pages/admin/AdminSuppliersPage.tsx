@@ -602,7 +602,7 @@ export default function AdminSuppliersPage() {
       <button
         type="button"
         onClick={() => setTab('draft')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'draft'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -613,7 +613,7 @@ export default function AdminSuppliersPage() {
       <button
         type="button"
         onClick={() => setTab('confirmed')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'confirmed'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -624,7 +624,7 @@ export default function AdminSuppliersPage() {
       <button
         type="button"
         onClick={() => setTab('directory')}
-        className={`rounded-full px-3.5 py-1 font-semibold transition ${
+        className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold transition sm:px-3.5 ${
           tab === 'directory'
             ? 'bg-[var(--accent)] text-white shadow-xs'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'

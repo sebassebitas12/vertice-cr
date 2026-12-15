@@ -187,7 +187,7 @@ export default function AdminReportsPage() {
           type="button"
           aria-pressed={range === key}
           onClick={() => setRange(key)}
-          className={`rounded-full px-3.5 py-1 font-semibold transition ${
+          className={`whitespace-nowrap rounded-full px-2.5 py-1 font-semibold transition sm:px-3.5 ${
             range === key
               ? 'bg-[var(--accent)] text-white shadow-sm'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -201,7 +201,7 @@ export default function AdminReportsPage() {
 
   const headerRight = (
     <>
-      <div className="w-48">
+      <div className="w-full sm:w-48">
         <CustomSelect value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
       </div>
       <a
@@ -312,49 +312,49 @@ export default function AdminReportsPage() {
       </div>
 
       {/* 4 KPIs Financieros (Mockup 14) */}
-      <section className={`grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4 ${loading ? 'opacity-60' : 'opacity-100'}`}>
-        <div className="matte-card rounded-2xl p-4">
-          <p className="text-xs text-[var(--text-muted)]">Ingresos brutos (IVA inc.)</p>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+      <section className={`grid grid-cols-2 gap-2.5 transition-opacity sm:gap-3 lg:grid-cols-4 ${loading ? 'opacity-60' : 'opacity-100'}`}>
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-[var(--text-muted)] sm:text-xs">Ingresos brutos (IVA inc.)</p>
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {report ? formatCrc(report.kpis.grossCrc) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             {report?.kpis.paidOrdersCount ?? 0} pedidos · Base {report ? formatCrc(report.kpis.taxableBaseCrc) : '—'}
           </p>
         </div>
 
-        <div className="matte-card rounded-2xl p-4">
-          <p className="text-xs text-[var(--text-muted)]">Costos de producción</p>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-[var(--text-muted)] sm:text-xs">Costos de producción</p>
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {report ? formatCrc(report.kpis.productionCostCrc) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             Compras proveedores: {report ? formatCrc(report.kpis.supplierSpendCrc) : '—'}
           </p>
         </div>
 
-        <div className="matte-card rounded-2xl border-[var(--status-ok)]/40 bg-[var(--status-ok)]/5 p-4">
-          <div className="flex items-center justify-between text-xs">
+        <div className="matte-card min-w-0 rounded-2xl border-[var(--status-ok)]/40 bg-[var(--status-ok)]/5 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
             <span className="text-[var(--text-muted)]">Ganancia neta real</span>
             <span className="font-bold text-[var(--status-ok)]">
               {report?.kpis.netMarginPct ?? 0} %
             </span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-[var(--status-ok)]">
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--status-ok)] sm:mt-2 sm:text-2xl">
             {report ? formatCrc(report.kpis.netProfitCrc) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
             Libre de costos e IVA 13 % Hacienda CR
           </p>
         </div>
 
-        <div className="matte-card rounded-2xl p-4">
-          <p className="text-xs text-[var(--text-muted)]">IVA 13 % recaudado</p>
-          <p className="mt-2 text-2xl font-bold text-[var(--text-primary)]">
+        <div className="matte-card min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-[var(--text-muted)] sm:text-xs">IVA 13 % recaudado</p>
+          <p className="mt-1.5 break-words text-lg font-bold text-[var(--text-primary)] sm:mt-2 sm:text-2xl">
             {report ? formatCrc(report.kpis.taxIvaCrc) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Tasa venta: ₡{report?.exchangeHistory[0]?.sellRate?.toFixed(2) || '512.00'}
+          <p className="mt-1 text-[11px] text-[var(--text-muted)] sm:text-xs">
+            Tasa venta: ₡{report?.exchangeHistory[0]?.sellRate?.toFixed(2) || '445.00'}
           </p>
         </div>
       </section>
@@ -498,7 +498,7 @@ export default function AdminReportsPage() {
 
       {/* Gráfica evolutiva + Rentabilidad por categoría */}
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="matte-card rounded-2xl p-5">
+        <section className="matte-card min-w-0 rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">

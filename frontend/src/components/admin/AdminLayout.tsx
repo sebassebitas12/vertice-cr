@@ -558,19 +558,25 @@ export default function AdminLayout({
 
         {/* Encabezado contextual de pantalla */}
         <header className="sticky top-0 z-20 border-b border-[var(--hairline)] bg-[var(--bg-canvas)]">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 sm:gap-3 sm:px-6 sm:py-3.5">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5 sm:gap-3">
+              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-xl">
                 {title}
               </h1>
-              {headerCenter}
+              {headerCenter && (
+                <div className="max-w-full overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {headerCenter}
+                </div>
+              )}
             </div>
-            {headerRight && <div className="flex flex-wrap items-center gap-2">{headerRight}</div>}
+            {headerRight && (
+              <div className="flex max-w-full flex-wrap items-center gap-2">{headerRight}</div>
+            )}
           </div>
         </header>
 
         {/* Contenido principal */}
-        <main className="relative mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+        <main className="relative mx-auto w-full max-w-[1440px] flex-1 px-3.5 py-4 pb-24 sm:px-6 sm:py-5 lg:pb-8">
           {children}
         </main>
       </div>
