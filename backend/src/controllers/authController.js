@@ -394,6 +394,12 @@ async function googleCallback(req, res, next) {
 
     return res.redirect(302, `${env.frontendOrigins[0]}/cuenta/pedidos`);
   } catch (err) {
+    if (err?.code === 'LEGAL_REQUIRED' && !(req.accepts('json') && !req.accepts('html'))) {
+      return res.redirect(
+        302,
+        `${env.frontendOrigins[0]}/acceso?modo=registro&googleLegal=1`
+      );
+    }
     return next(err);
   }
 }

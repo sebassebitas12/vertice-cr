@@ -27,12 +27,13 @@ export default function AuthPage() {
 
   const linkResetToken = searchParams.get('reset') || '';
   const mfaFromQuery = searchParams.get('mfa') === '1';
+  const googleLegalFromQuery = searchParams.get('googleLegal') === '1';
   const [mode, setMode] = useState<AuthMode>(
     mfaFromQuery
       ? 'mfa'
       : linkResetToken
       ? 'reset'
-      : searchParams.get('modo') === 'registro'
+      : searchParams.get('modo') === 'registro' || googleLegalFromQuery
       ? 'register'
       : 'login'
   );
@@ -41,7 +42,7 @@ export default function AuthPage() {
   const [fullName, setFullName] = useState('');
   const [phoneCr, setPhoneCr] = useState('');
   const [acceptPrivacy, setPrivacy] = useState(false);
-  const [google, setGoogle] = useState(false);
+  const [google, setGoogle] = useState(googleLegalFromQuery);
   const [acceptLegal, setAcceptLegal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -62,6 +63,8 @@ export default function AuthPage() {
   const [info, setInfo] = useState<string | null>(
     mfaFromQuery
       ? 'Tu cuenta tiene verificación en dos pasos activa. Ingresá el código de 6 dígitos de tu app autenticadora (o un código de respaldo si no tenés el celular).'
+      : googleLegalFromQuery
+      ? 'Como es tu primera vez entrando con Google, aceptá la política de privacidad y los términos para crear tu cuenta.'
       : null
   );
 
@@ -234,8 +237,28 @@ export default function AuthPage() {
               </button>
             </div>
 
-            <button type="button" onClick={()=>setGoogle(!google)}
-              className="mb-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)]/50"
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={async () => {
+                if (mode === 'register') {
+                  setGoogle((prev) => !prev);
+                  return;
+                }
+                setError(null);
+                setSubmitting(true);
+                try {
+                  const result = await apiRequest<{ authUrl: string }>(
+                    '/auth/google/start?mode=json',
+                    { method: 'GET' }
+                  );
+                  window.location.assign(result.authUrl);
+                } catch {
+                  setSubmitting(false);
+                  setError('No pudimos iniciar el acceso con Google. Intentá de nuevo.');
+                }
+              }}
+              className="mb-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer disabled:opacity-50"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -255,11 +278,11 @@ export default function AuthPage() {
                   d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.2 0 3.1 2.7 1.1 6.7l4 3.1c1-2.9 3.7-5 6.9-5z"
                 />
               </svg>
-              Continuar con Google
+              {mode === 'register' ? 'Registrarse con Google' : 'Continuar con Google'}
             </button>
-            {google && <div className="space-y-3 mb-4 p-4 matte-card">
+            {mode === 'register' && google && <div className="space-y-3 mb-4 p-4 matte-card">
               <LegalChecks privacy={acceptPrivacy} terms={acceptLegal} onPrivacy={setPrivacy} onTerms={setAcceptLegal}/>
-              <button type="button" className="accent-btn rounded-xl px-4 py-2 disabled:opacity-50" disabled={!acceptLegal||!acceptPrivacy||submitting}
+              <button type="button" className="accent-btn rounded-xl px-4 py-2 disabled:opacity-50 cursor-pointer" disabled={!acceptLegal||!acceptPrivacy||submitting}
                 onClick={async()=>{
                   setSubmitting(true);
                   try {
