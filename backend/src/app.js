@@ -19,9 +19,10 @@ app.disable('x-powered-by');
 
 app.use(helmetMiddleware);
 app.use(corsMiddleware);
-// La foto del catálogo con IA viaja en base64 (hasta ~4 MB tras redimensionar en el navegador).
-// Este parser se aplica solo a esa ruta; el resto conserva el límite de 1 MB.
+// La foto del catálogo/insumos con IA viaja en base64 (hasta ~4 MB tras redimensionar en el navegador).
+// Este parser se aplica solo a esas dos rutas; el resto conserva el límite de 1 MB.
 app.use('/api/v1/admin/products/ai-draft', express.json({ limit: '8mb' }));
+app.use('/api/v1/admin/supplies/ai-draft', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(cookieParser());

@@ -5,26 +5,33 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  Bot,
   ChevronRight,
   ClipboardList,
   Package,
   RefreshCw,
   Search,
+  Send,
+  Sparkles,
   Truck,
   Wallet,
   X,
 } from 'lucide-react';
 import {
+  askDashboardCopilot,
   fetchAdminOrders,
   fetchAdminQuotes,
   fetchDashboardSummary,
   getAdminQuoteAttachmentUrl,
   type AdminOrder,
   type AdminQuoteRequest,
+  type DashboardCopilotResponse,
+  type DashboardPriorityAction,
   type DashboardSummary,
 } from '../../api/adminApi';
 import AdminLayout from '../../components/admin/AdminLayout';
 import AdminOrderDetails, { isPendingSinpePayment, ORDER_STATUS_LABELS, statusBadgeClass } from '../../components/admin/AdminOrderDetails';
+import AiMarkdownText from '../../components/ui/AiMarkdownText';
 import AiUsageBadge from '../../components/ui/AiUsageBadge';
 import { useAuth } from '../../context/AuthContext';
 import { formatCrc } from '../../utils/format';
@@ -73,6 +80,11 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
+
+  // Centro de Mando IA (solo en Inicio / overview)
+  const [copilotData, setCopilotData] = useState<DashboardCopilotResponse | null>(null);
+  const [copilotInput, setCopilotInput] = useState('');
+  const [copilotBusy, setCopilotBusy] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 250);
@@ -127,6 +139,124 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
     nextParams.set('stage', next);
     setSearchParams(nextParams, { replace: true });
   };
+
+  const executeDashboardAction = useCallback(
+    async (action: {
+      actionType?: 'OPEN_ORDER' | 'FILTER_STAGE' | 'NAVIGATE';
+      type?: 'OPEN_ORDER' | 'FILTER_STAGE' | 'NAVIGATE';
+      orderId?: string;
+      stage?: 'sinpe' | 'production' | 'ready' | 'all';
+      href?: string;
+    }) => {
+      const kind = action.actionType || action.type;
+      if (!kind) return;
+      if (kind === 'NAVIGATE' && action.href) {
+        navigate(action.href);
+        return;
+      }
+      if (kind === 'FILTER_STAGE' && action.stage) {
+        handleStageChange(action.stage);
+        return;
+      }
+      if (kind === 'OPEN_ORDER' && action.orderId) {
+        if (action.stage && stage !== action.stage) {
+          handleStageChange(action.stage);
+        }
+        const local = orders.find((o) => o.id === action.orderId);
+        if (local) {
+          if (local.quoteCode) {
+            navigate('/panel/cotizaciones?quote=' + encodeURIComponent(local.quoteCode));
+          } else {
+            setSelectedOrder(local);
+          }
+          return;
+        }
+        try {
+          const allRes = await fetchAdminOrders({ stage: action.stage || 'all' });
+          const found = allRes.items.find((o) => o.id === action.orderId);
+          if (found) {
+            if (found.quoteCode) {
+              navigate('/panel/cotizaciones?quote=' + encodeURIComponent(found.quoteCode));
+            } else {
+              setSelectedOrder(found);
+            }
+          }
+        } catch {
+          // Si falla la carga individual, ya quedó filtrada la etapa correspondiente.
+        }
+      }
+    },
+    [navigate, orders, stage]
+  );
+
+  const handleRunCopilot = async (overrideQuestion?: string) => {
+    const q = (overrideQuestion ?? copilotInput).trim();
+    setCopilotBusy(true);
+    if (!overrideQuestion) setCopilotInput('');
+    try {
+      const res = await askDashboardCopilot(q);
+      setCopilotData(res);
+      if (res.uiAction) {
+        await executeDashboardAction(res.uiAction);
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'No pudimos ejecutar el Centro de Mando IA',
+      });
+    } finally {
+      setCopilotBusy(false);
+    }
+  };
+
+  const instantPriorityActions = useMemo<DashboardPriorityAction[]>(() => {
+    if (copilotData?.priorityActions && copilotData.priorityActions.length > 0) {
+      return copilotData.priorityActions;
+    }
+    const items: DashboardPriorityAction[] = [];
+    const sinpeCount = summary?.kpis.sinpePendingCount ?? 0;
+    if (sinpeCount > 0) {
+      const firstSinpe = orders.find((o) => isPendingSinpePayment(o.latestPayment));
+      items.push({
+        id: 'local-sinpe',
+        urgency: 'alta',
+        badge: 'Cobro pendiente',
+        title: `Validar ${sinpeCount} comprobante(s) SINPE`,
+        detail: `${formatCrc(summary?.kpis.sinpePendingTotalCrc ?? 0)} esperando verificación para pasar a producción.`,
+        ctaLabel: firstSinpe ? 'Abrir comprobante' : 'Filtrar SINPE',
+        actionType: firstSinpe ? 'OPEN_ORDER' : 'FILTER_STAGE',
+        orderId: firstSinpe?.id,
+        stage: 'sinpe',
+      });
+    }
+    if (recentQuotes.length > 0) {
+      const firstQ = recentQuotes[0];
+      items.push({
+        id: `local-quote-${firstQ.id}`,
+        urgency: recentQuotes.length >= 3 ? 'alta' : 'media',
+        badge: `${summary?.kpis.quotesPendingCount ?? recentQuotes.length} por cotizar`,
+        title: `Responder cotización ${firstQ.code}`,
+        detail: `${firstQ.customer?.fullName || 'Cliente'}: ${firstQ.description.slice(0, 64)}`,
+        ctaLabel: 'Cotizar con Tomás',
+        actionType: 'NAVIGATE',
+        href: `/panel/cotizaciones?quote=${encodeURIComponent(firstQ.code)}`,
+      });
+    }
+    if ((summary?.lowStockAlerts.length ?? 0) > 0 && summary) {
+      const sup = summary.lowStockAlerts[0];
+      items.push({
+        id: `local-stock-${sup.id}`,
+        urgency: sup.stockQty <= 1 ? 'alta' : 'baja',
+        badge: sup.stockQty <= 1 ? 'Stock crítico' : 'Bajo mínimo',
+        title: `Reponer ${sup.name} (${sup.stockQty} ud.)`,
+        detail: `${summary.kpis.lowStockCount} insumo(s) activo(s) requieren reposición en bodega.`,
+        ctaLabel: 'Abrir bodega',
+        actionType: 'NAVIGATE',
+        href: `/panel/catalogo?stock=low&q=${encodeURIComponent(sup.sku)}`,
+      });
+    }
+    return items.slice(0, 4);
+  }, [copilotData, orders, recentQuotes, summary]);
 
   const sinpePendingTotalCrc = summary?.kpis.sinpePendingTotalCrc ?? 0;
 
@@ -308,6 +438,113 @@ export default function AdminHomeOrdersPage({ mode }: AdminHomeOrdersPageProps) 
           </div>
         </Link>
       </section>
+      )}
+
+      {mode === 'overview' && (
+        <section className="matte-card mt-5 rounded-2xl border border-[var(--accent)]/40 p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
+                    Centro de Mando IA · Prioridades del turno
+                  </h2>
+                  <span className="badge-info">Operaciones en vivo</span>
+                </div>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Detecta pagos retenidos, clientes esperando cotización, facturas en borrador y cuellos de botella en taller.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={copilotBusy}
+              onClick={() => handleRunCopilot('')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${copilotBusy ? 'animate-spin' : ''}`} />
+              {copilotBusy ? 'Analizando operación...' : 'Diagnóstico completo con IA'}
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleRunCopilot();
+            }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <input
+              type="text"
+              value={copilotInput}
+              disabled={copilotBusy}
+              onChange={(e) => setCopilotInput(e.target.value)}
+              placeholder='Ej: "¿Qué urge destrabar primero?", "Abrime el SINPE pendiente", "Filtrá listos para Correos CR" o "¿Cuántas facturas borrador hay?"'
+              aria-label="Instrucción para el Centro de Mando IA"
+              className="input-matte min-w-0 flex-1 rounded-xl px-3.5 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={copilotBusy}
+              className="btn-accent inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {copilotBusy ? 'Consultando...' : 'Ejecutar'}
+            </button>
+          </form>
+
+          {copilotData && (
+            <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2">
+              <AiMarkdownText
+                content={copilotData.reply}
+                className="text-xs leading-relaxed text-[var(--text-primary)]"
+              />
+              {copilotData.aiUsage && <AiUsageBadge usage={copilotData.aiUsage} />}
+            </div>
+          )}
+
+          {instantPriorityActions.length > 0 && (
+            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              {instantPriorityActions.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => executeDashboardAction(act)}
+                  className="group flex flex-col justify-between rounded-xl border border-[var(--hairline)] bg-[var(--bg-elevated)]/70 p-3 text-left transition hover:border-[var(--accent)]/60 hover:bg-[var(--bg-elevated)]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={
+                          act.urgency === 'alta'
+                            ? 'badge-danger'
+                            : act.urgency === 'media'
+                            ? 'badge-warn'
+                            : 'badge-info'
+                        }
+                      >
+                        {act.badge}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 text-[var(--accent)] transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                    <p className="mt-2 text-xs font-bold text-[var(--text-primary)]">
+                      {act.title}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                      {act.detail}
+                    </p>
+                  </div>
+                  <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)]">
+                    {act.ctaLabel} →
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {mode === 'overview' && (

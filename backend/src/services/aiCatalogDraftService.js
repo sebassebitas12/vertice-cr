@@ -23,6 +23,7 @@ const ALLOWED_CATEGORIES = [
   'Repuestos Técnicos',
 ];
 const ALLOWED_POLYMERS = ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'];
+const ALLOWED_SUPPLY_TYPES = ['FILAMENTO', 'BOQUILLA', 'CAMA_PEI', 'ADHESIVO', 'REPUESTO'];
 const MAX_VISION_BYTES = 4 * 1024 * 1024;
 const PROVIDER_TIMEOUT_MS = 18000;
 
@@ -40,6 +41,23 @@ const productPatchSchema = z.object({
 const llmOutputSchema = z.object({
   reply: z.string().trim().min(2).max(600),
   patch: productPatchSchema.default({}),
+});
+
+const supplyPatchSchema = z.object({
+  name: z.string().trim().min(2).max(140).optional(),
+  sku: z.string().trim().min(2).max(40).optional(),
+  supplyType: z.enum(ALLOWED_SUPPLY_TYPES).optional(),
+  polymer: z.union([z.enum(ALLOWED_POLYMERS), z.null()]).optional(),
+  colorName: z.union([z.string().trim().max(60), z.null()]).optional(),
+  costCrc: z.coerce.number().min(200).max(500000).optional(),
+  priceCrc: z.coerce.number().min(500).max(2000000).optional(),
+  stockQty: z.coerce.number().int().min(0).max(10000).optional(),
+  minStock: z.coerce.number().int().min(0).max(500).optional(),
+});
+
+const llmSupplyOutputSchema = z.object({
+  reply: z.string().trim().min(2).max(600),
+  patch: supplyPatchSchema.default({}),
 });
 
 function normalizeText(raw) {
@@ -74,6 +92,76 @@ function buildSkuFromName(name) {
     .toUpperCase()
     .slice(0, 14);
   return `P3D-${base || 'PIEZA'}-${Date.now().toString().slice(-3)}`;
+}
+
+function buildSupplySku({ supplyType, polymer, colorName, name }) {
+  const prefix = supplyType === 'FILAMENTO' ? 'FIL' : 'REP';
+  const polyToken = supplyType === 'FILAMENTO'
+    ? String(polymer || 'PLA').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4)
+    : String(supplyType || 'INS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 4);
+  const colorRaw = colorName || name || 'STD';
+  const colorToken = String(colorRaw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '')
+    .toUpperCase()
+    .slice(0, 5) || 'STD';
+  return `${prefix}-${polyToken}-${colorToken}-${Date.now().toString().slice(-3)}`;
+}
+
+const COLOR_DICTIONARY = [
+  [/rosad[oa]|pink|fucsia|magenta/i, 'Rosado'],
+  [/negr[oa]\s*mate|matte\s*black/i, 'Negro Mate'],
+  [/negr[oa]|black/i, 'Negro'],
+  [/blanc[oa]\s*mate|matte\s*white/i, 'Blanco Mate'],
+  [/blanc[oa]|white/i, 'Blanco'],
+  [/gris|gray|grey|plata|silver/i, 'Gris'],
+  [/azul\s*marino|navy/i, 'Azul Marino'],
+  [/azul|blue|celeste|cyan/i, 'Azul'],
+  [/roj[oa]|red|vino|carmesi/i, 'Rojo'],
+  [/verde\s*oliv[oa]|olive/i, 'Verde Olivo'],
+  [/verde|green|esmeralda|menta/i, 'Verde'],
+  [/naranja|orange/i, 'Naranja'],
+  [/amarill[oa]|yellow|dorad[oa]|gold/i, 'Amarillo'],
+  [/morad[oa]|purpura|purple|violeta|lila/i, 'Morado'],
+  [/cafe|marron|brown|madera|wood|nogal/i, 'Café'],
+  [/transparente|clear|natural|translucid[oa]/i, 'Transparente'],
+  [/beige|arena|crema|piel|skin/i, 'Beige'],
+];
+
+function extractColorFromText(text) {
+  const norm = normalizeText(text);
+  for (const [regex, label] of COLOR_DICTIONARY) {
+    if (regex.test(norm)) return label;
+  }
+  return '';
+}
+
+function extractSupplyTypeAndPolymer(text) {
+  const norm = normalizeText(text);
+  let supplyType = 'FILAMENTO';
+  if (/boquilla|nozzle|mk8|v6|0\.4\s*mm|0\.6\s*mm|0\.2\s*mm/.test(norm)) {
+    supplyType = 'BOQUILLA';
+  } else if (/cama\s*pei|pei|superficie\s*magnetica|build\s*plate|placa\s*flexible/.test(norm)) {
+    supplyType = 'CAMA_PEI';
+  } else if (/adhesivo|fijador|laca|magigoo|dimafix|pegamento/.test(norm)) {
+    supplyType = 'ADHESIVO';
+  } else if (/repuesto|extrusor|hotend|termistor|ventilador|correa|rodamiento|ptfe|tubo/.test(norm)) {
+    supplyType = 'REPUESTO';
+  }
+
+  if (supplyType !== 'FILAMENTO') {
+    return { supplyType, polymer: null };
+  }
+
+  let polymer = 'PLA+';
+  if (/\basa\b/.test(norm)) polymer = 'ASA';
+  else if (/\bpetg\b/.test(norm)) polymer = 'PETG';
+  else if (/\btpu\b|flexible|95a/.test(norm)) polymer = 'TPU';
+  else if (/\babs\b/.test(norm)) polymer = 'ABS';
+  else if (/\bpla\b|\bpla\+/.test(norm)) polymer = 'PLA+';
+
+  return { supplyType, polymer };
 }
 
 async function resolveVisionImage({ imageUrl, imageBase64, imageMimeType }) {
@@ -120,11 +208,17 @@ async function resolveVisionImage({ imageUrl, imageBase64, imageMimeType }) {
 function buildDeterministicCatalogPatch({ name, notes, instruction, currentForm }) {
   const combined = `${name || ''} ${notes || ''} ${instruction || ''}`.trim();
   const norm = normalizeText(combined);
-  const isInstructionEdit = Boolean(instruction && Object.keys(currentForm || {}).length > 0 && (currentForm.name || '').trim().length >= 2);
+  const isInstructionEdit = Boolean(
+    instruction &&
+      Object.keys(currentForm || {}).length > 0 &&
+      (currentForm.name || '').trim().length >= 2
+  );
   const patch = {};
 
   if (!isInstructionEdit) {
-    const cleanName = String(name || currentForm?.name || 'Pieza 3D personalizada').trim();
+    const cleanName = String(name || currentForm?.name || instruction || 'Pieza 3D personalizada')
+      .replace(/^(quiero\s+agregar|agrega|crea|subi)\s+(una?\s+)?(pieza\s*3d|producto)\s*/i, '')
+      .trim() || 'Pieza 3D personalizada';
     let category = 'Organización y Taller';
     let polymer = 'PLA+';
     if (/gamer|ps5|xbox|control|switch|beyblade|figura|coleccion|gpu|headset/.test(norm)) {
@@ -157,7 +251,6 @@ function buildDeterministicCatalogPatch({ name, notes, instruction, currentForm 
     patch.basePriceCrc = 9500;
   }
 
-  // Direct field overrides from instruction
   if (instruction) {
     const nInst = normalizeText(instruction);
     if (/\bpla\+|pla\s+plus\b/.test(nInst)) patch.defaultPolymer = 'PLA+';
@@ -166,7 +259,9 @@ function buildDeterministicCatalogPatch({ name, notes, instruction, currentForm 
     else if (/\babs\b/.test(nInst)) patch.defaultPolymer = 'ABS';
     else if (/\btpu\b|flexible/.test(nInst)) patch.defaultPolymer = 'TPU';
 
-    const priceMatch = nInst.match(/(?:precio(?:\s+de\s+venta)?|dejalo\s+en|ponelo\s+en|subile\s+el\s+precio\s+a|bajale\s+el\s+precio\s+a)\s*(?:a|en|:)?\s*[₡¢c]?\s*(\d[\d.,]*)/);
+    const priceMatch = nInst.match(
+      /(?:precio(?:\s+de\s+venta)?|dejalo\s+en|ponelo\s+en|subile\s+el\s+precio\s+a|bajale\s+el\s+precio\s+a|\ba\b)\s*(?:a|en|:)?\s*[₡¢c]?\s*(\d{4,7}(?:[.,]\d+)?)/
+    );
     if (priceMatch) {
       const p = Math.ceil(Number(priceMatch[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) / 100) * 100;
       if (Number.isFinite(p) && p >= 1000 && p <= 2000000) patch.basePriceCrc = p;
@@ -178,7 +273,9 @@ function buildDeterministicCatalogPatch({ name, notes, instruction, currentForm 
       if (Number.isFinite(c) && c >= 500 && c <= 500000) patch.unitCostCrc = c;
     }
 
-    const hoursMatch = nInst.match(/(?:horas?\s*(?:estimadas?|a|en|:)?\s*)(\d+(?:[.,]\d+)?)\b|\b(\d+(?:[.,]\d+)?)\s*(?:horas?|hrs?|h)\b/);
+    const hoursMatch = nInst.match(
+      /(?:horas?\s*(?:estimadas?|a|en|:)?\s*)(\d+(?:[.,]\d+)?)\b|\b(\d+(?:[.,]\d+)?)\s*(?:horas?|hrs?|h)\b/
+    );
     if (hoursMatch) {
       const h = Number(Number(String(hoursMatch[1] || hoursMatch[2]).replace(',', '.')).toFixed(1));
       if (h >= 0.2 && h <= 48) patch.estHours = h;
@@ -199,13 +296,144 @@ function buildDeterministicCatalogPatch({ name, notes, instruction, currentForm 
 
   return {
     reply: Object.keys(patch).length > 0
-      ? 'Actualicé la ficha del producto directamente en el formulario. Revisá los valores antes de guardar.'
+      ? 'Actualicé la ficha de la pieza 3D directamente en el formulario. Revisá los valores antes de guardar.'
       : 'Indicame qué campo querés ajustar (nombre, categoría, material, descripción, horas, costo o precio).',
     patch,
   };
 }
 
-const FIELD_LABELS = {
+function buildDeterministicSupplyPatch({ name, instruction, currentForm, forEdit = false }) {
+  const combined = `${name || ''} ${instruction || ''}`.trim();
+  const isInstructionEdit = Boolean(
+    forEdit ||
+      (instruction &&
+        Object.keys(currentForm || {}).length > 0 &&
+        (currentForm.name || '').trim().length >= 2)
+  );
+  const patch = {};
+
+  if (!isInstructionEdit) {
+    const { supplyType, polymer } = extractSupplyTypeAndPolymer(combined || currentForm?.name || '');
+    const color = extractColorFromText(combined) || currentForm?.colorName || (supplyType === 'FILAMENTO' ? 'Negro Mate' : 'Estándar');
+    const defaultCostByPolymer = {
+      'PLA+': 9200,
+      PETG: 10200,
+      ABS: 9800,
+      ASA: 11800,
+      TPU: 13800,
+    };
+    const defaultPriceByPolymer = {
+      'PLA+': 14500,
+      PETG: 15900,
+      ABS: 15200,
+      ASA: 17500,
+      TPU: 21900,
+    };
+    const baseCost = supplyType === 'FILAMENTO' ? (defaultCostByPolymer[polymer] || 9200) : 5500;
+    const basePrice = supplyType === 'FILAMENTO' ? (defaultPriceByPolymer[polymer] || 14500) : 9500;
+
+    const cleanName =
+      String(name || '').trim() ||
+      (supplyType === 'FILAMENTO'
+        ? `Filamento ${polymer} ${color} 1 kg`
+        : supplyType === 'BOQUILLA'
+        ? `Boquilla 0.4 mm ${color}`
+        : supplyType === 'CAMA_PEI'
+        ? 'Cama PEI Magnética Texturizada'
+        : supplyType === 'ADHESIVO'
+        ? 'Adhesivo Fijador de Cama 3D'
+        : 'Repuesto Técnico Impresora 3D');
+
+    patch.name = cleanName;
+    patch.supplyType = supplyType;
+    patch.polymer = polymer;
+    patch.colorName = color;
+    patch.sku = currentForm?.sku || buildSupplySku({ supplyType, polymer, colorName: color, name: cleanName });
+    patch.costCrc = baseCost;
+    patch.priceCrc = basePrice;
+    if (!forEdit) patch.stockQty = 5;
+    patch.minStock = 3;
+  }
+
+  if (instruction) {
+    const nInst = normalizeText(instruction);
+    if (/boquilla|nozzle/.test(nInst)) {
+      patch.supplyType = 'BOQUILLA';
+      patch.polymer = null;
+    } else if (/cama\s*pei|superficie\s*magnetica/.test(nInst)) {
+      patch.supplyType = 'CAMA_PEI';
+      patch.polymer = null;
+    } else if (/adhesivo|fijador|laca/.test(nInst)) {
+      patch.supplyType = 'ADHESIVO';
+      patch.polymer = null;
+    } else if (/repuesto|extrusor|hotend|correa|termistor/.test(nInst)) {
+      patch.supplyType = 'REPUESTO';
+      patch.polymer = null;
+    } else if (/filamento|bobina|\bpla|\bpetg|\basa|\babs|\btpu/.test(nInst)) {
+      patch.supplyType = 'FILAMENTO';
+    }
+
+    const effectiveType = patch.supplyType || currentForm?.supplyType || 'FILAMENTO';
+    if (effectiveType === 'FILAMENTO') {
+      if (/\basa\b/.test(nInst)) patch.polymer = 'ASA';
+      else if (/\bpetg\b/.test(nInst)) patch.polymer = 'PETG';
+      else if (/\btpu\b|flexible/.test(nInst)) patch.polymer = 'TPU';
+      else if (/\babs\b/.test(nInst)) patch.polymer = 'ABS';
+      else if (/\bpla\b|\bpla\+/.test(nInst)) patch.polymer = 'PLA+';
+    }
+
+    const colorFound = extractColorFromText(instruction);
+    if (colorFound) patch.colorName = colorFound;
+
+    const costMatch = nInst.match(/costo\s*(?:de\s+compra|unitario|a|en|:)?\s*[₡¢c]?\s*(\d[\d.,]*)/);
+    if (costMatch) {
+      const c = Math.round(Number(costMatch[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')));
+      if (Number.isFinite(c) && c >= 200 && c <= 500000) patch.costCrc = c;
+    }
+
+    const priceMatch = nInst.match(
+      /(?:precio(?:\s+de\s+venta)?|venta|dejalo\s+en|ponelo\s+en|subile\s+(?:el\s+precio\s+)?a|bajale\s+(?:el\s+precio\s+)?a)\s*(?:a|en|:)?\s*[₡¢c]?\s*(\d[\d.,]*)/
+    );
+    if (priceMatch) {
+      const p = Math.ceil(Number(priceMatch[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) / 100) * 100;
+      if (Number.isFinite(p) && p >= 500 && p <= 2000000) patch.priceCrc = p;
+    }
+
+    const minMatch = nInst.match(/minim[oa]\s*(?:de|en|a|:)?\s*(\d{1,3})\b/);
+    if (minMatch) {
+      patch.minStock = Math.max(0, Math.min(500, Number(minMatch[1])));
+    }
+
+    if (!forEdit) {
+      const stockMatch = nInst.match(/(?:stock|existencia|cantidad|unidades|bobinas)\s*(?:inicial|de|en|a|:)?\s*(\d{1,4})\b/);
+      if (stockMatch) {
+        patch.stockQty = Math.max(0, Math.min(10000, Number(stockMatch[1])));
+      }
+    }
+
+    const nameMatch = String(instruction).match(/(?:nombre|llamalo|titulalo)\s*(?::|a|como)?\s*["“]?([^"”\n]{3,100})["”]?/i);
+    if (nameMatch) {
+      patch.name = nameMatch[1].trim();
+    } else if (!isInstructionEdit && (patch.polymer || patch.colorName)) {
+      const p = patch.polymer || 'PLA+';
+      const c = patch.colorName || 'Negro Mate';
+      if ((patch.supplyType || 'FILAMENTO') === 'FILAMENTO') {
+        patch.name = `Filamento ${p} ${c} 1 kg`;
+      }
+    }
+  }
+
+  return {
+    reply: Object.keys(patch).length > 0
+      ? forEdit
+        ? 'Actualicé los campos del insumo en el formulario. Recordá que las existencias se ajustan desde Kardex.'
+        : 'Preparé la ficha completa del insumo en el formulario. Revisá los datos antes de guardarlo en bodega.'
+      : 'Indicame qué querés preparar o ajustar (nombre, tipo, polímero, color, costo, precio de venta o stock mínimo).',
+    patch,
+  };
+}
+
+const PRODUCT_FIELD_LABELS = {
   name: 'Nombre',
   sku: 'SKU',
   category: 'Categoría',
@@ -216,6 +444,18 @@ const FIELD_LABELS = {
   basePriceCrc: 'Precio venta (₡)',
 };
 
+const SUPPLY_FIELD_LABELS = {
+  name: 'Nombre',
+  sku: 'SKU',
+  supplyType: 'Tipo',
+  polymer: 'Polímero',
+  colorName: 'Color / variante',
+  costCrc: 'Costo (₡)',
+  priceCrc: 'Precio venta (₡)',
+  stockQty: 'Stock inicial',
+  minStock: 'Stock mínimo',
+};
+
 function sanitizeProductPatch(rawPatch) {
   const checked = productPatchSchema.safeParse(rawPatch || {});
   if (!checked.success) return {};
@@ -223,6 +463,22 @@ function sanitizeProductPatch(rawPatch) {
   if (patch.estHours !== undefined) patch.estHours = Number(Number(patch.estHours).toFixed(1));
   if (patch.unitCostCrc !== undefined) patch.unitCostCrc = Math.round(Number(patch.unitCostCrc));
   if (patch.basePriceCrc !== undefined) patch.basePriceCrc = Math.ceil(Number(patch.basePriceCrc) / 100) * 100;
+  return patch;
+}
+
+function sanitizeSupplyPatch(rawPatch, { forEdit = false } = {}) {
+  const checked = supplyPatchSchema.safeParse(rawPatch || {});
+  if (!checked.success) return {};
+  const patch = { ...checked.data };
+  if (patch.costCrc !== undefined) patch.costCrc = Math.round(Number(patch.costCrc));
+  if (patch.priceCrc !== undefined) patch.priceCrc = Math.ceil(Number(patch.priceCrc) / 100) * 100;
+  if (patch.supplyType && patch.supplyType !== 'FILAMENTO') {
+    patch.polymer = null;
+  }
+  if (forEdit) {
+    delete patch.stockQty;
+    delete patch.sku;
+  }
   return patch;
 }
 
@@ -240,8 +496,17 @@ async function generateOrPatchCatalogProduct({
   const startedAt = Date.now();
   const visionImage = await resolveVisionImage({ imageUrl, imageBase64, imageMimeType });
 
-  if (!visionImage && !String(name || '').trim() && !String(instruction || '').trim() && !String(currentForm?.name || '').trim()) {
-    throw new AppError('Subí una foto del producto o escribí un nombre/instrucción para que la IA prepare la ficha.', 400, 'CATALOG_AI_INPUT_REQUIRED');
+  if (
+    !visionImage &&
+    !String(name || '').trim() &&
+    !String(instruction || '').trim() &&
+    !String(currentForm?.name || '').trim()
+  ) {
+    throw new AppError(
+      'Subí una foto del producto o escribí un nombre/instrucción para que la IA prepare la ficha.',
+      400,
+      'CATALOG_AI_INPUT_REQUIRED'
+    );
   }
 
   let llmResult = null;
@@ -269,7 +534,7 @@ async function generateOrPatchCatalogProduct({
 
       const isEditMode = Boolean(instruction && (currentForm?.name || '').trim().length >= 2 && !visionImage);
       const prompt = [
-        'Sos el asistente de catálogo de Vértice CR (taller de impresión 3D en Desamparados, San José, Costa Rica).',
+        'Sos Bruno (AG-05), asistente de catálogo de Vértice CR (taller de impresión 3D en Desamparados, San José, Costa Rica).',
         visionImage
           ? 'Observá cuidadosamente la foto adjunta de la pieza impresa en 3D y prepará TODA la ficha comercial del producto (nombre atractivo y preciso, SKU, descripción clara, categoría exacta, polímero adecuado, horas realistas, costo real y precio de venta en colones de Costa Rica).'
           : 'Prepará o actualizá la ficha comercial del producto de catálogo 3D.',
@@ -358,7 +623,7 @@ async function generateOrPatchCatalogProduct({
 
   const appliedChanges = Object.entries(patch).map(([field, value]) => ({
     field,
-    label: FIELD_LABELS[field] || field,
+    label: PRODUCT_FIELD_LABELS[field] || field,
     value:
       field === 'unitCostCrc' || field === 'basePriceCrc'
         ? `₡${Number(value).toLocaleString('es-CR')}`
@@ -370,11 +635,12 @@ async function generateOrPatchCatalogProduct({
   }));
 
   await AiAgentLog.create({
-    agent_code: 'CATALOG-DRAFT',
+    agent_code: 'AG-05',
     provider_model: usageLog.provider_model,
     user_id: actorId || null,
     user_role: actorRole || 'admin',
-    input_summary: `${usedVision ? '[Visión] ' : ''}${(instruction || name || 'Foto de producto').slice(0, 120)}`,
+    session_id: 'catalogo-pieza-3d',
+    input_summary: `${usedVision ? '[Visión] ' : ''}${(instruction || name || 'Foto de pieza 3D').slice(0, 120)}`,
     output_summary: `Ficha ${merged.name} · ${merged.defaultPolymer} · ₡${merged.basePriceCrc}`,
     tokens_in: usageLog.tokens_in,
     tokens_out: usageLog.tokens_out,
@@ -400,8 +666,217 @@ async function generateOrPatchCatalogProduct({
   };
 }
 
+async function generateOrPatchCatalogSupply({
+  name = '',
+  instruction = '',
+  imageUrl = '',
+  imageBase64 = '',
+  imageMimeType = '',
+  currentForm = {},
+  forEdit = false,
+  actorId,
+  actorRole,
+}) {
+  const startedAt = Date.now();
+  const visionImage = await resolveVisionImage({ imageUrl, imageBase64, imageMimeType });
+
+  if (
+    !visionImage &&
+    !String(name || '').trim() &&
+    !String(instruction || '').trim() &&
+    !String(currentForm?.name || '').trim()
+  ) {
+    throw new AppError(
+      'Subí una foto del insumo o escribí qué bobina/repuesto querés preparar con IA.',
+      400,
+      'SUPPLY_AI_INPUT_REQUIRED'
+    );
+  }
+
+  let llmResult = null;
+  let usedLlm = false;
+  let usedVision = false;
+  let usageLog = {
+    provider_model: 'deterministic-supply-draft',
+    tokens_in: 0,
+    tokens_out: 0,
+    cost_usd: 0,
+    metadata: { usageAvailable: true, usedVision: false },
+  };
+
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
+
+  if (env.geminiApiKey && aiActive && budgetOk) {
+    try {
+      const modelName = env.geminiModel;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+
+      const isEditInstruction = Boolean(
+        forEdit || (instruction && (currentForm?.name || '').trim().length >= 2 && !visionImage)
+      );
+      const prompt = [
+        'Sos Bruno (AG-05), analista de bodega y catálogo de Vértice CR (taller de impresión 3D en Desamparados, San José, Costa Rica).',
+        visionImage
+          ? 'Observá cuidadosamente la foto adjunta (etiqueta de bobina de filamento 3D, caja de marca como Pritonic/Polymaker/eSUN/Bambu, boquilla, cama PEI, adhesivo o repuesto) y prepará TODA la ficha del insumo para bodega y tienda.'
+          : 'Prepará o actualizá la ficha del insumo de impresión 3D.',
+        `Tipos de insumo válidos EXACTOS: ${ALLOWED_SUPPLY_TYPES.join(' | ')}`,
+        `Polímeros válidos EXACTOS (solo cuando supplyType es FILAMENTO; si no es FILAMENTO poné null): ${ALLOWED_POLYMERS.join(' | ')}`,
+        'Reglas:',
+        '1. Español costarricense profesional y claro (sin emojis).',
+        '2. Precios realistas de mercado en Costa Rica (en colones): bobina PLA+ 1 kg costo ₡8 800–₡10 200 / venta ₡14 200–₡15 900; PETG 1 kg costo ₡9 500–₡11 200 / venta ₡15 500–₡16 900; ASA 1 kg costo ₡11 500–₡13 500 / venta ₡16 900–₡19 500; TPU 1 kg costo ₡12 500–₡15 000 / venta ₡21 900–₡24 900; boquillas costo ₡2 500–₡6 500 / venta ₡4 900–₡11 900; camas PEI costo ₡11 000–₡16 000 / venta ₡18 900–₡26 900.',
+        '3. El precio de venta (priceCrc) siempre debe cubrir costCrc con margen comercial sano y terminar en múltiplo de 100.',
+        forEdit
+          ? '4. Modo edición: NO incluyás sku ni stockQty en "patch" (el stock se mueve por Kardex). Incluí solo los campos solicitados o detectados.'
+          : isEditInstruction
+          ? '4. Incluí en "patch" solo los campos que el operador pidió modificar.'
+          : '4. Incluí en "patch" TODOS los campos: name, sku (formato FIL-PLA-NEGRO-1KG o REP-NOZ-04), supplyType, polymer, colorName, costCrc, priceCrc, stockQty, minStock.',
+        `Estado actual del formulario: ${JSON.stringify(currentForm || {})}`,
+        name ? `Nombre ingresado: "${name}"` : '',
+        instruction ? `Instrucción del operador: "${instruction}"` : '',
+        'Devolvé EXCLUSIVAMENTE JSON válido con esta forma exacta:',
+        '{"reply":"Resumen corto de la ficha preparada.","patch":{"name":"Filamento PLA+ Negro Mate 1 kg","sku":"FIL-PLA-BLK-1KG","supplyType":"FILAMENTO","polymer":"PLA+","colorName":"Negro Mate","costCrc":9200,"priceCrc":14500,"stockQty":5,"minStock":3}}',
+      ].filter(Boolean).join('\n');
+
+      const parts = [];
+      if (visionImage) {
+        parts.push({
+          inlineData: {
+            mimeType: visionImage.mimeType,
+            data: visionImage.base64,
+          },
+        });
+      }
+      parts.push({ text: prompt });
+
+      const aiRes = await safeExternalFetch(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          }),
+        },
+        PROVIDER_TIMEOUT_MS
+      );
+
+      if (aiRes.ok) {
+        const data = await aiRes.json();
+        const { tokensIn, tokensOut, usageAvailable } = getGeminiTokens(data);
+        const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+        const parsed = tryParseJson(raw);
+        const checked = llmSupplyOutputSchema.safeParse(parsed);
+        if (checked.success) {
+          llmResult = checked.data;
+          usedLlm = true;
+          usedVision = Boolean(visionImage);
+          usageLog = {
+            provider_model: data.modelVersion || modelName,
+            tokens_in: tokensIn,
+            tokens_out: tokensOut,
+            cost_usd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
+            metadata: { usageAvailable, usedVision },
+          };
+        }
+      }
+    } catch {
+      // Fallback determinístico limpio abajo.
+    }
+  }
+
+  const chosen = llmResult || buildDeterministicSupplyPatch({
+    name,
+    instruction,
+    currentForm,
+    forEdit,
+  });
+  const patch = sanitizeSupplyPatch(chosen.patch, { forEdit });
+  const effectiveType = patch.supplyType ?? currentForm?.supplyType ?? 'FILAMENTO';
+  const effectivePolymer =
+    effectiveType === 'FILAMENTO'
+      ? (patch.polymer !== undefined ? patch.polymer : currentForm?.polymer || 'PLA+')
+      : null;
+  const merged = {
+    name: patch.name ?? currentForm?.name ?? (name || 'Filamento PLA+ 1 kg'),
+    sku: patch.sku ?? currentForm?.sku ?? buildSupplySku({
+      supplyType: effectiveType,
+      polymer: effectivePolymer,
+      colorName: patch.colorName ?? currentForm?.colorName,
+      name: patch.name || name,
+    }),
+    supplyType: effectiveType,
+    polymer: effectivePolymer,
+    colorName: patch.colorName !== undefined ? (patch.colorName || '') : (currentForm?.colorName || ''),
+    costCrc: patch.costCrc ?? currentForm?.costCrc ?? 9200,
+    priceCrc: patch.priceCrc ?? currentForm?.priceCrc ?? 14500,
+    stockQty: patch.stockQty ?? currentForm?.stockQty ?? 5,
+    minStock: patch.minStock ?? currentForm?.minStock ?? 3,
+  };
+
+  const appliedChanges = Object.entries(patch)
+    .filter(([, v]) => v !== undefined)
+    .map(([field, value]) => ({
+      field,
+      label: SUPPLY_FIELD_LABELS[field] || field,
+      value:
+        field === 'costCrc' || field === 'priceCrc'
+          ? `₡${Number(value).toLocaleString('es-CR')}`
+          : field === 'stockQty' || field === 'minStock'
+          ? `${value} ud.`
+          : value === null
+          ? 'N/A'
+          : String(value),
+    }));
+
+  await AiAgentLog.create({
+    agent_code: 'AG-05',
+    provider_model: usageLog.provider_model,
+    user_id: actorId || null,
+    user_role: actorRole || 'admin',
+    session_id: 'catalogo-insumo',
+    input_summary: `${usedVision ? '[Visión] ' : ''}${(instruction || name || 'Foto de insumo').slice(0, 120)}`,
+    output_summary: `Insumo ${merged.name} · ₡${merged.priceCrc}`,
+    tokens_in: usageLog.tokens_in,
+    tokens_out: usageLog.tokens_out,
+    cost_usd: usageLog.cost_usd,
+    steps_count: 1,
+    latency_ms: Math.max(1, Date.now() - startedAt),
+    status: 'OK',
+    metadata: {
+      ...usageLog.metadata,
+      usedLlm,
+      forEdit,
+      patchedFields: Object.keys(patch),
+    },
+  });
+
+  return {
+    draft: merged,
+    patch,
+    reply: chosen.reply,
+    appliedChanges,
+    usedLlm,
+    usedVision,
+    aiUsage: getLoggedAiUsage(usageLog),
+  };
+}
+
 module.exports = {
   generateOrPatchCatalogProduct,
+  generateOrPatchCatalogSupply,
   buildDeterministicCatalogPatch,
+  buildDeterministicSupplyPatch,
   sanitizeProductPatch,
+  sanitizeSupplyPatch,
+  extractColorFromText,
+  extractSupplyTypeAndPolymer,
 };

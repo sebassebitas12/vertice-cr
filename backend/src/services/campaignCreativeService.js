@@ -15,9 +15,12 @@ const MAX_REFERENCE_PHOTOS = 3;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const inProgress = new Set();
 const directions = {
-  workshop: 'Degradado carbón mate con microtextura muy sutil y un halo naranja difuso en una esquina.',
-  closeup: 'Fondo grafito limpio con luz naranja lateral suave y contraste sobrio.',
-  context: 'Fondo carbón con retícula técnica apenas visible y líneas naranjas finas en un borde.'
+  workshop:
+    'Style: Authentic dark craft workshop backdrop. Out-of-focus dark walnut and matte slate workbench surface in deep perspective, warm amber-orange tungsten key light from the upper left casting gentle architectural shadows against a dark charcoal concrete studio wall, natural shallow depth of field (85mm f/1.8 bokeh).',
+  closeup:
+    'Style: High-end industrial design photography studio backdrop. Brushed dark anodized graphite and matte basalt architectural planes, dramatic warm orange rim glow along one edge, smooth moody studio lighting with rich tonal depth and subtle film grain.',
+  context:
+    'Style: Modern engineering studio environment softly blurred in the distance. Dark matte steel architectural lines and warm indirect amber accent strip bokeh far in the background, clean dark charcoal foreground atmosphere, restrained contrast.',
 };
 
 function isImageGenerationConfigured() {
@@ -92,13 +95,12 @@ function requireActiveCampaign(campaign) {
 async function requestImage({ aspectRatio, style }) {
   const dimensions = getImageDimensions(aspectRatio);
   const prompt = [
-    'Create a polished, photorealistic background plate for a Costa Rican 3D printing workshop advertisement.',
-    'The real approved catalog product photo is composited by the application after this background is generated. Generate an empty environment only; never recreate or depict the product.',
-    'Use a restrained dark graphite studio environment, soft depth of field and subtle warm orange edge lighting. Keep the central upper area low-detail and evenly lit for a real product photograph. Keep the lower third darker and clean for code-composed advertising text.',
-    'Do not include any product, printed part, case, tool, machine, person, text, letter, number, logo, label, icon, badge, collage, watermark or foreground object.',
-    'Premium commercial background photography, natural light, restrained contrast, no science-fiction effects and no extra objects.',
-    directions[style],
-  ].filter(Boolean).join('\n');
+    'Editorial commercial background plate photography for a modern industrial 3D design studio. Generate an empty environment only.',
+    'The real product photograph and typography will be composited on top later: keep the upper-center framing clean, open, and uncluttered with soft natural bokeh. Keep the lower third darker (#161618) for clean text legibility.',
+    directions[style] || directions.workshop,
+    'Color palette: deep charcoal (#161618), dark slate (#1e1e22), subtle warm burnt-orange tungsten accent light (#ff6a1f).',
+    'Do not include any product, printed part, 3D printer, case, tool, person, text, letter, number, logo, label, icon, badge, watermark, neon sci-fi cliche, plastic shine or foreground object.',
+  ].filter(Boolean).join(' ');
 
   const form = new FormData();
   form.append('model', env.campaignImageModel);

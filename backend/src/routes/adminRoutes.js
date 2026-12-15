@@ -169,6 +169,30 @@ const aiProductDraftSchema = z.object({
   }).optional().default({}),
 });
 
+const aiSupplyDraftSchema = z.object({
+  name: z.string().trim().max(140).optional().default(''),
+  instruction: z.string().trim().max(600).optional().default(''),
+  imageUrl: z.string().trim().max(500).optional().default(''),
+  imageBase64: z.string().max(6000000).optional().default(''),
+  imageMimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).optional(),
+  forEdit: z.boolean().optional().default(false),
+  currentForm: z.object({
+    name: z.string().max(140).optional(),
+    sku: z.string().max(40).optional(),
+    supplyType: z.string().max(30).optional(),
+    polymer: z.string().max(30).nullable().optional(),
+    colorName: z.string().max(60).nullable().optional(),
+    costCrc: z.coerce.number().optional(),
+    priceCrc: z.coerce.number().optional(),
+    stockQty: z.coerce.number().optional(),
+    minStock: z.coerce.number().optional(),
+  }).optional().default({}),
+});
+
+const dashboardCopilotSchema = z.object({
+  question: z.string().trim().max(500).optional().default(''),
+});
+
 const campaignAiDraftSchema = z.object({
   message: z.string().trim().min(2).max(600),
   currentForm: z.object({
@@ -211,6 +235,16 @@ const moderateQuestionSchema = z.object({
 
 const inventoryAssistantSchema = z.object({
   question: z.string().trim().max(400).optional().default(''),
+  conversation: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().trim().min(1).max(1000),
+      })
+    )
+    .max(10)
+    .optional()
+    .default([]),
 });
 
 const polymerRateSchema = z.object({
@@ -299,20 +333,29 @@ const updateNotificationsSchema = z.object({
   notifyLowStock: z.boolean().optional(),
 });
 
+const supplierInvoiceLineItemSchema = z.object({
+  index: z.number().int().min(0).optional(),
+  sku: z.string().trim().max(40).optional(),
+  description: z.string().trim().min(1).max(160).optional(),
+  qty: z.coerce.number().int().min(1).max(100000).optional(),
+  unitCostCrc: z.coerce.number().min(0).max(100000000).optional(),
+  action: z.enum(['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY']).optional(),
+  supplyId: z.string().uuid().optional().nullable(),
+});
+
 const confirmSupplierInvoiceSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        index: z.number().int().min(0).optional(),
-        sku: z.string().trim().max(40).optional(),
-        description: z.string().trim().min(1).max(160).optional(),
-        qty: z.coerce.number().int().min(1).max(100000).optional(),
-        unitCostCrc: z.coerce.number().min(0).max(100000000).optional(),
-        action: z.enum(['LINK_SUPPLY', 'CREATE_SUPPLY', 'EXPENSE_ONLY']).optional(),
-        supplyId: z.string().uuid().optional().nullable(),
-      })
-    )
-    .optional(),
+  items: z.array(supplierInvoiceLineItemSchema).optional(),
+});
+
+const saveSupplierInvoiceDraftSchema = z.object({
+  supplierName: z.string().trim().min(2).max(140).optional(),
+  supplierTaxId: z.string().trim().max(30).optional().nullable(),
+  items: z.array(supplierInvoiceLineItemSchema).optional(),
+});
+
+const supplierInvoiceAiAssistSchema = z.object({
+  instruction: z.string().trim().max(600).optional().default(''),
+  items: z.array(supplierInvoiceLineItemSchema).optional().default([]),
 });
 
 const inviteTeamSchema = z.object({
@@ -394,6 +437,14 @@ router.post(
 
 // Dashboard y Pedidos (Pantalla 10)
 router.get('/dashboard/summary', adminController.getDashboardSummary);
+router.post(
+  '/dashboard/ai-copilot',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  moderationGuard(['question']),
+  validateBody(dashboardCopilotSchema),
+  adminController.askDashboardCopilot
+);
 router.get('/orders', adminController.listOrders);
 router.get('/orders/:id', validateUuidParam('id'), adminController.getOrderDetail);
 router.get(
@@ -511,6 +562,13 @@ router.post(
 
 router.get('/supplies', adminController.listSupplies);
 router.post(
+  '/supplies/ai-draft',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  validateBody(aiSupplyDraftSchema),
+  adminController.generateSupplyAiDraft
+);
+router.post(
   '/supplies',
   csrfProtection,
   validateBody(createSupplySchema),
@@ -609,6 +667,21 @@ router.post(
   csrfProtection,
   invoiceUpload.single('file'),
   adminController.extractSupplierInvoice
+);
+router.patch(
+  '/supplier-invoices/:id',
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(saveSupplierInvoiceDraftSchema),
+  adminController.saveSupplierInvoiceDraft
+);
+router.post(
+  '/supplier-invoices/:id/ai-assist',
+  aiAdvisorRateLimiter,
+  csrfProtection,
+  validateUuidParam('id'),
+  validateBody(supplierInvoiceAiAssistSchema),
+  adminController.assistSupplierInvoiceWithAi
 );
 router.post(
   '/supplier-invoices/:id/confirm',

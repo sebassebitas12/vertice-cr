@@ -6,6 +6,9 @@ const EXPORT_SIZES: Record<CampaignImageRatio, { width: number; height: number }
   '9:16': { width: 1080, height: 1920 },
 };
 
+export type CampaignAdLayoutMode = 'hero' | 'showcase';
+export type CampaignAdPhotoFit = 'cover' | 'contain';
+
 interface CampaignAdProductPhoto {
   url: string;
   name: string;
@@ -15,10 +18,13 @@ interface CampaignAdArtworkInput {
   imageUrl: string;
   productPhotos: CampaignAdProductPhoto[];
   aspectRatio: CampaignImageRatio;
+  kicker?: string;
   headline: string;
   description: string;
   callToAction: string;
   couponBadge?: string | null;
+  layoutMode?: CampaignAdLayoutMode;
+  photoFit?: CampaignAdPhotoFit;
 }
 
 async function loadBitmap(url: string): Promise<ImageBitmap> {
@@ -60,7 +66,9 @@ function drawWrappedText(
   if (line && lines.length < maxLines) lines.push(line);
   if (truncated && lines.length) {
     let last = lines[lines.length - 1];
-    while (last && context.measureText(last + '…').width > maxWidth) last = last.slice(0, -1).trimEnd();
+    while (last && context.measureText(last + '…').width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
     lines[lines.length - 1] = last + '…';
   }
 
@@ -68,7 +76,14 @@ function drawWrappedText(
   return lines.length * lineHeight;
 }
 
-function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+function roundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) {
   context.beginPath();
   context.moveTo(x + radius, y);
   context.lineTo(x + width - radius, y);
@@ -82,15 +97,26 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
   context.closePath();
 }
 
-function drawContainedImage(
+function drawFittedImage(
   context: CanvasRenderingContext2D,
   image: ImageBitmap,
   x: number,
   y: number,
   width: number,
   height: number,
+  fit: CampaignAdPhotoFit,
   padding: number
 ) {
+  if (fit === 'cover') {
+    const coverRatio = Math.max(width / image.width, height / image.height);
+    const srcW = width / coverRatio;
+    const srcH = height / coverRatio;
+    const srcX = (image.width - srcW) / 2;
+    const srcY = (image.height - srcH) / 2;
+    context.drawImage(image, srcX, srcY, srcW, srcH, x, y, width, height);
+    return;
+  }
+
   const availableWidth = Math.max(1, width - padding * 2);
   const availableHeight = Math.max(1, height - padding * 2);
   const ratio = Math.min(availableWidth / image.width, availableHeight / image.height);
@@ -105,62 +131,126 @@ function drawContainedImage(
   );
 }
 
-function drawProductGallery(
+function drawFramedPhoto(
   context: CanvasRenderingContext2D,
-  photos: CampaignAdProductPhoto[],
+  image: ImageBitmap,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+  scale: number,
+  fit: CampaignAdPhotoFit,
+  accentBorder = false
+) {
+  context.save();
+  context.shadowColor = 'rgba(0, 0, 0, 0.62)';
+  context.shadowBlur = 38 * scale;
+  context.shadowOffsetY = 16 * scale;
+  roundedRect(context, x, y, width, height, radius);
+  context.fillStyle = '#18181c';
+  context.fill();
+  context.restore();
+
+  context.save();
+  roundedRect(context, x, y, width, height, radius);
+  context.clip();
+  drawFittedImage(context, image, x, y, width, height, fit, 14 * scale);
+
+  // Sutil viñeta interior para integrar bordes oscuros con elegancia
+  const innerShade = context.createLinearGradient(0, y + height * 0.72, 0, y + height);
+  innerShade.addColorStop(0, 'rgba(22, 22, 24, 0)');
+  innerShade.addColorStop(1, 'rgba(22, 22, 24, 0.28)');
+  context.fillStyle = innerShade;
+  context.fillRect(x, y + height * 0.72, width, height * 0.28);
+  context.restore();
+
+  context.strokeStyle = accentBorder
+    ? 'rgba(255, 106, 31, 0.42)'
+    : 'rgba(255, 255, 255, 0.22)';
+  context.lineWidth = (accentBorder ? 2.2 : 1.8) * scale;
+  roundedRect(context, x, y, width, height, radius);
+  context.stroke();
+}
+
+function drawProductShowcase(
+  context: CanvasRenderingContext2D,
   images: ImageBitmap[],
   width: number,
   height: number,
-  scale: number
+  aspectRatio: CampaignImageRatio,
+  scale: number,
+  layoutMode: CampaignAdLayoutMode,
+  photoFit: CampaignAdPhotoFit
 ) {
-  if (!photos.length || !images.length) return;
-  const x = 56 * scale;
-  const y = 164 * scale;
-  const galleryWidth = width - x * 2;
-  const galleryBottom = height - 478 * scale;
-  const galleryHeight = galleryBottom - y;
-  const gap = 14 * scale;
-  const thumbnailCount = Math.min(images.length - 1, 2);
-  const thumbnailHeight = thumbnailCount ? Math.min(164 * scale, galleryHeight * 0.27) : 0;
-  const heroHeight = galleryHeight - (thumbnailCount ? thumbnailHeight + gap : 0);
-  if (heroHeight <= 40 * scale) return;
+  if (!images.length) return;
 
-  const drawPhoto = (image: ImageBitmap, photoX: number, photoY: number, photoWidth: number, photoHeight: number) => {
-    const radius = 16 * scale;
-    context.save();
-    context.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    context.shadowBlur = 26 * scale;
-    context.shadowOffsetY = 10 * scale;
-    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
-    context.fillStyle = 'rgba(22, 22, 24, 0.48)';
-    context.fill();
-    context.restore();
-    context.save();
-    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
-    context.clip();
-    drawContainedImage(context, image, photoX, photoY, photoWidth, photoHeight, 10 * scale);
-    context.restore();
-    context.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    context.lineWidth = 1.5 * scale;
-    roundedRect(context, photoX, photoY, photoWidth, photoHeight, radius);
-    context.stroke();
-  };
+  const sideMargin = (aspectRatio === '1:1' ? 92 : 84) * scale;
+  const topY = (aspectRatio === '9:16' ? 210 : aspectRatio === '1:1' ? 154 : 178) * scale;
+  const bottomReserve = (aspectRatio === '9:16' ? 540 : aspectRatio === '1:1' ? 412 : 458) * scale;
+  const stageWidth = width - sideMargin * 2;
+  const stageHeight = Math.max(220 * scale, height - topY - bottomReserve);
 
-  drawPhoto(images[0], x, y, galleryWidth, heroHeight);
+  // Halo cálido detrás de la pieza protagonista para despegarla del fondo oscuro
+  const cx = width / 2;
+  const cy = topY + stageHeight * 0.48;
+  const glow = context.createRadialGradient(cx, cy, 30 * scale, cx, cy, stageWidth * 0.62);
+  glow.addColorStop(0, 'rgba(255, 106, 31, 0.22)');
+  glow.addColorStop(0.55, 'rgba(255, 106, 31, 0.06)');
+  glow.addColorStop(1, 'rgba(255, 106, 31, 0)');
+  context.fillStyle = glow;
+  context.fillRect(0, Math.max(0, topY - 60 * scale), width, stageHeight + 120 * scale);
 
-  const thumbnailY = y + heroHeight + gap;
-  const thumbnailWidth = thumbnailCount
-    ? (galleryWidth - gap * (thumbnailCount - 1)) / thumbnailCount
-    : 0;
-  images.slice(1, 3).forEach((image, index) => {
-    drawPhoto(image, x + index * (thumbnailWidth + gap), thumbnailY, thumbnailWidth, thumbnailHeight);
-  });
+  const detailImages = layoutMode === 'showcase' ? images.slice(1, 3) : [];
+  const heroHeight = detailImages.length > 0 ? stageHeight * 0.88 : stageHeight;
+
+  drawFramedPhoto(
+    context,
+    images[0],
+    sideMargin,
+    topY,
+    stageWidth,
+    heroHeight,
+    24 * scale,
+    scale,
+    photoFit,
+    true
+  );
+
+  if (detailImages.length > 0) {
+    const thumbW = (aspectRatio === '1:1' ? 168 : 188) * scale;
+    const thumbH = (aspectRatio === '1:1' ? 118 : 132) * scale;
+    const gap = 14 * scale;
+    const totalW = detailImages.length * thumbW + (detailImages.length - 1) * gap;
+    const startX = sideMargin + stageWidth - totalW - 18 * scale;
+    const thumbY = topY + heroHeight - thumbH * 0.62;
+
+    detailImages.forEach((thumb, idx) => {
+      drawFramedPhoto(
+        context,
+        thumb,
+        startX + idx * (thumbW + gap),
+        thumbY,
+        thumbW,
+        thumbH,
+        16 * scale,
+        scale,
+        'cover',
+        false
+      );
+    });
+  }
 }
 
 export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
   const { width, height } = EXPORT_SIZES[input.aspectRatio];
   const productPhotos = input.productPhotos.slice(0, 3);
-  if (!productPhotos.length) throw new Error('Elegí una foto aprobada del producto para componer el anuncio.');
+  if (!productPhotos.length) {
+    throw new Error('Elegí una foto aprobada del producto para componer el anuncio.');
+  }
+  const layoutMode: CampaignAdLayoutMode = input.layoutMode || 'hero';
+  const photoFit: CampaignAdPhotoFit = input.photoFit || 'cover';
+
   const [image, logo, ...productImages] = await Promise.all([
     loadBitmap(input.imageUrl),
     loadBitmap('/brand/vertice-isotipo-v-flat.png'),
@@ -178,7 +268,7 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
     if (!context) throw new Error('El navegador no pudo preparar el anuncio.');
 
     const scale = width / 1080;
-    const padding = 64 * scale;
+    const padding = 68 * scale;
     const cover = Math.max(width / image.width, height / image.height);
     const cropWidth = width / cover;
     const cropHeight = height / cover;
@@ -194,62 +284,80 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
       height
     );
 
-    const topShade = context.createLinearGradient(0, 0, 0, height * 0.36);
-    topShade.addColorStop(0, 'rgba(14, 14, 16, 0.76)');
-    topShade.addColorStop(1, 'rgba(14, 14, 16, 0)');
+    const topShade = context.createLinearGradient(0, 0, 0, height * 0.24);
+    topShade.addColorStop(0, 'rgba(16, 16, 18, 0.82)');
+    topShade.addColorStop(1, 'rgba(16, 16, 18, 0)');
     context.fillStyle = topShade;
-    context.fillRect(0, 0, width, height * 0.36);
+    context.fillRect(0, 0, width, height * 0.24);
 
-    const bottomShade = context.createLinearGradient(0, height * 0.42, 0, height);
-    bottomShade.addColorStop(0, 'rgba(14, 14, 16, 0)');
-    bottomShade.addColorStop(0.32, 'rgba(14, 14, 16, 0.58)');
-    bottomShade.addColorStop(1, 'rgba(14, 14, 16, 0.97)');
+    const bottomShade = context.createLinearGradient(0, height * 0.48, 0, height);
+    bottomShade.addColorStop(0, 'rgba(16, 16, 18, 0)');
+    bottomShade.addColorStop(0.35, 'rgba(16, 16, 18, 0.72)');
+    bottomShade.addColorStop(1, 'rgba(16, 16, 18, 0.98)');
     context.fillStyle = bottomShade;
-    context.fillRect(0, height * 0.42, width, height * 0.58);
+    context.fillRect(0, height * 0.48, width, height * 0.52);
 
-    const logoSize = 72 * scale;
-    context.drawImage(logo, padding, 54 * scale, logoSize, logoSize);
+    const logoSize = 68 * scale;
+    context.drawImage(logo, padding, 52 * scale, logoSize, logoSize);
     context.fillStyle = '#ffffff';
-    context.font = '700 ' + Math.round(32 * scale) + 'px "Chakra Petch", Inter, sans-serif';
+    context.font = '700 ' + Math.round(31 * scale) + 'px "Chakra Petch", Inter, sans-serif';
     context.textBaseline = 'middle';
-    context.fillText('Vértice CR', padding + logoSize + 16 * scale, 90 * scale);
+    context.fillText('Vértice CR', padding + logoSize + 16 * scale, 86 * scale);
 
     if (input.couponBadge && input.couponBadge.trim()) {
       const badgeText = input.couponBadge.trim().toUpperCase();
-      context.font = '700 ' + Math.round(20 * scale) + 'px Inter, sans-serif';
+      context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
       const badgeTextW = context.measureText(badgeText).width;
-      const badgeH = 48 * scale;
-      const badgeW = Math.min(width * 0.48, badgeTextW + 34 * scale);
+      const badgeH = 46 * scale;
+      const badgeW = Math.min(width * 0.5, badgeTextW + 36 * scale);
       const badgeX = width - padding - badgeW;
-      const badgeY = 66 * scale;
+      const badgeY = 63 * scale;
       roundedRect(context, badgeX, badgeY, badgeW, badgeH, 999);
-      context.fillStyle = 'rgba(22, 22, 24, 0.88)';
+      context.fillStyle = 'rgba(22, 22, 24, 0.92)';
       context.fill();
       context.strokeStyle = '#ff6a1f';
       context.lineWidth = 2 * scale;
       context.stroke();
       context.fillStyle = '#ffffff';
       context.textBaseline = 'middle';
-      context.fillText(badgeText, badgeX + 17 * scale, badgeY + badgeH / 2, badgeW - 34 * scale);
+      context.fillText(badgeText, badgeX + 18 * scale, badgeY + badgeH / 2, badgeW - 36 * scale);
     }
 
-    drawProductGallery(context, productPhotos, productImages, width, height, scale);
+    drawProductShowcase(
+      context,
+      productImages,
+      width,
+      height,
+      input.aspectRatio,
+      scale,
+      layoutMode,
+      photoFit
+    );
 
-    const labelY = height - 418 * scale;
+    const textBlockTop =
+      height -
+      (input.aspectRatio === '9:16' ? 452 : input.aspectRatio === '1:1' ? 364 : 398) * scale;
+
+    // Acento naranja vertical junto al subtítulo superior
+    context.fillStyle = '#ff6a1f';
+    roundedRect(context, padding, textBlockTop - 16 * scale, 28 * scale, 4 * scale, 2 * scale);
+    context.fill();
+
+    const kickerText = (input.kicker || 'TALLER DE IMPRESIÓN 3D · COSTA RICA').trim().toUpperCase();
     context.textBaseline = 'alphabetic';
     context.fillStyle = '#ff6a1f';
-    context.font = '700 ' + Math.round(19 * scale) + 'px Inter, sans-serif';
-    context.fillText('IMPRESIÓN 3D A MEDIDA', padding, labelY);
+    context.font = '700 ' + Math.round(18 * scale) + 'px Inter, sans-serif';
+    context.fillText(kickerText, padding + 38 * scale, textBlockTop - 8 * scale, width - padding * 2 - 40 * scale);
 
-    const titleFontSize = Math.round(60 * scale);
-    const titleLineHeight = Math.round(68 * scale);
+    const titleFontSize = Math.round((input.aspectRatio === '1:1' ? 52 : 58) * scale);
+    const titleLineHeight = Math.round((input.aspectRatio === '1:1' ? 60 : 66) * scale);
     context.fillStyle = '#ffffff';
     context.font = '700 ' + titleFontSize + 'px "Chakra Petch", Inter, sans-serif';
     const titleHeight = drawWrappedText(
       context,
       input.headline.trim() || 'Vértice CR',
       padding,
-      labelY + 58 * scale,
+      textBlockTop + 50 * scale,
       width - padding * 2,
       titleLineHeight,
       2
@@ -257,26 +365,35 @@ export async function composeCampaignAdPng(input: CampaignAdArtworkInput) {
 
     const descriptionFontSize = Math.round(24 * scale);
     context.font = '500 ' + descriptionFontSize + 'px Inter, sans-serif';
-    context.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    const descriptionY = labelY + 58 * scale + titleHeight + 12 * scale;
-    const descriptionHeight = drawWrappedText(
-      context,
-      input.description.trim(),
-      padding,
-      descriptionY,
-      width - padding * 2,
-      34 * scale,
-      2
-    );
+    context.fillStyle = 'rgba(244, 244, 246, 0.9)';
+    const descriptionY = textBlockTop + 50 * scale + titleHeight + 10 * scale;
+    const descriptionHeight = input.description.trim()
+      ? drawWrappedText(
+          context,
+          input.description.trim(),
+          padding,
+          descriptionY,
+          width - padding * 2,
+          33 * scale,
+          2
+        )
+      : 0;
 
-    const buttonY = descriptionY + descriptionHeight + 24 * scale;
+    const buttonY = descriptionY + descriptionHeight + 22 * scale;
     context.font = '700 ' + Math.round(22 * scale) + 'px Inter, sans-serif';
     const buttonTextWidth = context.measureText(input.callToAction).width;
-    const buttonHeight = 64 * scale;
-    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 82 * scale);
+    const buttonHeight = 62 * scale;
+    const buttonWidth = Math.min(width - padding * 2, buttonTextWidth + 84 * scale);
+
+    context.save();
+    context.shadowColor = 'rgba(255, 106, 31, 0.35)';
+    context.shadowBlur = 22 * scale;
+    context.shadowOffsetY = 6 * scale;
     context.fillStyle = '#ff6a1f';
     roundedRect(context, padding, buttonY, buttonWidth, buttonHeight, 14 * scale);
     context.fill();
+    context.restore();
+
     context.fillStyle = '#ffffff';
     context.textBaseline = 'middle';
     context.fillText(input.callToAction, padding + 26 * scale, buttonY + buttonHeight / 2);
