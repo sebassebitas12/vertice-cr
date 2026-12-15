@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Printer } from 'lucide-react';
 import { fetchPublicSettings, type PublicWorkshopSettings } from '../api/clientAreaApi';
-import { formatCrc } from '../utils/format';
 
 type LegalDocId = 'privacidad' | 'terminos' | 'garantias' | 'cookies';
 
@@ -174,23 +173,12 @@ export default function LegalPage() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const [contact,setContact] = useState<PublicWorkshopSettings["legal"]>();
-  const [legalRates, setLegalRates] = useState({
-    shippingGamCrc: 2500,
-    shippingOutsideGamCrc: 3500,
-    quoteValidityDays: 7,
-  });
-
   useEffect(() => {
     let active = true;
     fetchPublicSettings()
       .then((s) => {
         if (!active) return;
         setContact(s.legal);
-        setLegalRates({
-          shippingGamCrc: s.shippingGamCrc ?? 2500,
-          shippingOutsideGamCrc: s.shippingOutsideGamCrc ?? 3500,
-          quoteValidityDays: s.quoteValidityDays ?? 7,
-        });
       })
       .catch(() => {});
     return () => {
@@ -525,8 +513,7 @@ export default function LegalPage() {
               </h2>
               <p>
                 Todos los precios publicados en colones costarricenses (₡) incluyen el 13 % de IVA.
-                Las tarifas de envío (₡0 retiro en taller, {formatCrc(legalRates.shippingGamCrc)}{' '}
-                GAM, {formatCrc(legalRates.shippingOutsideGamCrc)} fuera del GAM) se informan antes
+                El retiro en el taller es gratuito. El costo de envío según la dirección se informa antes
                 de confirmar la compra. Para pagos mediante PayPal se aplica el tipo de cambio de
                 venta oficial del Ministerio de Hacienda de Costa Rica.
               </p>
@@ -540,8 +527,7 @@ export default function LegalPage() {
                 2. Cotizaciones a medida
               </h2>
               <p>
-                Cada cotización emitida por el taller mantiene su precio bloqueado durante{' '}
-                {legalRates.quoteValidityDays} días naturales. Ninguna pieza entra a producción hasta
+                Consultá la fecha de vigencia de tu presupuesto en la cotización. Ninguna pieza entra a producción hasta
                 que aprobés el presupuesto y se verifique el pago por SINPE Móvil o PayPal.
               </p>
             </section>
@@ -593,7 +579,7 @@ export default function LegalPage() {
                 2. Derecho de retracto y excepciones
               </h2>
               <p>
-                Cuando corresponda, podés ejercer el retracto en ocho días hábiles por el canal de reclamos del perfil. Indicá el pedido y tu decisión de retirarte de la compra. Para piezas a medida puede aplicar una excepción si el taller demuestra que ya las había elaborado o preparado al recibir tu aviso. La personalización no elimina la garantía por defectos.
+                Cuando corresponda, podés ejercer el retracto dentro de los ocho días hábiles siguientes a la formalización de la venta por el canal de reclamos del perfil. Indicá el pedido y tu decisión de retirarte de la compra. Para piezas a medida puede aplicar una excepción si el taller demuestra que ya las había elaborado o preparado al recibir tu aviso. Cuando procede el retracto, el reintegro se realiza por el mismo medio de pago. La personalización no elimina la garantía por defectos.
               </p>
             </section>
 

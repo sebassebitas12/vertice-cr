@@ -13,7 +13,7 @@ export interface CrProvince {
 }
 
 export interface PublicWorkshopSettings {
-  legal?: Partial<Record<'name'|'identification'|'address'|'email'|'phone'|'responseTime',string>>;
+  legal?: Partial<Record<'name'|'identification'|'address'|'email'|'phone'|'responseTime'|'shippingTime'|'pickupTime',string>>;
   sinpePhone: string;
   sinpeHolder: string;
   workshopHours: string;

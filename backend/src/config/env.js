@@ -72,6 +72,8 @@ module.exports = {
     address: process.env.PUBLIC_LEGAL_ADDRESS?.trim(),
     email: process.env.PUBLIC_LEGAL_EMAIL?.trim(),
     phone: process.env.PUBLIC_LEGAL_PHONE?.trim(),
+    pickupTime: process.env.PUBLIC_LEGAL_PICKUP_TIME?.trim(),
+    shippingTime: process.env.PUBLIC_LEGAL_SHIPPING_TIME?.trim(),
     responseTime: process.env.PUBLIC_LEGAL_RESPONSE_TIME?.trim(),
   },
   nodeEnv,
