@@ -1097,6 +1097,22 @@ async function getDashboardSummary({ range = '7d' } = {}) {
           as: 'order',
           attributes: ['total_crc', 'status', 'quote_id'],
           where: { status: 'PENDIENTE_PAGO' },
+          include: [
+            {
+              model: Quote,
+              as: 'quote',
+              required: false,
+              attributes: ['id'],
+              include: [
+                {
+                  model: QuoteRequest,
+                  as: 'quoteRequest',
+                  required: false,
+                  attributes: ['status'],
+                },
+              ],
+            },
+          ],
         },
       ],
     }),
@@ -1124,9 +1140,13 @@ async function getDashboardSummary({ range = '7d' } = {}) {
     (sum, o) => sum + Number(o.total_crc || 0),
     0
   );
-  const pendingSinpeCount = pendingSinpePayments.length;
+  const activePendingSinpe = pendingSinpePayments.filter((p) => {
+    const reqStatus = p.order?.quote?.quoteRequest?.status;
+    return !reqStatus || !['CANCELADA', 'RECHAZADA'].includes(reqStatus);
+  });
+  const pendingSinpeCount = activePendingSinpe.length;
   const sinpePendingTotalCrc = Math.round(
-    pendingSinpePayments.reduce(
+    activePendingSinpe.reduce(
       (sum, p) => sum + Number(p.order?.total_crc ?? p.amount_crc ?? 0),
       0
     )
@@ -1201,8 +1221,8 @@ async function getDashboardSummary({ range = '7d' } = {}) {
       salesCrc: Math.round(totalSalesCrc),
       paidOrdersCount: paidOrders.length,
       sinpePendingCount: pendingSinpeCount,
-      shopSinpePendingCount: pendingSinpePayments.filter((payment) => !payment.order.quote_id).length,
-      quoteSinpePendingCount: pendingSinpePayments.filter((payment) => Boolean(payment.order.quote_id)).length,
+      shopSinpePendingCount: activePendingSinpe.filter((payment) => !payment.order.quote_id).length,
+      quoteSinpePendingCount: activePendingSinpe.filter((payment) => Boolean(payment.order.quote_id)).length,
       sinpePendingTotalCrc,
       quotesPendingCount: pendingQuotesCount,
       lowStockCount: lowStockAlerts.length,
