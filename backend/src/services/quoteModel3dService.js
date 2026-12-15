@@ -16,6 +16,16 @@ const REFERENCE_EXTENSIONS = {
 };
 const activeGenerations = new Set();
 const PROVIDERS = {
+  hunyuan3d: {
+    code: 'hunyuan3d',
+    model: 'tencent/Hunyuan3D-2',
+    baseUrl: 'https://tencent-hunyuan3d-2.hf.space',
+    preprocessEndpoint: null,
+    generationEndpoint: 'shape_generation',
+    detailedGenerationEndpoint: 'generation_all',
+    quotaSeconds: 40,
+    detailedQuotaSeconds: 90,
+  },
   trellis2: {
     code: 'trellis2',
     model: 'microsoft/TRELLIS.2',
@@ -96,6 +106,23 @@ async function uploadImage(provider, buffer, mimeType, filename) {
 
 function buildGenerationInputs(provider, imageFile, detail = 'fast') {
   const highDetail = detail === 'detailed';
+  if (provider.code === 'hunyuan3d') {
+    return [
+      '',
+      imageFile,
+      null,
+      null,
+      null,
+      null,
+      highDetail ? 40 : 30,
+      5.0,
+      1234,
+      highDetail ? 320 : 256,
+      true,
+      8000,
+      false,
+    ];
+  }
   if (provider.code === 'trellis2') {
     return [
       imageFile,
@@ -194,10 +221,17 @@ function parseEventStream(raw) {
     if (eventName === 'error' || payload?.msg === 'process_failed' ||
         (payload?.msg === 'process_completed' && payload.success === false)) {
       const detail = String(payload?.output?.error || payload?.message || '');
+      const cleanDetail = detail.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
       if (/quota|zerogpu.*limit|maximum allowed/i.test(detail)) {
-        throw new AppError('Hugging Face agotó el cupo diario gratuito de GPU o esta tarea supera el tiempo permitido. Probá con el otro motor o esperá a que se renueve el cupo.', 429, '3D_GPU_QUOTA_LIMIT');
+        const hint = /240|180|maximum allowed/i.test(cleanDetail)
+          ? 'Ese motor pide más segundos de GPU de los que permite el plan gratis. Cambiá al motor Hunyuan3D-2 (40 s GPU).'
+          : 'Verificá que HUGGINGFACE_TOKEN en Railway sea un token tipo Read activo o cambiá al motor Hunyuan3D-2 (solo 40 s de GPU).';
+        throw new AppError(
+          `Hugging Face rechazó el cupo ZeroGPU (${cleanDetail || 'límite alcanzado'}). ${hint}`,
+          429,
+          '3D_GPU_QUOTA_LIMIT'
+        );
       }
-      const cleanDetail = detail.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
       throw new AppError(
         cleanDetail ? `La generación 3D falló en Hugging Face: ${cleanDetail}` : 'La generación 3D falló en el proveedor.',
         502,
@@ -303,10 +337,13 @@ function getOutputUrl(provider, result) {
   if (typeof path !== 'string' || !path.startsWith('/')) throw new AppError('El proveedor devolvió una ruta inválida.', 502, '3D_OUTPUT_INVALID_URL');
   return provider.baseUrl + '/gradio_api/file=' + encodeURI(path);
 }
-async function downloadGlb(provider, result) {
-  const selectedResult = provider.code === 'trellis' && Array.isArray(result)
-    ? result[3] || result[2]
-    : result;
+async function downloadGlb(provider, result, detail = 'fast') {
+  let selectedResult = result;
+  if (provider.code === 'trellis' && Array.isArray(result)) {
+    selectedResult = result[3] || result[2];
+  } else if (provider.code === 'hunyuan3d' && Array.isArray(result)) {
+    selectedResult = detail === 'detailed' ? result[1] || result[0] : result[0];
+  }
   const response = await safeExternalFetch(
     getOutputUrl(provider, selectedResult),
     { headers: authHeaders() },
@@ -375,6 +412,15 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
     throw new AppError('El uso comercial de IA está pausado.', 503, 'AI_COMMERCIAL_PAUSED');
   }
 
+  const effectiveQuotaSeconds =
+    detail === 'detailed' && provider.detailedQuotaSeconds
+      ? provider.detailedQuotaSeconds
+      : provider.quotaSeconds;
+  const effectiveGenerationEndpoint =
+    detail === 'detailed' && provider.detailedGenerationEndpoint
+      ? provider.detailedGenerationEndpoint
+      : provider.generationEndpoint;
+
   const usageBase = {
     agent_code: 'AG-03',
     provider_model: provider.model,
@@ -391,7 +437,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       sourceAttachmentId: sourceAttachment.id,
       provider: provider.code,
       detail,
-      estimatedGpuQuotaSeconds: provider.quotaSeconds,
+      estimatedGpuQuotaSeconds: effectiveQuotaSeconds,
       externalImageProcessing: true,
       customerAuthorizationConfirmed: true,
       estimatedChargeUsd: null,
@@ -418,21 +464,27 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
       await awaitGradioJob(provider, sessionHash, { timeoutMs: 25000 }).catch(() => {});
     }
 
-    const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile], {
-      config: spaceConfig,
-      sessionHash,
-    });
-    const processedResult = await awaitGradioJob(provider, preprocessedEvent);
-    const processedImage = findFileResult(processedResult);
-    if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
+    let inputForGeneration = imageFile;
+    if (provider.preprocessEndpoint) {
+      const preprocessedEvent = await postGradioJob(provider, provider.preprocessEndpoint, [imageFile], {
+        config: spaceConfig,
+        sessionHash,
+      });
+      const processedResult = await awaitGradioJob(provider, preprocessedEvent);
+      const processedImage = findFileResult(processedResult);
+      if (!processedImage) throw new AppError('El proveedor no devolvió la imagen preparada.', 502, '3D_PREPROCESS_FAILED');
+      inputForGeneration = processedImage;
+    }
     const generateEvent = await postGradioJob(
       provider,
-      provider.generationEndpoint,
-      buildGenerationInputs(provider, processedImage, detail),
+      effectiveGenerationEndpoint,
+      buildGenerationInputs(provider, inputForGeneration, detail),
       { config: spaceConfig, sessionHash }
     );
-    const modelResult = await awaitGradioJob(provider, generateEvent);
-    const glbBuffer = await downloadGlb(provider, modelResult);
+    const modelResult = await awaitGradioJob(provider, generateEvent, {
+      timeoutMs: effectiveQuotaSeconds * 1000 + 90000,
+    });
+    const glbBuffer = await downloadGlb(provider, modelResult, detail);
     const preview = await quoteService.saveQuotePreview(
       request.id, { buffer: glbBuffer, originalname: 'vista-previa.glb' }, { actorId, actorRole, ip }
     );
@@ -452,7 +504,7 @@ async function generateAndSavePreview({ requestId, sourceAttachmentId, providerC
         tokensIn: 0,
         tokensOut: 0,
         totalTokens: 0,
-        gpuQuotaMaxSeconds: provider.quotaSeconds,
+        gpuQuotaMaxSeconds: effectiveQuotaSeconds,
       },
     };
   } catch (error) {

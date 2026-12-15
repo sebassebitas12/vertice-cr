@@ -10,6 +10,7 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'openidconnect.googleapis.com',
   'api.pwnedpasswords.com',
   'api.deepseek.com',
+  'tencent-hunyuan3d-2.hf.space',
   'microsoft-trellis-2.hf.space',
   'trellis-community-trellis.hf.space',
   'generativelanguage.googleapis.com',

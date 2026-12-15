@@ -16,8 +16,9 @@ interface QuoteModelToolsProps {
 }
 
 const PROVIDER_OPTIONS = [
-  { value: 'trellis2', label: 'TRELLIS.2 · recomendado (más detalle)' },
-  { value: 'trellis', label: 'TRELLIS · alternativa rápida' },
+  { value: 'hunyuan3d', label: 'Hunyuan3D-2 · recomendado (40 s GPU, ideal cupo gratis)' },
+  { value: 'trellis', label: 'TRELLIS · alternativa (120 s GPU)' },
+  { value: 'trellis2', label: 'TRELLIS.2 · ultra detalle (240 s GPU)' },
 ];
 
 export default function QuoteModelTools({ requestId, attachments, onGenerated }: QuoteModelToolsProps) {
@@ -26,7 +27,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     [attachments]
   );
   const [sourceAttachmentId, setSourceAttachmentId] = useState(() => photos[0]?.id || '');
-  const [provider, setProvider] = useState<QuoteModelProvider>('trellis2');
+  const [provider, setProvider] = useState<QuoteModelProvider>('hunyuan3d');
   const [detail, setDetail] = useState<QuoteModelDetail>('fast');
   const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false);
   const [highlightAuth, setHighlightAuth] = useState(false);
@@ -152,8 +153,8 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
                   onChange={(value) => setDetail(value as QuoteModelDetail)}
                   ariaLabel="Nivel de detalle"
                   options={[
-                    { value: 'fast', label: 'Prueba rápida (recomendado)' },
-                    { value: 'detailed', label: 'Más detalle' },
+                    { value: 'fast', label: 'Prueba rápida · menos cupo GPU (recomendado)' },
+                    { value: 'detailed', label: 'Más detalle · con textura' },
                   ]}
                 />
               </div>
@@ -205,7 +206,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
             </button>
 
             <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Usa tu cupo gratuito de Hugging Face ZeroGPU (5 min/día). Si un motor está en cola o saturado, probá con el otro motor.
+              Usa tu cupo gratuito de Hugging Face ZeroGPU (3 a 5 min/día). Hunyuan3D-2 en prueba rápida pide solo 40 s; TRELLIS.2 pide 240 s y puede exceder el tope gratuito en una sola corrida.
             </p>
 
             {generationMessage && (

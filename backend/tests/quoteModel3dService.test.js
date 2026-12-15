@@ -51,6 +51,11 @@ test('envía los parámetros correctos a ambos Spaces de imagen a GLB', () => {
   expect(buildGenerationInputs(PROVIDERS.trellis, { path: '/tmp/pig.png' })).toMatchObject([
     { path: '/tmp/pig.png' }, [], false, 17, 7.5, 12, 3, 12, 'stochastic', 0.95, 1024,
   ]);
+  expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toHaveLength(13);
+  expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toMatchObject([
+    '', { path: '/tmp/pig.png' }, null, null, null, null, 30, 5.0, 1234, 256, true, 8000, false,
+  ]);
+  expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' }, 'detailed')[9]).toBe(320);
 });
 
 test('parsea finalización y fallo de la cola Gradio', () => {
@@ -165,4 +170,63 @@ test('recorre la cola, guarda el GLB separado y registra cero tokens del generad
     tokens_out: 0,
   }));
   expect(queueResultIndex).toBe(2);
+});
+
+test('genera vista 3D con Hunyuan3D-2 en una sola llamada de 40 s GPU sin preprocesado extra', async () => {
+  jest.replaceProperty(env, 'huggingFaceToken', 'hf_fixture_token');
+  jest.spyOn(quoteService, 'getEditableQuotePreviewRequest').mockResolvedValue({
+    id: 'quote-id-hy',
+    code: 'COT-2026-HY3D',
+    status: 'RECIBIDA',
+  });
+  jest.spyOn(RequestAttachment, 'findOne').mockResolvedValue({
+    id: 'photo-id-hy',
+    storage_path: 'quote-photos/cerdito.jpg',
+    mime_type: 'image/jpeg',
+    original_filename: 'cerdito.jpg',
+  });
+  jest.spyOn(quoteService, 'saveQuotePreview').mockResolvedValue({
+    id: 'preview-id-hy',
+    fileKind: 'PREVIEW_3D',
+  });
+  jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+  jest.spyOn(storage, 'readPrivateFile').mockResolvedValue(Buffer.from('fixture image'));
+
+  const glb = makeGlb();
+  let queueJoinCalls = 0;
+  safeExternalFetch.mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (url.pathname === '/gradio_api/upload') return { ok: true, json: async () => ['/tmp/cerdito.jpg'] };
+    if (url.pathname === '/config') {
+      return {
+        ok: true,
+        json: async () => ({ dependencies: [{ api_name: 'shape_generation', id: 5 }] }),
+      };
+    }
+    if (url.pathname === '/gradio_api/queue/join') {
+      queueJoinCalls += 1;
+      return { ok: true };
+    }
+    if (url.pathname === '/gradio_api/queue/data') {
+      return makeQueueResponse([{ path: '/tmp/white_mesh.glb' }, '<div/>', {}, 1234]);
+    }
+    if (url.pathname.startsWith('/gradio_api/file=')) return new Response(glb);
+    throw new Error(`Unexpected provider request: ${rawUrl}`);
+  });
+
+  const result = await generateQuotePreview({
+    requestId: 'quote-id-hy',
+    sourceAttachmentId: 'photo-id-hy',
+    providerCode: 'hunyuan3d',
+    detail: 'fast',
+    customerAuthorizationConfirmed: true,
+    actorId: 'admin-id',
+    actorRole: 'admin',
+  });
+
+  expect(queueJoinCalls).toBe(1);
+  expect(result.generationUsage).toMatchObject({
+    providerModel: 'tencent/Hunyuan3D-2',
+    gpuQuotaMaxSeconds: 40,
+  });
 });
