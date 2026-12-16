@@ -55,7 +55,7 @@ const FILAMENT_PRESETS: FilamentPreset[] = [
   { id: 'pastel-pink', label: 'Rosa Pastel', finish: 'PLA Matte', hex: '#f4a7b9', roughness: 0.54, metalness: 0.04 },
 ];
 
-const MAX_PREVIEW_BYTES = 40 * 1024 * 1024; // 40 MB para vista previa fluida de modelos 3D GLB/STL
+const MAX_PREVIEW_BYTES = 50 * 1024 * 1024; // 50 MB para vista previa fluida de modelos 3D GLB/STL/3MF
 
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {

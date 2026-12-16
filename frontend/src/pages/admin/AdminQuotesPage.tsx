@@ -1000,7 +1000,7 @@ export default function AdminQuotesPage() {
                         <span className="text-[11px] text-[var(--text-muted)]">
                           {draggingGlb
                             ? 'Soltá el archivo .GLB aquí para subirlo'
-                            : 'Arrastrá tu archivo .GLB aquí o hacé clic para buscarlo (máx. 40 MB)'}
+                            : 'Arrastrá tu archivo .GLB aquí o hacé clic para buscarlo (máx. 50 MB)'}
                         </span>
                         <input
                           type="file"

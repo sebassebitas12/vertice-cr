@@ -71,4 +71,22 @@ describe('Parser .3MF Production Extension (Bambu / Creality / OrcaSlicer)', () 
     expect(meta.volumeCm3).toBe(40);
     expect(meta.exceedsBed250mm).toBe(false);
   });
+
+  test('acepta .3MF de alta densidad (> 50 MB descomprimido) sin saturar memoria', () => {
+    const zip = new AdmZip();
+    const rootModelXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources><object id="1" type="model" /></resources>
+</model>`;
+    // Simula un .3MF de alta densidad (~60 MB de XML repetitivo que se comprime a < 100 KB en ZIP)
+    const bigMeshXml = `<model unit="millimeter"><resources>${'<!--mesh-->'.repeat(5_500_000)}</resources></model>`;
+    zip.addFile('3D/3dmodel.model', Buffer.from(rootModelXml, 'utf8'));
+    zip.addFile('3D/Objects/object_1.model', Buffer.from(bigMeshXml, 'utf8'));
+    const buffer = zip.toBuffer();
+
+    const meta = parseAndValidate3dModel(buffer, 'Bambu_Multicolor_16MB.3mf');
+    expect(meta.format).toBe('3MF');
+    expect(meta.highDetailMesh).toBe(true);
+    expect(meta.exceedsBed250mm).toBe(false);
+  });
 });

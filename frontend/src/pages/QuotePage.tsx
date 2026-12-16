@@ -53,7 +53,7 @@ interface ModelPreview {
 
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const MAX_MODEL_BYTES = 25 * 1024 * 1024;
+const MAX_MODEL_BYTES = 50 * 1024 * 1024;
 const MAX_MODEL_FILES = 3;
 const DRAFT_KEY = 'vertice_quote_draft_v1';
 const SUBMISSION_KEY = 'vertice_quote_submission_v1';
@@ -311,7 +311,7 @@ export default function QuotePage() {
         continue;
       }
       if (file.size === 0 || file.size > MAX_MODEL_BYTES) {
-        setFormError(`El archivo ${file.name} debe pesar entre 1 byte y 25 MB.`);
+        setFormError(`El archivo ${file.name} debe pesar entre 1 byte y 50 MB.`);
         continue;
       }
       accepted.push({ file, url: URL.createObjectURL(file) });
@@ -726,7 +726,7 @@ export default function QuotePage() {
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {isDraggingModels
                         ? 'Soltá aquí tus modelos 3D'
-                        : `Arrastralos aquí o elegí hasta ${MAX_MODEL_FILES} archivos .stl/.3mf de 25 MB cada uno.`}
+                        : `Arrastralos aquí o elegí hasta ${MAX_MODEL_FILES} archivos .stl/.3mf de 50 MB cada uno.`}
                     </p>
                   </div>
                 </div>

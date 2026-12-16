@@ -526,8 +526,8 @@ export default function HomePage() {
                   ? 'Cargás de 1 a 4 fotos claras desde tu celular (o un archivo STL/3MF si ya lo tenés) y contás en tus palabras para qué la vas a usar.'
                   : 'Attach 1 to 4 clear photos from your phone (or an STL/3MF file if ready) and explain the real use case.',
                 note: isEs
-                  ? 'Fotos JPG/PNG/WEBP o modelos 3D hasta 25 MB'
-                  : 'JPG/PNG/WEBP photos or 3D files up to 25 MB',
+                  ? 'Fotos JPG/PNG/WEBP o modelos 3D hasta 50 MB'
+                  : 'JPG/PNG/WEBP photos or 3D files up to 50 MB',
               },
               {
                 num: '02',
