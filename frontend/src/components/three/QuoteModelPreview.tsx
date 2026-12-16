@@ -25,7 +25,7 @@ interface ModelMetrics {
 
 type PreviewStatus = 'loading' | 'ready' | 'fallback_heavy' | 'fallback_no_webgl' | 'error';
 
-const MAX_PREVIEW_BYTES = 15 * 1024 * 1024; // 15 MB para vista previa fluida (envío permite hasta 25 MB)
+const MAX_PREVIEW_BYTES = 40 * 1024 * 1024; // 40 MB para vista previa fluida de modelos 3D GLB/STL
 
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {

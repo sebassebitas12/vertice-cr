@@ -200,7 +200,7 @@ function buildGenerationInputs(provider, imageFile, detail = 'fast', hasCleanCut
       steps,
       5.0,
       1234,
-      highDetail ? 320 : 256,
+      highDetail ? 256 : 192,
       !hasCleanCutout,
       8000,
       false,
@@ -532,7 +532,7 @@ async function downloadGlb(provider, result, detail = 'fast', config = null) {
       if (done) break;
       size += value.byteLength;
       if (size > MAX_QUOTE_PREVIEW_BYTES) {
-        throw new AppError('La vista generada supera los 15 MB permitidos.', 502, '3D_OUTPUT_TOO_LARGE');
+        throw new AppError('La vista generada supera los 40 MB permitidos.', 502, '3D_OUTPUT_TOO_LARGE');
       }
       chunks.push(value);
     }
