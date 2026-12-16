@@ -3,7 +3,10 @@ const AdmZip = require('adm-zip');
 const { AppError } = require('./errors');
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_3D_BYTES = 25 * 1024 * 1024;
+const MAX_3D_BYTES = 50 * 1024 * 1024;
+const MAX_3MF_ENTRIES = 400;
+const MAX_3MF_UNCOMPRESSED_BYTES = 350 * 1024 * 1024;
+const MAX_3MF_FULL_PARSE_BYTES = 45 * 1024 * 1024;
 const BED_LIMIT_MM = 250;
 
 const UNIT_TO_MM = {
@@ -227,9 +230,9 @@ function parse3mf(buffer) {
   }
 
   const allEntries = zip.getEntries();
-  if (allEntries.length > 150) {
+  if (allEntries.length > MAX_3MF_ENTRIES) {
     throw new AppError(
-      'El archivo .3MF supera el máximo permitido de entradas internas',
+      `El archivo .3MF supera el máximo permitido de entradas internas (${MAX_3MF_ENTRIES})`,
       400,
       'INVALID_3D_MODEL'
     );
@@ -238,9 +241,9 @@ function parse3mf(buffer) {
   let totalDeclaredBytes = 0;
   for (const entry of allEntries) {
     totalDeclaredBytes += Number(entry?.header?.size || 0);
-    if (totalDeclaredBytes > 50 * 1024 * 1024) {
+    if (totalDeclaredBytes > MAX_3MF_UNCOMPRESSED_BYTES) {
       throw new AppError(
-        'El archivo .3MF excede el tamaño máximo descomprimido permitido (50 MB)',
+        'El archivo .3MF excede el tamaño máximo descomprimido permitido (350 MB)',
         400,
         'INVALID_3D_MODEL'
       );
@@ -257,6 +260,43 @@ function parse3mf(buffer) {
       400,
       'INVALID_3D_MODEL'
     );
+  }
+
+  // Para .3MF muy detallados o multicolor (ej. 16 MB comprimidos que descomprimen a 80-250 MB de XML),
+  // validamos la estructura XML <model> en la entrada más liviana sin saturar RAM ni bloquear el servidor.
+  if (totalDeclaredBytes > MAX_3MF_FULL_PARSE_BYTES) {
+    const bySmallest = [...modelEntries].sort(
+      (a, b) => Number(a?.header?.size || 0) - Number(b?.header?.size || 0)
+    );
+    let validModelHeader = false;
+    for (const entry of bySmallest) {
+      const sample = entry.getData().subarray(0, 8192).toString('utf8');
+      if (/<model\b/i.test(sample) && !/<script|<html|<!doctype\s+html/i.test(sample)) {
+        validModelHeader = true;
+        break;
+      }
+    }
+    if (!validModelHeader) {
+      throw new AppError(
+        'El archivo .3MF no contiene un modelo XML 3D válido',
+        400,
+        'INVALID_3D_MODEL'
+      );
+    }
+    return {
+      ext: '3mf',
+      format: '3MF',
+      mime: 'model/3mf',
+      triangles: null,
+      dimensionsMm: null,
+      dimensionsCm: {},
+      volumeCm3: null,
+      exceedsBed250mm: false,
+      highDetailMesh: true,
+      warnings: [
+        'Modelo .3MF de alta densidad validado; el taller medirá dimensiones y volumen exactos en el laminador (slicer).',
+      ],
+    };
   }
 
   const min = [Infinity, Infinity, Infinity];
@@ -278,9 +318,9 @@ function parse3mf(buffer) {
   for (const entry of modelEntries) {
     const entryBuf = entry.getData();
     cumulativeXmlBytes += entryBuf.length;
-    if (cumulativeXmlBytes > 50 * 1024 * 1024) {
+    if (cumulativeXmlBytes > MAX_3MF_UNCOMPRESSED_BYTES) {
       throw new AppError(
-        'El archivo .3MF excede el límite de tamaño descomprimido (50 MB)',
+        'El archivo .3MF excede el límite de tamaño descomprimido (350 MB)',
         400,
         'INVALID_3D_MODEL'
       );
@@ -361,7 +401,7 @@ function parseAndValidate3dModel(buffer, originalFilename) {
   }
   if (buffer.length > MAX_3D_BYTES) {
     throw new AppError(
-      'El archivo 3D supera el límite de 25 MB',
+      'El archivo 3D supera el límite de 50 MB',
       400,
       'FILE_TOO_LARGE'
     );

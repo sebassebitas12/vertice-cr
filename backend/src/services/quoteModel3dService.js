@@ -532,7 +532,7 @@ async function downloadGlb(provider, result, detail = 'fast', config = null) {
       if (done) break;
       size += value.byteLength;
       if (size > MAX_QUOTE_PREVIEW_BYTES) {
-        throw new AppError('La vista generada supera los 40 MB permitidos.', 502, '3D_OUTPUT_TOO_LARGE');
+        throw new AppError('La vista generada supera los 50 MB permitidos.', 502, '3D_OUTPUT_TOO_LARGE');
       }
       chunks.push(value);
     }
