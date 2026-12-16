@@ -40,6 +40,8 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
     providerModel: string;
     totalTokens: number;
     gpuQuotaMaxSeconds: number;
+    textured?: boolean;
+    fallbackToWhiteMesh?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -78,10 +80,22 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
         providerModel: result.attachment.generationUsage.providerModel,
         totalTokens: result.attachment.generationUsage.totalTokens,
         gpuQuotaMaxSeconds: result.attachment.generationUsage.gpuQuotaMaxSeconds,
+        textured: result.attachment.generationUsage.textured,
+        fallbackToWhiteMesh: result.attachment.generationUsage.fallbackToWhiteMesh,
       });
-      setGenerationMessage(
-        'Vista 3D conceptual guardada y adjuntada. Revisala arriba en el visor antes de enviar el presupuesto.'
-      );
+      if (result.attachment.generationUsage.fallbackToWhiteMesh) {
+        setGenerationMessage(
+          'El servidor gratuito no pudo pintar la textura en este intento, pero guardó la forma 3D completa. Podés probar colores de filamento directo en el visor o reintentar.'
+        );
+      } else if (result.attachment.generationUsage.textured) {
+        setGenerationMessage(
+          'Vista 3D a color con textura IA guardada y adjuntada. Revisala arriba en el visor antes de enviar el presupuesto.'
+        );
+      } else {
+        setGenerationMessage(
+          'Vista 3D conceptual guardada y adjuntada. Podés cambiarle el color de filamento arriba en el visor antes de enviar el presupuesto.'
+        );
+      }
       onGenerated(result.attachment);
     } catch (error) {
       setGenerationError(error instanceof Error ? error.message : 'No se pudo generar la vista 3D.');
@@ -147,15 +161,15 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                  Calidad
+                  Acabado / Color
                 </label>
                 <CustomSelect
                   value={detail}
                   onChange={(value) => setDetail(value as QuoteModelDetail)}
-                  ariaLabel="Nivel de detalle"
+                  ariaLabel="Acabado y color del modelo 3D"
                   options={[
-                    { value: 'fast', label: 'Prueba rápida · menos cupo GPU (recomendado)' },
-                    { value: 'detailed', label: 'Más detalle · con textura' },
+                    { value: 'fast', label: 'Solo forma (malla blanca) · rápido (~15 s)' },
+                    { value: 'detailed', label: 'A color con textura IA · completo (~45–90 s)' },
                   ]}
                 />
               </div>
@@ -207,7 +221,7 @@ export default function QuoteModelTools({ requestId, attachments, onGenerated }:
             </button>
 
             <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-              100 % gratuito con Hugging Face Spaces. Hunyuan3D-2 Turbo genera la malla en ~15 segundos (y si un motor está saturado, el sistema intenta automáticamente con los demás motores gratuitos).
+              100 % gratuito con Hugging Face Spaces. El modo rápido genera la forma en ~15 s (y podés simular colores de filamento al instante en el visor); el modo a color pinta la textura real de la foto (~45–90 s).
             </p>
 
             {generationMessage && (
