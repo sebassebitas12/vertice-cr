@@ -15,6 +15,14 @@ export type FilamentColorSelection = {
   hex: string;
 };
 
+export type QuoteModelMetrics = {
+  widthMm: number;
+  depthMm: number;
+  heightMm: number;
+  faceCount: number;
+  volumeCm3?: number;
+};
+
 interface QuoteModelPreviewProps {
   file?: File;
   fileUrl?: string;
@@ -23,13 +31,7 @@ interface QuoteModelPreviewProps {
   compact?: boolean;
   isConceptualDraft?: boolean;
   onColorChange?: (selection: FilamentColorSelection | null) => void;
-}
-
-interface ModelMetrics {
-  widthMm: number;
-  depthMm: number;
-  heightMm: number;
-  faceCount: number;
+  onMetricsReady?: (metrics: QuoteModelMetrics) => void;
 }
 
 type PreviewStatus = 'loading' | 'ready' | 'fallback_heavy' | 'fallback_no_webgl' | 'error';
@@ -116,6 +118,44 @@ function countFacesInObject(root: THREE.Object3D): number {
   return total;
 }
 
+function computeVolumeCm3InObject(root: THREE.Object3D, faceCount: number): number | undefined {
+  if (faceCount <= 0 || faceCount > 2_500_000) return undefined;
+  let volMm3 = 0;
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const cross = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const pos = mesh.geometry.getAttribute('position');
+    if (!pos) return;
+    const idx = mesh.geometry.index;
+    const m = mesh.matrixWorld;
+    if (idx) {
+      const arr = idx.array;
+      for (let i = 0; i + 2 < arr.length; i += 3) {
+        v0.fromBufferAttribute(pos, arr[i]).applyMatrix4(m);
+        v1.fromBufferAttribute(pos, arr[i + 1]).applyMatrix4(m);
+        v2.fromBufferAttribute(pos, arr[i + 2]).applyMatrix4(m);
+        cross.crossVectors(v1, v2);
+        volMm3 += v0.dot(cross) / 6;
+      }
+    } else {
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        v0.fromBufferAttribute(pos, i).applyMatrix4(m);
+        v1.fromBufferAttribute(pos, i + 1).applyMatrix4(m);
+        v2.fromBufferAttribute(pos, i + 2).applyMatrix4(m);
+        cross.crossVectors(v1, v2);
+        volMm3 += v0.dot(cross) / 6;
+      }
+    }
+  });
+  const cm3 = Math.round((Math.abs(volMm3) / 1000) * 10) / 10;
+  return Number.isFinite(cm3) && cm3 > 0.1 ? cm3 : undefined;
+}
+
 export default function QuoteModelPreview({
   file,
   fileUrl,
@@ -124,6 +164,7 @@ export default function QuoteModelPreview({
   compact = false,
   isConceptualDraft = false,
   onColorChange,
+  onMetricsReady,
 }: QuoteModelPreviewProps) {
   const { resolvedTheme } = usePreferences();
   const isLight = resolvedTheme === 'light';
@@ -132,9 +173,13 @@ export default function QuoteModelPreview({
   const resetViewRef = useRef<(() => void) | null>(null);
   const rotateModelRef = useRef<(() => void) | null>(null);
   const applyFilamentColorRef = useRef<((swatchId: string, hexOverride?: string) => void) | null>(null);
+  const onMetricsReadyRef = useRef(onMetricsReady);
+  useEffect(() => {
+    onMetricsReadyRef.current = onMetricsReady;
+  }, [onMetricsReady]);
 
   const [status, setStatus] = useState<PreviewStatus>('loading');
-  const [metrics, setMetrics] = useState<ModelMetrics | null>(null);
+  const [metrics, setMetrics] = useState<QuoteModelMetrics | null>(null);
   const [selectedSwatchId, setSelectedSwatchId] = useState<string>('original');
   const [customHex, setCustomHex] = useState<string>('#72d6b0');
   const [hasEmbeddedColor, setHasEmbeddedColor] = useState<boolean>(false);
@@ -356,6 +401,7 @@ export default function QuoteModelPreview({
           if (!cancelled) setStatus('error');
           return;
         }
+        const computedVolumeCm3 = isGlb ? undefined : computeVolumeCm3InObject(group, faceCount);
 
         loadedRoot = wrapper;
         scene.add(wrapper);
@@ -492,12 +538,15 @@ export default function QuoteModelPreview({
 
         if (!cancelled) {
           setHasEmbeddedColor(detectedColorTexture);
-          setMetrics({
+          const nextMetrics: QuoteModelMetrics = {
             widthMm: initialDims.widthMm,
             depthMm: initialDims.depthMm,
             heightMm: initialDims.heightMm,
             faceCount,
-          });
+            volumeCm3: computedVolumeCm3,
+          };
+          setMetrics(nextMetrics);
+          onMetricsReadyRef.current?.(nextMetrics);
           setStatus('ready');
         }
       } catch {
