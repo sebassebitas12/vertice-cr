@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
-import { Box, Move3d, RotateCcw, RotateCw } from 'lucide-react';
+import { Box, Move3d, Palette, RotateCcw, RotateCw } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
 
 interface QuoteModelPreviewProps {
@@ -24,6 +24,27 @@ interface ModelMetrics {
 }
 
 type PreviewStatus = 'loading' | 'ready' | 'fallback_heavy' | 'fallback_no_webgl' | 'error';
+
+interface FilamentPreset {
+  id: string;
+  label: string;
+  finish: string;
+  hex: string;
+  roughness: number;
+  metalness: number;
+}
+
+const FILAMENT_PRESETS: FilamentPreset[] = [
+  { id: 'mint', label: 'Verde Menta', finish: 'PLA Matte', hex: '#72d6b0', roughness: 0.54, metalness: 0.04 },
+  { id: 'ivory', label: 'Blanco Marfil', finish: 'PLA Matte', hex: '#f2f0ea', roughness: 0.52, metalness: 0.04 },
+  { id: 'black', label: 'Negro Mate', finish: 'PLA Matte', hex: '#282a32', roughness: 0.56, metalness: 0.06 },
+  { id: 'orange', label: 'Naranja Vértice', finish: 'PLA+', hex: '#ff6a1f', roughness: 0.38, metalness: 0.08 },
+  { id: 'cobalt', label: 'Azul Cobalto', finish: 'PLA+', hex: '#2563eb', roughness: 0.36, metalness: 0.08 },
+  { id: 'titanium', label: 'Gris Titanio', finish: 'PLA+', hex: '#7c8491', roughness: 0.42, metalness: 0.14 },
+  { id: 'crimson', label: 'Rojo Carmesí', finish: 'PLA+', hex: '#dc2626', roughness: 0.36, metalness: 0.08 },
+  { id: 'gold', label: 'Dorado Silk', finish: 'PLA Silk', hex: '#d4af37', roughness: 0.22, metalness: 0.62 },
+  { id: 'pastel-pink', label: 'Rosa Pastel', finish: 'PLA Matte', hex: '#f4a7b9', roughness: 0.54, metalness: 0.04 },
+];
 
 const MAX_PREVIEW_BYTES = 40 * 1024 * 1024; // 40 MB para vista previa fluida de modelos 3D GLB/STL
 
@@ -99,9 +120,13 @@ export default function QuoteModelPreview({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
   const rotateModelRef = useRef<(() => void) | null>(null);
+  const applyFilamentColorRef = useRef<((swatchId: string, hexOverride?: string) => void) | null>(null);
 
   const [status, setStatus] = useState<PreviewStatus>('loading');
   const [metrics, setMetrics] = useState<ModelMetrics | null>(null);
+  const [selectedSwatchId, setSelectedSwatchId] = useState<string>('original');
+  const [customHex, setCustomHex] = useState<string>('#72d6b0');
+  const [hasEmbeddedColor, setHasEmbeddedColor] = useState<boolean>(false);
 
   const resolvedName = file?.name || fileName || 'modelo.stl';
   const resolvedSize = file?.size ?? fileSize ?? 0;
@@ -116,6 +141,8 @@ export default function QuoteModelPreview({
   useEffect(() => {
     let cancelled = false;
     setMetrics(null);
+    setSelectedSwatchId('original');
+    setHasEmbeddedColor(false);
 
     if (resolvedSize > MAX_PREVIEW_BYTES) {
       setStatus('fallback_heavy');
@@ -145,6 +172,8 @@ export default function QuoteModelPreview({
     let rafId: number | null = null;
     let settleUntil = 0;
     let isInteracting = false;
+    const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    let activeOverrideMaterial: THREE.MeshStandardMaterial | null = null;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(isLight ? 0xf3f1ed : 0x18181c);
@@ -239,6 +268,26 @@ export default function QuoteModelPreview({
           });
         }
 
+        // Guardar materiales originales para poder simular colores de filamento al instante y volver a Original/Textura IA
+        let detectedColorTexture = false;
+        group.traverse((node) => {
+          const mesh = node as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          if (mesh.material) {
+            originalMaterials.set(mesh, mesh.material);
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const mat of mats) {
+              const std = mat as THREE.MeshStandardMaterial;
+              if (std.map || std.vertexColors) {
+                detectedColorTexture = true;
+              }
+            }
+          }
+          if (mesh.geometry?.getAttribute('color')) {
+            detectedColorTexture = true;
+          }
+        });
+
         // Convención CAD/slicer (.STL y .3MF usan eje Z arriba; Three.js usa eje Y arriba).
         // Giramos -90° en X por defecto para que la pieza aparezca recta y apoyada sobre la cama.
         const orientGroup = new THREE.Group();
@@ -327,15 +376,13 @@ export default function QuoteModelPreview({
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = isGlb ? 1.18 : 1.05;
 
-        // Entorno de estudio PBR para que texturas metálicas/rugosas de GLB no se vean oscuras
-        if (isGlb) {
-          const pmrem = new THREE.PMREMGenerator(renderer);
-          const roomEnv = new RoomEnvironment();
-          envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
-          scene.environment = envRenderTarget.texture;
-          roomEnv.dispose();
-          pmrem.dispose();
-        }
+        // Entorno de estudio PBR para que acabados Silk, metálicos y texturas GLB/STL se vean reales
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envRenderTarget.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
 
         host.innerHTML = '';
         host.appendChild(renderer.domElement);
@@ -363,6 +410,38 @@ export default function QuoteModelPreview({
             });
           }
           resetCamera();
+        };
+
+        applyFilamentColorRef.current = (swatchId: string, hexOverride?: string) => {
+          if (cancelled) return;
+          if (swatchId === 'original') {
+            originalMaterials.forEach((origMat, mesh) => {
+              mesh.material = origMat;
+            });
+            if (activeOverrideMaterial) {
+              activeOverrideMaterial.dispose();
+              activeOverrideMaterial = null;
+            }
+            renderOnce();
+            return;
+          }
+          const preset = FILAMENT_PRESETS.find((p) => p.id === swatchId);
+          const colorHex = hexOverride || preset?.hex || '#ff6a1f';
+          const roughness = preset?.roughness ?? 0.42;
+          const metalness = preset?.metalness ?? 0.08;
+          const nextMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(colorHex),
+            roughness,
+            metalness,
+          });
+          originalMaterials.forEach((_origMat, mesh) => {
+            mesh.material = nextMat;
+          });
+          if (activeOverrideMaterial) {
+            activeOverrideMaterial.dispose();
+          }
+          activeOverrideMaterial = nextMat;
+          renderOnce();
         };
 
         controls = new OrbitControls(camera, renderer.domElement);
@@ -401,6 +480,7 @@ export default function QuoteModelPreview({
         resizeObserver.observe(host);
 
         if (!cancelled) {
+          setHasEmbeddedColor(detectedColorTexture);
           setMetrics({
             widthMm: initialDims.widthMm,
             depthMm: initialDims.depthMm,
@@ -420,6 +500,7 @@ export default function QuoteModelPreview({
       cancelled = true;
       resetViewRef.current = null;
       rotateModelRef.current = null;
+      applyFilamentColorRef.current = null;
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
@@ -431,6 +512,13 @@ export default function QuoteModelPreview({
       }
       if (envRenderTarget) {
         envRenderTarget.dispose();
+      }
+      originalMaterials.forEach((origMat, mesh) => {
+        mesh.material = origMat;
+      });
+      if (activeOverrideMaterial) {
+        activeOverrideMaterial.dispose();
+        activeOverrideMaterial = null;
       }
       disposeObject3D(loadedRoot);
       if (gridHelper) {
@@ -528,6 +616,88 @@ export default function QuoteModelPreview({
           </>
         )}
       </div>
+
+      {status === 'ready' && (
+        <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+              <Palette className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Simular color de filamento
+            </span>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {selectedSwatchId === 'original'
+                ? hasEmbeddedColor && isGlb
+                  ? 'Textura a color (IA)'
+                  : 'Original del archivo'
+                : selectedSwatchId === 'custom'
+                ? `Color libre (${customHex.toUpperCase()})`
+                : (() => {
+                    const p = FILAMENT_PRESETS.find((x) => x.id === selectedSwatchId);
+                    return p ? `${p.label} · ${p.finish}` : 'Original';
+                  })()}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSwatchId('original');
+                applyFilamentColorRef.current?.('original');
+              }}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                selectedSwatchId === 'original'
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--text-primary)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)]/60'
+              }`}
+            >
+              {hasEmbeddedColor && isGlb ? 'Textura IA' : 'Original'}
+            </button>
+            {FILAMENT_PRESETS.map((preset) => {
+              const active = selectedSwatchId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={`${preset.label} (${preset.finish})`}
+                  aria-label={`Simular filamento ${preset.label} ${preset.finish}`}
+                  onClick={() => {
+                    setSelectedSwatchId(preset.id);
+                    applyFilamentColorRef.current?.(preset.id);
+                  }}
+                  className={`h-6 w-6 rounded-full border-2 transition cursor-pointer ${
+                    active
+                      ? 'scale-110 border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
+                      : 'border-[var(--hairline)] hover:scale-105 hover:border-[var(--text-secondary)]'
+                  }`}
+                  style={{ backgroundColor: preset.hex }}
+                />
+              );
+            })}
+            <label
+              title="Elegir otro color de filamento"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                selectedSwatchId === 'custom'
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--text-primary)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)]/60'
+              }`}
+            >
+              <input
+                type="color"
+                aria-label="Elegir color personalizado de filamento"
+                value={customHex}
+                onChange={(e) => {
+                  const nextHex = e.target.value;
+                  setCustomHex(nextHex);
+                  setSelectedSwatchId('custom');
+                  applyFilamentColorRef.current?.('custom', nextHex);
+                }}
+                className="h-4 w-4 cursor-pointer rounded-full border-0 bg-transparent p-0"
+              />
+              <span>Otro</span>
+            </label>
+          </div>
+        </div>
+      )}
 
       {metrics && !isGlb && (
         <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs sm:grid-cols-4">

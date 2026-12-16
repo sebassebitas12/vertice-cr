@@ -28,7 +28,7 @@ const PROVIDERS = {
     generationEndpoint: 'shape_generation',
     detailedGenerationEndpoint: 'generation_all',
     stepsFast: 5,
-    stepsDetailed: 8,
+    stepsDetailed: 6,
     firstInputValue: '',
     quotaSeconds: 20,
     detailedQuotaSeconds: 60,
@@ -636,6 +636,8 @@ async function runSingleGradioProvider({
   };
 
   let glbBuffer;
+  let textured = detail === 'detailed' || provider.family === 'trellis';
+  let fallbackToWhiteMesh = false;
   try {
     glbBuffer = await runGenerationEndpoint(effectiveGenerationEndpoint, detail);
   } catch (err) {
@@ -648,6 +650,8 @@ async function runSingleGradioProvider({
       err?.code === '3D_PROVIDER_FAILED'
     ) {
       glbBuffer = await runGenerationEndpoint(provider.generationEndpoint, 'fast');
+      textured = false;
+      fallbackToWhiteMesh = true;
     } else {
       throw err;
     }
@@ -656,6 +660,8 @@ async function runSingleGradioProvider({
     glbBuffer,
     provider,
     effectiveQuotaSeconds,
+    textured,
+    fallbackToWhiteMesh,
   };
 }
 
@@ -820,6 +826,8 @@ async function generateAndSavePreview({
         ...usageBase.metadata,
         provider: generated.provider.code,
         estimatedGpuQuotaSeconds: generated.effectiveQuotaSeconds,
+        textured: Boolean(generated.textured),
+        fallbackToWhiteMesh: Boolean(generated.fallbackToWhiteMesh),
         outputAttachmentId: preview.id,
         outputBytes: generated.glbBuffer.length,
       },
@@ -834,6 +842,8 @@ async function generateAndSavePreview({
         tokensOut: 0,
         totalTokens: 0,
         gpuQuotaMaxSeconds: generated.effectiveQuotaSeconds,
+        textured: Boolean(generated.textured),
+        fallbackToWhiteMesh: Boolean(generated.fallbackToWhiteMesh),
       },
     };
   } catch (error) {

@@ -468,6 +468,8 @@ export interface QuoteModelPreviewResponse {
       tokensOut: number;
       totalTokens: number;
       gpuQuotaMaxSeconds: number;
+      textured?: boolean;
+      fallbackToWhiteMesh?: boolean;
     };
   };
 }

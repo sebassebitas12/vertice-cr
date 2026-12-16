@@ -58,9 +58,9 @@ test('envía los parámetros correctos a ambos Spaces de imagen a GLB', () => {
   ]);
   expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toHaveLength(13);
   expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' })).toMatchObject([
-    '', { path: '/tmp/pig.png' }, null, null, null, null, 30, 5.0, 1234, 256, true, 8000, false,
+    '', { path: '/tmp/pig.png' }, null, null, null, null, 30, 5.0, 1234, 192, true, 8000, false,
   ]);
-  expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' }, 'detailed')[9]).toBe(320);
+  expect(buildGenerationInputs(PROVIDERS.hunyuan3d, { path: '/tmp/pig.png' }, 'detailed')[9]).toBe(256);
 });
 
 test('parsea finalización y fallo de la cola Gradio', () => {
@@ -201,21 +201,27 @@ test('genera vista 3D con Hunyuan3D-2 en una sola llamada de 40 s GPU sin prepro
   let queueJoinCalls = 0;
   safeExternalFetch.mockImplementation(async (rawUrl) => {
     const url = new URL(rawUrl);
-    if (url.pathname === '/gradio_api/upload') return { ok: true, json: async () => ['/tmp/cerdito.jpg'] };
+    if (url.pathname === '/upload') return { ok: true, json: async () => ['/tmp/cerdito.jpg'] };
     if (url.pathname === '/config') {
       return {
         ok: true,
-        json: async () => ({ dependencies: [{ api_name: 'shape_generation', id: 5 }] }),
+        json: async () => ({
+          api_prefix: '',
+          dependencies: [
+            { api_name: 'shape_generation', id: 5 },
+            { api_name: 'generation_all', id: 6 },
+          ],
+        }),
       };
     }
-    if (url.pathname === '/gradio_api/queue/join') {
+    if (url.pathname === '/queue/join') {
       queueJoinCalls += 1;
       return { ok: true };
     }
-    if (url.pathname === '/gradio_api/queue/data') {
+    if (url.pathname === '/queue/data') {
       return makeQueueResponse([{ path: '/tmp/white_mesh.glb' }, '<div/>', {}, 1234]);
     }
-    if (url.pathname.startsWith('/gradio_api/file=')) return new Response(glb);
+    if (url.pathname.startsWith('/file=')) return new Response(glb);
     throw new Error(`Unexpected provider request: ${rawUrl}`);
   });
 
@@ -233,6 +239,80 @@ test('genera vista 3D con Hunyuan3D-2 en una sola llamada de 40 s GPU sin prepro
   expect(result.generationUsage).toMatchObject({
     providerModel: 'tencent/Hunyuan3D-2',
     gpuQuotaMaxSeconds: 40,
+    textured: false,
+    fallbackToWhiteMesh: false,
+  });
+});
+
+test('genera vista 3D a color con textura IA en modo detailed usando generation_all', async () => {
+  jest.replaceProperty(env, 'huggingFaceToken', 'hf_fixture_token');
+  jest.spyOn(quoteService, 'getEditableQuotePreviewRequest').mockResolvedValue({
+    id: 'quote-id-color',
+    code: 'COT-2026-COLR',
+    status: 'RECIBIDA',
+  });
+  jest.spyOn(RequestAttachment, 'findOne').mockResolvedValue({
+    id: 'photo-id-color',
+    storage_path: 'quote-photos/bulbasaur.jpg',
+    mime_type: 'image/jpeg',
+    original_filename: 'bulbasaur.jpg',
+  });
+  jest.spyOn(quoteService, 'saveQuotePreview').mockResolvedValue({
+    id: 'preview-id-color',
+    fileKind: 'PREVIEW_3D',
+  });
+  jest.spyOn(AiAgentLog, 'create').mockResolvedValue({});
+  jest.spyOn(storage, 'readPrivateFile').mockResolvedValue(Buffer.from('fixture image'));
+
+  const glb = makeGlb();
+  let downloadedPath = '';
+  safeExternalFetch.mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (url.pathname === '/upload') return { ok: true, json: async () => ['/tmp/bulbasaur.jpg'] };
+    if (url.pathname === '/config') {
+      return {
+        ok: true,
+        json: async () => ({
+          api_prefix: '',
+          dependencies: [
+            { api_name: 'shape_generation', id: 5 },
+            { api_name: 'generation_all', id: 6 },
+          ],
+        }),
+      };
+    }
+    if (url.pathname === '/queue/join') return { ok: true };
+    if (url.pathname === '/queue/data') {
+      return makeQueueResponse([
+        { path: '/tmp/white_mesh.glb' },
+        { path: '/tmp/textured_mesh.glb' },
+        '<div/>',
+        {},
+        1234,
+      ]);
+    }
+    if (url.pathname.startsWith('/file=')) {
+      downloadedPath = url.pathname;
+      return new Response(glb);
+    }
+    throw new Error(`Unexpected provider request: ${rawUrl}`);
+  });
+
+  const result = await generateQuotePreview({
+    requestId: 'quote-id-color',
+    sourceAttachmentId: 'photo-id-color',
+    providerCode: 'hunyuan3d_turbo',
+    detail: 'detailed',
+    customerAuthorizationConfirmed: true,
+    actorId: 'admin-id',
+    actorRole: 'admin',
+  });
+
+  expect(downloadedPath).toBe('/file=/tmp/textured_mesh.glb');
+  expect(result.generationUsage).toMatchObject({
+    providerModel: 'tencent/Hunyuan3D-2mini-Turbo',
+    textured: true,
+    fallbackToWhiteMesh: false,
   });
 });
 
