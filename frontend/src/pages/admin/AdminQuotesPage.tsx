@@ -56,6 +56,8 @@ import {
   type FdmPolymer,
 } from '../../constants/polymers';
 
+import type { QuoteModelMetrics } from '../../components/three/QuoteModelPreview';
+
 const QuoteModelPreview = lazyWithRetry(() => import('../../components/three/QuoteModelPreview'));
 
 type PolymerKey = FdmPolymer;
@@ -145,6 +147,7 @@ export default function AdminQuotesPage() {
   const [trackingOrder, setTrackingOrder] = useState<AdminOrder | null>(null);
   const [trackingError, setTrackingError] = useState(false);
   const [attachmentId, setAttachmentId] = useState<string | null>(null);
+  const [viewerModelMetrics, setViewerModelMetrics] = useState<QuoteModelMetrics | null>(null);
 
   const [polymer, setPolymer] = useState<PolymerKey>('PETG');
   const [supplyId, setSupplyId] = useState<string>('');
@@ -267,6 +270,7 @@ export default function AdminQuotesPage() {
     setAiChatInput('');
     setAiPreviousForm(null);
     setHighlightedFields({});
+    setViewerModelMetrics(null);
     setShowReject(false);
     setRejectReason('');
     setConfirmLossOpen(false);
@@ -438,6 +442,7 @@ export default function AdminQuotesPage() {
         message: text,
         currentForm: buildCurrentFormSnapshot(),
         conversation: historyForApi,
+        modelMetrics: viewerModelMetrics,
       });
       if (res.patch && Object.keys(res.patch).length > 0) {
         applyAiFormPatch(res.patch);
@@ -474,7 +479,7 @@ export default function AdminQuotesPage() {
     setEstimating(true);
     setFeedback(null);
     try {
-      const res = await estimateAdminQuoteWithAi(selected.id);
+      const res = await estimateAdminQuoteWithAi(selected.id, viewerModelMetrics);
       setAiEstimate(res);
       const s = res.suggestion;
       setPolymer(s.suggestedPolymer);
@@ -928,6 +933,7 @@ export default function AdminQuotesPage() {
                           fileName={activeAttachment.originalFilename}
                           fileSize={activeAttachment.sizeBytes}
                           compact
+                          onMetricsReady={setViewerModelMetrics}
                         />
                       </Suspense>
                     )}

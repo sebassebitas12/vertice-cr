@@ -568,6 +568,7 @@ async function estimateQuoteWithAi(req, res, next) {
   try {
     const result = await estimateQuoteForWorkshop({
       quoteRequestId: req.params.id,
+      modelMetrics: req.body?.modelMetrics || null,
       ...actorCtx(req),
     });
     res.status(200).json(result);
@@ -583,6 +584,7 @@ async function chatQuoteCalculatorWithAi(req, res, next) {
       message: req.body.message,
       currentForm: req.body.currentForm || {},
       conversation: req.body.conversation || [],
+      modelMetrics: req.body.modelMetrics || null,
       ...actorCtx(req),
     });
     res.status(200).json(result);

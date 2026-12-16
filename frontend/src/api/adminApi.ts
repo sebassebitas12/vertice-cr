@@ -586,10 +586,21 @@ export interface QuoteAiEstimateResponse {
   };
 }
 
-export function estimateAdminQuoteWithAi(requestId: string) {
+export interface QuoteModelMetricsPayload {
+  widthMm?: number;
+  depthMm?: number;
+  heightMm?: number;
+  volumeCm3?: number;
+  faceCount?: number;
+}
+
+export function estimateAdminQuoteWithAi(
+  requestId: string,
+  modelMetrics?: QuoteModelMetricsPayload | null
+) {
   return apiRequest<QuoteAiEstimateResponse>(`/admin/quotes/${requestId}/ai-estimate`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(modelMetrics ? { modelMetrics } : {}),
   });
 }
 
@@ -636,6 +647,7 @@ export function chatAdminQuoteCalculatorWithAi(
     message: string;
     currentForm: QuoteFormSnapshot;
     conversation?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    modelMetrics?: QuoteModelMetricsPayload | null;
   }
 ) {
   return apiRequest<QuoteAiChatResponse>(`/admin/quotes/${requestId}/ai-chat`, {

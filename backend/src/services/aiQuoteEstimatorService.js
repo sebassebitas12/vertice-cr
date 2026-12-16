@@ -24,8 +24,8 @@ const ALLOWED_POLYMERS = FDM_POLYMERS;
 
 const estimatorOutputSchema = z.object({
   suggestedPolymer: z.enum(FDM_POLYMERS),
-  weightGrams: z.coerce.number().min(5).max(3000),
-  printHours: z.coerce.number().min(0.2).max(96),
+  weightGrams: z.coerce.number().min(3).max(3000),
+  printHours: z.coerce.number().min(0.1).max(96),
   wastePct: z.coerce.number().min(0).max(100).default(10),
   cadFixedCrc: z.coerce.number().min(0).max(50000).default(0),
   marginPct: z.coerce.number().min(0).max(500).default(35),
@@ -71,18 +71,27 @@ Campos editables del objeto "patch" (incluí SOLO los campos que deben cambiar):
 
 Reglas obligatorias:
 1. Usá español costarricense profesional (voseo natural), sin jerga vulgar ni emojis.
-2. Si el operador pide recalcular o estimar la pieza completa, calculá peso, horas, polímero, bobina estándar de bodega, CAD y nota realistas según las medidas/adjuntos/descripción y devolvelos todos en "patch".
-3. Si el operador pide cambiar uno o varios campos (por ejemplo "pasalo a PETG negro, 3 unidades, 40% margen, quitale el CAD y poné nota..."), aplicá EXACTAMENTE esos cambios en "patch".
-4. Si el operador solo hace una pregunta sin pedir modificar el formulario, devolvé "patch": {}.
-5. Si el operador pide fijar un precio manual, poné ese número en "manualTotalCrc". Si pide volver a automático, poné "manualTotalCrc": null.
-6. Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin markdown):
+2. Usá SIEMPRE las medidas reales del modelo 3D (modelMetrics o parsedMeta) si están disponibles. Nunca inflés precios ni inventés gramos:
+   - Referencias reales FDM en impresora moderna (25-35 g/h en PLA/PLA+):
+     * Llavero / adorno plano 5-7 cm: 8 a 18 g · 0.3 a 0.7 h.
+     * Figura / maceta mediana 10-12 cm: 35 a 75 g · 1.2 a 2.5 h.
+     * Soporte grande / pieza técnica 15-20 cm: 80 a 180 g · 2.5 a 5.5 h.
+   - Regla estricta de CAD (cadFixedCrc) en Costa Rica:
+     * Si el cliente YA subió archivo .STL/.3MF sin cambios -> cadFixedCrc = 0.
+     * Si el cliente YA subió .STL/.3MF y solo pide agregar un nombre/texto o escalar en el slicer -> cadFixedCrc = 0 a 1500 colones MÁXIMO (jamás 4500 ni 9000).
+     * Solo si hay que modelar desde cero a partir de fotos/texto -> 3000 a 5500 colones por lote.
+3. Si el operador pide recalcular o estimar la pieza completa, calculá peso, horas, polímero, bobina estándar de bodega, CAD y nota realistas según las medidas/adjuntos/descripción y devolvelos todos en "patch".
+4. Si el operador pide cambiar uno o varios campos (por ejemplo "pasalo a PETG negro, 3 unidades, 40% margen, quitale el CAD y poné nota..."), aplicá EXACTAMENTE esos cambios en "patch".
+5. Si el operador solo hace una pregunta sin pedir modificar el formulario, devolvé "patch": {}.
+6. Si el operador pide fijar un precio manual, poné ese número en "manualTotalCrc". Si pide volver a automático, poné "manualTotalCrc": null.
+7. Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin markdown):
 {
   "reply": "Resumen claro y breve de los cambios aplicados al formulario (o tu respuesta técnica).",
   "patch": { ...solo campos a actualizar... }
 }`;
 
 const SYSTEM_PROMPT = `Sos Tomás (AG-03), calculador de cotizaciones FDM del taller Vértice CR (Desamparados, San José, Costa Rica).
-Tu tarea es sugerir parámetros técnicos realistas de impresión 3D para que el operador humano los revise antes de cotizar.
+Tu tarea es sugerir parámetros técnicos REALISTAS de impresión 3D (impresora FDM moderna 25-35 g/h, relleno estándar 15 % + 2 paredes) para que el operador humano los revise antes de cotizar.
 Reglas obligatorias:
 1. Usá español profesional, claro y directo (sin jerga coloquial como "diay", "mae", "compa", dichos populares, emojis ni jerga de software).
 2. Elegí el polímero técnico correcto:
@@ -92,15 +101,22 @@ Reglas obligatorias:
    - TPU: piezas flexibles, empaques, fundas o topes.
    - PA-CF: repuestos de ingeniería, engranajes o carga mecánica pesada.
    - Familia PLA: PLA (prototipo/económico), PLA+ (uso diario resistente), PLA Silk (brillo sedoso/regalos), PLA Matte (opaco/disimula capas), PLA-CF (rígido fibra de carbono), PLA High Speed (alto flujo), PLA Especial (glow/madera/mármol).
-3. Si hay archivo 3D (.STL o .3MF), cadFixedCrc debe ser 0 (salvo que la descripción pida rediseño). Si solo hay fotos o texto, sugerí entre 3000 y 6500 colones de CAD por lote.
-4. Devolvé EXCLUSIVAMENTE un JSON válido sin markdown:
+3. Respetá estrictamente la geometría real del modelo 3D y la estimación física de referencia:
+   - Adorno/llavero/placa plana (5-7 cm, < 18 mm espesor): 8-18 g y 0.3-0.7 h.
+   - Figura/maceta mediana (10-12 cm): 35-75 g y 1.2-2.5 h.
+   - Pieza grande (15-20 cm): 80-180 g y 2.5-5.5 h.
+4. Regla estricta de CAD (cadFixedCrc) para no sobre-cotizar al cliente:
+   - Si hay archivo 3D (.STL o .3MF) listo para imprimir -> cadFixedCrc = 0.
+   - Si hay archivo 3D (.STL o .3MF) y solo piden poner un nombre/texto o escalar -> cadFixedCrc entre 0 y 1500 colones MÁXIMO (toma 2 minutos en el laminador).
+   - Solo si NO hay archivo 3D (solo fotos o texto) -> sugerí entre 3000 y 5500 colones de CAD por lote.
+5. Devolvé EXCLUSIVAMENTE un JSON válido sin markdown:
 {
   "suggestedPolymer": "PLA | PLA+ | PLA Silk | PLA Matte | PLA-CF | PLA High Speed | PLA Especial | PETG | PETG-CF | ASA | ABS | TPU | PA-CF",
-  "weightGrams": 58,
-  "printHours": 2.4,
-  "wastePct": 8,
-  "cadFixedCrc": 4500,
-  "marginPct": 55,
+  "weightGrams": 16,
+  "printHours": 0.6,
+  "wastePct": 10,
+  "cadFixedCrc": 0,
+  "marginPct": 35,
   "validityDays": 7,
   "rationale": "Explicación técnica corta de por qué sugerís ese polímero, peso, horas y CAD.",
   "clientNoteDraft": "Nota breve y clara para el cliente en Mis pedidos (sin prometer fechas imposibles)."
@@ -164,7 +180,13 @@ function pickPolymerDeterministic(description, desiredPolymer) {
   return 'PLA+';
 }
 
-function buildDeterministicEstimate(quoteRequest, settings) {
+function isSimpleTextOrScaleEdit(description) {
+  const lower = normalizeText(description);
+  return /nombre|texto|letra|inicial|frase|grabado|palabra|escala|tamano|tamaño|centimetro|cm|mm/.test(lower) &&
+    !/rediseno\s+completo|mecanismo\s+nuevo|ensamblaje\s+complejo|reingenieria/.test(lower);
+}
+
+function buildDeterministicEstimate(quoteRequest, settings, modelMetrics = null) {
   const attachments = quoteRequest.attachments || [];
   const model3d = attachments.find((a) => a.file_kind === 'MODEL_3D');
   const hasModel3d = Boolean(model3d);
@@ -173,26 +195,45 @@ function buildDeterministicEstimate(quoteRequest, settings) {
     quoteRequest.desired_polymer
   );
 
-  let weightGrams = 55;
-  let printHours = 2.2;
+  let weightGrams = 38;
+  let printHours = 1.4;
   let sourceDetail = 'referencias visuales y descripción';
 
   const meta = model3d?.parsed_meta || {};
-  const volumeCm3 = Number(meta.volumeCm3 || 0);
-  const bbox = meta.boundingBoxMm || meta.dimensionsMm || null;
+  const slicerWeight = Number(meta.slicerWeightGrams || 0);
+  const slicerHours = Number(meta.slicerPrintHours || 0);
+  const volumeCm3 = Number(meta.volumeCm3 || modelMetrics?.volumeCm3 || 0);
+  const bbox =
+    meta.boundingBoxMm ||
+    meta.dimensionsMm ||
+    (modelMetrics && Number(modelMetrics.widthMm) > 0 && Number(modelMetrics.heightMm) > 0 && Number(modelMetrics.depthMm) > 0
+      ? { x: Number(modelMetrics.widthMm), y: Number(modelMetrics.depthMm), z: Number(modelMetrics.heightMm) }
+      : null);
 
-  if (volumeCm3 > 0.5) {
-    // Effective FDM infill (~35% solid + walls) * ~1.25 g/cm3 + 12% supports
-    const effectiveGrams = Math.round(volumeCm3 * 0.48);
-    weightGrams = Math.max(12, Math.min(1800, effectiveGrams));
-    const gramsPerHour = getPolymerPrintSpeedGramsPerHour(polymer);
-    printHours = Number(Math.max(0.5, weightGrams / gramsPerHour).toFixed(1));
-    sourceDetail = `volumen 3D (${volumeCm3.toFixed(1)} cm³)`;
+  // Velocidad real en impresoras FDM modernas (CoreXY / Bambu / Klipper): ~28 g/h en PLA+, ~22 g/h en técnicos
+  const modernGramsPerHour = Math.max(18, Math.round(getPolymerPrintSpeedGramsPerHour(polymer) * 1.45));
+
+  if (slicerWeight > 0.5 && slicerHours > 0.05) {
+    weightGrams = Math.max(3, Math.min(3000, Math.round(slicerWeight)));
+    printHours = Number(Math.max(0.2, slicerHours).toFixed(1));
+    sourceDetail = `metadatos exactos del laminador (.3MF: ${weightGrams} g · ${printHours} h)`;
+  } else if (volumeCm3 > 0.5) {
+    // Relleno estándar FDM (~15% infill + 2 paredes + tapas) ≈ 0.34 g/cm³ de volumen de malla real
+    const effectiveGrams = Math.round(volumeCm3 * 0.34);
+    weightGrams = Math.max(4, Math.min(1800, effectiveGrams));
+    printHours = Number(Math.max(0.2, weightGrams / modernGramsPerHour).toFixed(1));
+    sourceDetail = `volumen 3D real (${volumeCm3.toFixed(1)} cm³)`;
   } else if (bbox && Number(bbox.x) > 0 && Number(bbox.y) > 0 && Number(bbox.z) > 0) {
-    const boxCm3 = (Number(bbox.x) * Number(bbox.y) * Number(bbox.z)) / 1000;
-    weightGrams = Math.max(15, Math.min(1500, Math.round(boxCm3 * 0.14)));
-    printHours = Number(Math.max(0.6, weightGrams / 20).toFixed(1));
-    sourceDetail = `caja 3D (${Math.round(bbox.x)}×${Math.round(bbox.y)}×${Math.round(bbox.z)} mm)`;
+    const bx = Number(bbox.x);
+    const by = Number(bbox.y);
+    const bz = Number(bbox.z);
+    const boxCm3 = (bx * by * bz) / 1000;
+    const minAxisMm = Math.min(bx, by, bz);
+    // Piezas planas/delgadas (adornos, llaveros, placas < 18 mm) ocupan más fracción de su caja pero pesan poco en total
+    const fillFactor = minAxisMm <= 18 ? 0.24 : 0.14;
+    weightGrams = Math.max(5, Math.min(1500, Math.round(boxCm3 * fillFactor)));
+    printHours = Number(Math.max(0.3, weightGrams / modernGramsPerHour).toFixed(1));
+    sourceDetail = `medidas reales del modelo 3D (${Math.round(bx)}×${Math.round(by)}×${Math.round(bz)} mm)`;
   } else {
     const dims = quoteRequest.dimensions_cm || {};
     const w = Number(dims.ancho || dims.width || 0);
@@ -203,9 +244,9 @@ function buildDeterministicEstimate(quoteRequest, settings) {
       const approxBox =
         nonZero.length === 3
           ? nonZero[0] * nonZero[1] * nonZero[2]
-          : nonZero[0] * nonZero[1] * Math.min(nonZero[0], nonZero[1]) * 0.6;
-      weightGrams = Math.max(18, Math.min(1200, Math.round(approxBox * 0.16)));
-      printHours = Number(Math.max(0.8, weightGrams / 20).toFixed(1));
+          : nonZero[0] * nonZero[1] * Math.min(nonZero[0], nonZero[1]) * 0.5;
+      weightGrams = Math.max(6, Math.min(1200, Math.round(approxBox * 0.15)));
+      printHours = Number(Math.max(0.3, weightGrams / modernGramsPerHour).toFixed(1));
       sourceDetail = `medidas indicadas (${nonZero.join('×')} cm)`;
     }
   }
@@ -213,8 +254,15 @@ function buildDeterministicEstimate(quoteRequest, settings) {
   const wastePct = Number(settings?.default_waste_pct ?? 10);
   const marginPct = Number(settings?.default_margin_pct ?? 35);
   const validityDays = Number(settings?.quote_validity_days ?? 7);
-  const cadFixedCrc = hasModel3d ? 0 : 4500;
-  const usesModelGeometry = volumeCm3 > 0.5 || ['x', 'y', 'z'].every((axis) => Number(bbox?.[axis]) > 0);
+  const cadFixedCrc = hasModel3d
+    ? isSimpleTextOrScaleEdit(quoteRequest.description)
+      ? 1000
+      : 0
+    : 4000;
+  const usesModelGeometry =
+    (slicerWeight > 0.5 && slicerHours > 0.05) ||
+    volumeCm3 > 0.5 ||
+    ['x', 'y', 'z'].every((axis) => Number(bbox?.[axis]) > 0);
 
   const polymerReason =
     polymer === 'PETG'
@@ -564,6 +612,7 @@ async function chatAndPatchQuoteForm({
   message,
   currentForm = {},
   conversation = [],
+  modelMetrics = null,
   actorId,
   actorRole,
 }) {
@@ -640,17 +689,20 @@ async function chatAndPatchQuoteForm({
       parsedMeta: a.parsed_meta || {},
     }));
     const baseRates = resolveQuoteRates(settings, normalizedForm.polymer);
+    const physicsRef = buildDeterministicEstimate(quoteRequest, settings, modelMetrics);
     const userPrompt = [
       `Solicitud ${quoteRequest.code}`,
       `Descripción del cliente: "${quoteRequest.description}"`,
       `Material deseado cliente: ${quoteRequest.desired_polymer || 'No especificado'} · Cantidad cliente: ${quoteRequest.quantity || 1}`,
       `Medidas (cm): ${JSON.stringify(quoteRequest.dimensions_cm || {})}`,
+      modelMetrics ? `Medidas reales medidas en visor 3D (mm / cm³): ${JSON.stringify(modelMetrics)}` : null,
+      `Referencia física FDM realista: ${physicsRef.weightGrams} g · ${physicsRef.printHours} h · CAD sugerido ₡${physicsRef.cadFixedCrc}`,
       `Adjuntos: ${JSON.stringify(attachmentsSummary)}`,
       `Tarifa máquina actual: ₡${baseRates.machineRateCrcHour}/h`,
       `Formulario actual (currentForm JSON): ${JSON.stringify(normalizedForm)}`,
       `Filamentos disponibles en bodega (availableSupplies): ${JSON.stringify(availableSupplies)}`,
       `Instrucción del operador: "${String(message || '').trim()}"`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     try {
       const llmRes = env.deepseekApiKey
@@ -741,7 +793,7 @@ async function chatAndPatchQuoteForm({
   };
 }
 
-async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) {
+async function estimateQuoteForWorkshop({ quoteRequestId, modelMetrics = null, actorId, actorRole }) {
   const startedAt = Date.now();
   const quoteRequest = await QuoteRequest.findByPk(quoteRequestId, {
     include: [{ model: RequestAttachment, as: 'attachments' }],
@@ -758,7 +810,8 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
     }),
   ]);
 
-  const fallback = buildDeterministicEstimate(quoteRequest, settings);
+  const fallback = buildDeterministicEstimate(quoteRequest, settings, modelMetrics);
+  const hasModel3d = (quoteRequest.attachments || []).some((a) => a.file_kind === 'MODEL_3D');
   let estimate = fallback;
   let providerModel = 'deterministic-fdm-estimator';
   let tokensIn = 0;
@@ -791,10 +844,11 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       `Cantidad solicitada: ${quoteRequest.quantity || 1}`,
       `Material deseado por cliente: ${quoteRequest.desired_polymer || 'No especificado'}`,
       `Medidas reportadas (cm): ${JSON.stringify(quoteRequest.dimensions_cm || {})}`,
+      modelMetrics ? `Medidas reales del archivo 3D (visor): ${JSON.stringify(modelMetrics)}` : null,
       `Descripción del cliente: "${quoteRequest.description}"`,
       `Adjuntos: ${JSON.stringify(attachmentsSummary)}`,
-      `Estimación base de referencia: ${JSON.stringify(fallback)}`,
-    ].join('\n');
+      `Estimación física de referencia (respetar banda realista): ${JSON.stringify(fallback)}`,
+    ].filter(Boolean).join('\n');
 
     try {
       const llmRes = env.deepseekApiKey
@@ -804,8 +858,32 @@ async function estimateQuoteForWorkshop({ quoteRequestId, actorId, actorRole }) 
       const parsed = tryParseJson(llmRes.raw);
       const checked = estimatorOutputSchema.safeParse(parsed);
       if (checked.success) {
+        let weightGrams = checked.data.weightGrams;
+        let printHours = checked.data.printHours;
+        let cadFixedCrc = checked.data.cadFixedCrc;
+
+        // Blindaje físico: cuando hay geometría real 3D, no permitir que el LLM infle peso ni horas fuera de banda realista
+        if (fallback.usesModelGeometry) {
+          const minW = Math.max(3, Math.round(fallback.weightGrams * 0.65));
+          const maxW = Math.max(minW + 4, Math.round(fallback.weightGrams * 1.45));
+          weightGrams = Math.min(maxW, Math.max(minW, Math.round(weightGrams)));
+
+          const minH = Number(Math.max(0.2, fallback.printHours * 0.65).toFixed(1));
+          const maxH = Number(Math.max(minH + 0.3, fallback.printHours * 1.45).toFixed(1));
+          printHours = Number(Math.min(maxH, Math.max(minH, printHours)).toFixed(1));
+        }
+        // Si ya trae archivo 3D (.STL/.3MF) y solo pide texto/escala, tope máximo ₡1 500 de CAD (jamás ₡9 000)
+        if (hasModel3d && isSimpleTextOrScaleEdit(quoteRequest.description)) {
+          cadFixedCrc = Math.min(1500, Math.max(0, Math.round(cadFixedCrc)));
+        } else if (hasModel3d) {
+          cadFixedCrc = Math.min(3500, Math.max(0, Math.round(cadFixedCrc)));
+        }
+
         estimate = {
           ...checked.data,
+          weightGrams,
+          printHours,
+          cadFixedCrc,
           wastePct: fallback.wastePct,
           marginPct: fallback.marginPct,
           validityDays: fallback.validityDays,
