@@ -45,6 +45,25 @@ describe('Fase 4 · Dante (AG-08) y Auditoría Inmutable OWASP A09', () => {
     expect(report.roster.find((agent) => agent.code === 'AG-03').lastModel).toBeNull();
   });
 
+  test('agrupa los bloqueos de MODERATION_GUARD en Dante (AG-08) y expone su modelo configurado', async () => {
+    const now = new Date();
+    jest.spyOn(WorkshopSetting, 'findByPk').mockResolvedValue(null);
+    jest.spyOn(AiAgentLog, 'findAll').mockResolvedValue([
+      { agent_code: 'MODERATION_GUARD', provider_model: 'deterministic-guard', status: 'BLOCKED', created_at: now },
+      { agent_code: 'MODERATION_GUARD', provider_model: 'deterministic-guard', status: 'BLOCKED', created_at: now },
+    ]);
+
+    const report = await getAiAndSecurityOverview();
+    const dante = report.roster.find((agent) => agent.code === 'AG-08');
+    expect(dante).toMatchObject({
+      tasks30d: 2,
+      blocked30d: 2,
+      alwaysOn: true,
+    });
+    expect(typeof dante.configuredModel).toBe('string');
+    expect(dante.configuredModel.length).toBeGreaterThan(0);
+  });
+
   test('asigna el consumo vigente a cada versión guardada y conserva los valores históricos', async () => {
     jest.spyOn(AiAgentLog, 'findAll').mockResolvedValue([
       { provider_model: 'modelo-prueba', tokens_in: 20, tokens_out: 7, metadata: { campaignId: 'primera' } },
