@@ -108,6 +108,26 @@ function findBestMatch(items, text) {
   return bestScore >= 2 ? best : null;
 }
 
+function hasSpecificItemDetails(text) {
+  const norm = normalizeText(text);
+  if (!norm) return false;
+  const residual = norm
+    .replace(
+      /\b(hola|bruno|por\s+favor|porfa|podes|puede|puedes|me|te|nos|quiero|quisiera|necesito|ocupo|vamos|voy|a|al|de|del|la|el|los|las|un|una|unos|unas|con|para|en|por|que|es|son|ser|esto|esta|este|mi|tu|su|ayudame|ayudar|ayudarme|ayuda|agregar|agrega|agregarle|crear|crea|crearle|nuevo|nueva|nuevos|nuevas|registrar|registra|subir|subi|dar|alta|preparar|armar|hacer|ficha|catalogo|tienda|bodega|inventario|producto|productos|articulo|articulos|pieza|piezas|3d|impresa|impreso|impresos|impresas|insumo|insumos|filamento|filamentos|bobina|bobinas|repuesto|repuestos)\b/g,
+      ' '
+    )
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return residual.length >= 3;
+}
+
+const BLANK_PRODUCT_ANSWER =
+  'Listo, te abrí la ficha en blanco de **Nueva pieza 3D**. Subí hasta 5 fotos reales de la pieza y tocá **Completar con Bruno IA**, o escribime aquí qué pieza es para rellenar todos los campos automáticamente.';
+
+const BLANK_SUPPLY_ANSWER =
+  'Listo, te abrí el formulario en blanco de **Nuevo filamento o insumo**. Subí una foto de la bobina o empaque y tocá **Completar con Bruno IA**, o escribime aquí qué insumo es.';
+
 function detectDeterministicCatalogAction({ question, conversation = [], supplies, products }) {
   const cleanQ = String(question || '').trim();
   if (!cleanQ) return null;
@@ -122,6 +142,14 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
     const isProductReply = /\b(pieza|producto\s*3d|3d|impres[oa]|soporte|maceta|estuche|organizador|llavero|figura|lampara)\b/.test(norm);
 
     if (isSupplyReply) {
+      if (!hasSpecificItemDetails(cleanQ)) {
+        return {
+          actionType: 'OPEN_CREATE_SUPPLY',
+          tab: 'supplies',
+          supplyDraft: {},
+          answer: BLANK_SUPPLY_ANSWER,
+        };
+      }
       const built = buildDeterministicSupplyPatch({ name: '', instruction: cleanQ, currentForm: {} });
       const patch = sanitizeSupplyPatch(built.patch);
       return {
@@ -132,6 +160,14 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
       };
     }
     if (isProductReply) {
+      if (!hasSpecificItemDetails(cleanQ)) {
+        return {
+          actionType: 'OPEN_CREATE_PRODUCT',
+          tab: 'products',
+          productDraft: {},
+          answer: BLANK_PRODUCT_ANSWER,
+        };
+      }
       const built = buildDeterministicCatalogPatch({ name: '', notes: '', instruction: cleanQ, currentForm: {} });
       const patch = sanitizeProductPatch(built.patch);
       return {
@@ -171,7 +207,7 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
   }
 
   // 3. Create intent (ambiguous vs explicit supply vs explicit 3D product)
-  const isAddIntent = /\b(quiero\s+agregar|agregar|agrega|crear|crea|nuevo|nueva|registrar|registra|subir|subi|dar\s+de\s+alta)\b/.test(norm) &&
+  const isAddIntent = /\b(quiero\s+agregar|agregar|agrega|crear|crea|nuevo|nueva|registrar|registra|subir|subi|dar\s+de\s+alta|ayudame|ayudar|preparar|armar)\b/.test(norm) &&
     !/\b(cuanto|cuantos|cuales|resumen|invertir|critico)\b/.test(norm);
 
   if (isAddIntent) {
@@ -179,16 +215,28 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
     const mentionsProduct3d = /\b(pieza\s*3d|pieza|impres[oa]|soporte|maceta|estuche|organizador|llavero|figura|lampara|funda|carcasa)\b/.test(norm);
 
     if (!mentionsSupply && !mentionsProduct3d) {
-      return {
-        actionType: 'ASK_ITEM_KIND',
-        answer:
-          'Con gusto te ayudo con todo el alta. ¿Lo que querés agregar es un **Filamento o Insumo de bodega** (bobinas, boquillas, camas PEI, adhesivos, repuestos) o una **Pieza 3D impresa** para vender en la tienda? Elegí una opción abajo o decime qué artículo es y te abro el formulario completo.',
-      };
+      if (/\b(ayudame|ayudar|preparar|armar)\b/.test(norm) && !/\b(agregar|agrega|crear|crea|nuevo|nueva|registrar|subir|producto|articulo)\b/.test(norm)) {
+        // Deja pasar consultas generales al LLM o resumen
+      } else {
+        return {
+          actionType: 'ASK_ITEM_KIND',
+          answer:
+            'Con gusto te ayudo con todo el alta. ¿Lo que querés agregar es un **Filamento o Insumo de bodega** (bobinas, boquillas, camas PEI, adhesivos, repuestos) o una **Pieza 3D impresa** para vender en la tienda? Elegí una opción abajo o decime qué artículo es y te abro el formulario completo.',
+        };
+      }
     }
 
     if (mentionsSupply && !mentionsProduct3d) {
+      if (!hasSpecificItemDetails(cleanQ)) {
+        return {
+          actionType: 'OPEN_CREATE_SUPPLY',
+          tab: 'supplies',
+          supplyDraft: {},
+          answer: BLANK_SUPPLY_ANSWER,
+        };
+      }
       const stripped = cleanQ
-        .replace(/^(quiero\s+)?(agregar|agrega|crear|crea|registrar|subir|dar\s+de\s+alta)\s+(un|una)?\s*(nuevo|nueva)?\s*(insumo|filamento|bobina|repuesto)?\s*/i, '')
+        .replace(/^(quiero\s+)?(agregar|agrega|crear|crea|registrar|subir|dar\s+de\s+alta|ayudame\s+con)\s+(un|una)?\s*(nuevo|nueva)?\s*(insumo|filamento|bobina|repuesto)?\s*/i, '')
         .trim();
       const built = buildDeterministicSupplyPatch({
         name: '',
@@ -199,17 +247,22 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
       return {
         actionType: 'OPEN_CREATE_SUPPLY',
         tab: 'supplies',
-        supplyDraft: stripped.length >= 3 ? patch : {},
-        answer:
-          stripped.length >= 3
-            ? `Te abrí la ficha de **Nuevo insumo** y completé los datos de **${patch.name || 'bodega'}**. Podés subir la foto del empaque o ajustar cualquier campo antes de crearlo.`
-            : 'Te abrí el formulario de **Nuevo filamento o insumo**. Subí una foto de la bobina o escribí ahí qué insumo es para rellenar todos los campos automáticamente.',
+        supplyDraft: patch,
+        answer: `Te abrí la ficha de **Nuevo insumo** y completé los datos de **${patch.name || 'bodega'}**. Podés subir la foto del empaque o ajustar cualquier campo antes de crearlo.`,
       };
     }
 
     if (mentionsProduct3d) {
+      if (!hasSpecificItemDetails(cleanQ)) {
+        return {
+          actionType: 'OPEN_CREATE_PRODUCT',
+          tab: 'products',
+          productDraft: {},
+          answer: BLANK_PRODUCT_ANSWER,
+        };
+      }
       const stripped = cleanQ
-        .replace(/^(quiero\s+)?(agregar|agrega|crear|crea|registrar|subir|dar\s+de\s+alta)\s+(un|una)?\s*(nuevo|nueva)?\s*(pieza\s*3d|producto|pieza)?\s*/i, '')
+        .replace(/^(quiero\s+)?(agregar|agrega|crear|crea|registrar|subir|dar\s+de\s+alta|ayudame\s+con)\s+(un|una)?\s*(nuevo|nueva)?\s*(pieza\s*3d|producto|pieza)?\s*/i, '')
         .trim();
       const built = buildDeterministicCatalogPatch({
         name: '',
@@ -221,11 +274,8 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
       return {
         actionType: 'OPEN_CREATE_PRODUCT',
         tab: 'products',
-        productDraft: stripped.length >= 3 ? patch : {},
-        answer:
-          stripped.length >= 3
-            ? `Te abrí **Nueva pieza 3D** con la ficha preparada para **${patch.name || 'nueva pieza'}**. Subí la foto real de la pieza y revisá el precio antes de guardarla.`
-            : 'Te abrí el formulario de **Nueva pieza 3D**. Subí las fotos de la pieza y tocá **Preparar todo desde foto** para que arme la ficha completa.',
+        productDraft: patch,
+        answer: `Te abrí **Nueva pieza 3D** con la ficha preparada para **${patch.name || 'nueva pieza'}**. Subí la foto real de la pieza y revisá el precio antes de guardarla.`,
       };
     }
   }
@@ -322,8 +372,8 @@ function detectDeterministicCatalogAction({ question, conversation = [], supplie
 const SYSTEM_PROMPT = `Sos Bruno (AG-05), copiloto global de Catálogo y Bodega de Vértice CR (taller de impresión 3D en Desamparados, San José, Costa Rica).
 Además de analizar stock y Kardex con cifras reales en colones (₡), podés EJECUTAR acciones en la pantalla de catálogo devolviendo JSON estructurado:
 - Si el operador dice que quiere agregar un producto/artículo pero NO especifica si es un Insumo/Filamento de bodega o una Pieza 3D impresa: usá actionType "ASK_ITEM_KIND" y preguntale claramente cuál de los dos desea crear.
-- Si quiere crear un filamento, bobina, boquilla, cama PEI, adhesivo o repuesto: usá actionType "OPEN_CREATE_SUPPLY" y llená "supplyDraft" con { name, sku, supplyType ("FILAMENTO"|"BOQUILLA"|"CAMA_PEI"|"ADHESIVO"|"REPUESTO"), polymer ("PLA+"|"PETG"|"ASA"|"ABS"|"TPU"|null), colorName, costCrc, priceCrc, stockQty, minStock }.
-- Si quiere crear una pieza 3D impresa para el catálogo: usá actionType "OPEN_CREATE_PRODUCT" y llená "productDraft" con { name, sku, category ("Escritorio y Setup"|"Hogar y Decoración"|"Coleccionables y Gaming"|"Organización y Taller"|"Electrónica y Makers"|"Ciclismo, Auto y Acción"|"Accesorios y Llaveros"|"Repuestos Técnicos"), defaultPolymer ("PLA+"|"PETG"|"ASA"|"ABS"|"TPU"), description, estHours, unitCostCrc, basePriceCrc }.
+- Si quiere crear un filamento, bobina, boquilla, cama PEI, adhesivo o repuesto: usá actionType "OPEN_CREATE_SUPPLY". Si el operador YA indicó qué insumo específico es, llená "supplyDraft" con { name, sku, supplyType ("FILAMENTO"|"BOQUILLA"|"CAMA_PEI"|"ADHESIVO"|"REPUESTO"), polymer ("PLA+"|"PETG"|"ASA"|"ABS"|"TPU"|null), colorName, costCrc, priceCrc, stockQty, minStock }. Si NO dijo todavía cuál insumo es (solo pidió abrir o ayuda para agregar uno), devolvé "supplyDraft": {} vacío y pedile subir foto o describirlo.
+- Si quiere crear una pieza 3D impresa para el catálogo: usá actionType "OPEN_CREATE_PRODUCT". Si el operador YA indicó qué pieza específica es, llená "productDraft" con { name, sku, category ("Escritorio y Setup"|"Hogar y Decoración"|"Coleccionables y Gaming"|"Organización y Taller"|"Electrónica y Makers"|"Ciclismo, Auto y Acción"|"Accesorios y Llaveros"|"Repuestos Técnicos"), defaultPolymer ("PLA+"|"PETG"|"ASA"|"ABS"|"TPU"), description, estHours, unitCostCrc, basePriceCrc }. Si NO dijo todavía cuál pieza es (por ejemplo "ayudame con una pieza 3D" o "es una pieza 3D"), devolvé "productDraft": {} vacío. NUNCA inventés un producto de ejemplo ni inventés SKU, nombre o precios cuando el usuario aún no describió la pieza ni subió fotos.
 - Si quiere editar un insumo existente (por su id de la lista): actionType "OPEN_EDIT_SUPPLY", targetId "<uuid>", y "supplyDraft" solo con los campos a cambiar (sin stockQty ni sku).
 - Si quiere editar una pieza 3D existente: actionType "OPEN_EDIT_PRODUCT", targetId "<uuid>", y "productDraft" solo con los campos a cambiar.
 - Si quiere sumar o restar unidades de stock a un insumo existente: actionType "OPEN_KARDEX_ADJUST", targetId "<uuid>", y "kardexAdjust": { supplyId, qtyDelta, reasonCode ("SUPPLIER_RESTOCK"|"PRODUCTION_CONSUMPTION"|"DAMAGED_SPOILED"|"CUSTOMER_RETURN"|"PHYSICAL_COUNT"|"INTERNAL_CALIBRATION"), notes }.
@@ -667,6 +717,20 @@ async function runInventoryAssistant({ question = '', conversation = [], actorId
         const llmUiAction = formatUiAction(checked.data);
         if (llmUiAction) {
           uiAction = llmUiAction;
+        }
+        const recentUserText = [
+          ...(conversation || [])
+            .filter((t) => t.role === 'user')
+            .slice(-2)
+            .map((t) => t.content || ''),
+          cleanQuestion,
+        ].join(' ');
+        if (uiAction?.type === 'OPEN_CREATE_PRODUCT' && !hasSpecificItemDetails(recentUserText)) {
+          uiAction = { ...uiAction, productDraft: {} };
+          answer = BLANK_PRODUCT_ANSWER;
+        } else if (uiAction?.type === 'OPEN_CREATE_SUPPLY' && !hasSpecificItemDetails(recentUserText)) {
+          uiAction = { ...uiAction, supplyDraft: {} };
+          answer = BLANK_SUPPLY_ANSWER;
         }
         usedLlm = true;
       } else if (llmRes.text && llmRes.text.length >= 12 && !llmRes.text.startsWith('{')) {
