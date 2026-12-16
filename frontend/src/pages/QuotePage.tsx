@@ -1240,7 +1240,7 @@ export default function QuotePage() {
                       Sí, autorizo vista previa 3D (recomendado)
                     </strong>
                     <span className="mt-0.5 block">
-                      Autorizo al taller a enviar estas fotos a Hugging Face y a los proveedores de recorte de fondo y generación de la vista 3D. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
+                      Autorizo al taller a enviar estas fotos a Hugging Face y sus proveedores de recorte y generación 3D, o a Tripo3D según el motor elegido. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
                     </span>
                   </span>
                 </label>

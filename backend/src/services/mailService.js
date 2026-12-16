@@ -166,7 +166,7 @@ async function sendPasswordResetEmail({ to, fullName, token }) {
 async function sendAccountDeletionEmail({ to, fullName, legalNote }) {
   const rawName = (fullName || '').split(' ')[0] || 'cliente';
   const safeName = escHtml(rawName);
-  const note = legalNote || 'La baja del perfil no elimina automáticamente pedidos, comprobantes, archivos ni reclamos.';
+  const note = legalNote || 'La baja no cancela pedidos. La limpieza de adjuntos puede quedar pendiente mientras haya gestiones abiertas.';
   const text = `Hola ${rawName},\n\nConfirmamos que tu cuenta en Vértice CR fue dada de baja y anonimizada según la Ley N.° 8968 de Costa Rica.\n${note}\n\nVértice CR · Desamparados, San José`;
   const html = renderVerticeEmail({
     badge: 'Privacidad · Ley 8968',

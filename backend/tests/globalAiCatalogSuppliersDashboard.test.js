@@ -142,9 +142,9 @@ describe('Proveedores y facturas Pritonic (#9747 y #9769) + Elena IA (AG-04)', (
 
     const cleanGold = buildCleanSupplyFromInvoiceLine(linePureGold, 6);
     expect(cleanGold.supply_type).toBe('FILAMENTO');
-    expect(cleanGold.polymer).toBe('PLA+');
+    expect(cleanGold.polymer).toBe('PLA Silk');
     expect(cleanGold.color_name).toBe('Pure Gold');
-    expect(cleanGold.name).toBe('Filamento PLA+ Silk Pure Gold 1 kg (Pritonic)');
+    expect(cleanGold.name).toBe('Filamento PLA Silk Pure Gold 1 kg (Pritonic)');
   });
 
   test('no mezcla colores distintos en PLA+ Negro Mate ni vincula a insumos archivados', () => {
@@ -290,9 +290,9 @@ describe('Proveedores y facturas Pritonic (#9747 y #9769) + Elena IA (AG-04)', (
     );
 
     expect(draft).toMatchObject({
-      name: 'Filamento PLA+ Silk Luxury Gold 1 kg (Pritonic)',
+      name: 'Filamento PLA Silk Luxury Gold 1 kg (Pritonic)',
       supplyType: 'FILAMENTO',
-      polymer: 'PLA+',
+      polymer: 'PLA Silk',
       colorName: 'Luxury Gold',
     });
     expect(draft.name).not.toContain('3dpaintcr');

@@ -151,6 +151,31 @@ async function getSignedDownloadUrl(storagePath, expiresInSeconds = 300) {
   return null;
 }
 
+// La baja solo puede borrar objetos generados por el flujo de cotizaciones.
+async function eraseQuoteFile(storagePath) {
+  const local = storagePath.startsWith('local://');
+  const remote = parseSupabaseStoragePath(storagePath);
+  const key = local ? storagePath.slice(8) : remote?.key;
+  if ((!local && remote?.bucket !== PRIVATE_BUCKET) ||
+      !/^quote-(photos|models|previews)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-z0-9]+$/i.test(key || '')) {
+    throw new Error('Ruta de cotización no verificada');
+  }
+  if (local) {
+    if (env.nodeEnv === 'production') throw new Error('Archivo local pendiente de revisión');
+    return fs.promises.rm(resolveSafeLocalPath(storagePath), { force: true });
+  }
+  const client = !env.isTest && getSupabaseAdmin();
+  if (!client) throw new Error('Almacenamiento privado no disponible');
+  const bucket = client.storage.from(PRIVATE_BUCKET);
+  const { error } = await bucket.remove([key]);
+  if (error) throw error;
+  const [folder, name] = key.split('/');
+  const listing = await bucket.list(folder, { search: name });
+  if (listing.error || !listing.data || listing.data.some(item => item.name === name)) {
+    throw new Error('No se confirmó la eliminación del archivo');
+  }
+}
+
 async function removePrivateFileQuietly(storagePath) {
   try {
     if (String(storagePath).startsWith('local://')) {
@@ -227,5 +252,6 @@ module.exports = {
   uploadPublicCatalogImage,
   readPrivateFile,
   getSignedDownloadUrl,
+  eraseQuoteFile,
   removePrivateFileQuietly,
 };

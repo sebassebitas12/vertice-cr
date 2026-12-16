@@ -27,6 +27,7 @@ const AccountDeletionRequest = sequelize.define(
       type: DataTypes.DATE,
       allowNull: true,
     },
+    cleanup_requested: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     legal_note: {
       type: DataTypes.TEXT,
       allowNull: true,

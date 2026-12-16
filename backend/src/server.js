@@ -5,6 +5,7 @@ const app = require('./app');
 async function startServer() {
   try {
     await sequelize.authenticate();
+    require('./services/privacyCleanup').startCleanup();
     app.listen(env.port, () => {
       console.log(`Vértice CR API escuchando en http://localhost:${env.port}`);
     });

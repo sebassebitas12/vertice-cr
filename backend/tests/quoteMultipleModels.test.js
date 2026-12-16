@@ -52,7 +52,7 @@ test('guarda hasta tres modelos 3D en una solicitud y sus adjuntos', async () =>
     attachments,
     quotes: [],
   }));
-  jest.spyOn(User, 'findByPk').mockResolvedValue({ id: 'user-fixture' });
+  jest.spyOn(User, 'findByPk').mockResolvedValue({ id: 'user-fixture', is_active: true });
   jest.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback({ LOCK: { UPDATE: 'UPDATE' } }));
   jest.spyOn(storage, 'uploadPrivateFile').mockImplementation(async ({ folder, ext }) => {
     uploadCount += 1;

@@ -1647,7 +1647,7 @@ export default function MyProfilePage() {
                           Eliminar mi cuenta
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Anonimiza el perfil y borra las direcciones guardadas. Los pedidos, comprobantes, archivos y reclamos se revisan por separado.
+                          Perdés el acceso y se borran tus direcciones guardadas. Limpiamos las fotos, modelos y vistas 3D de cotizaciones cerradas. Si hay pedidos o reclamos abiertos, la limpieza espera a que se resuelvan.
                         </p>
                       </div>
                       <button
@@ -1672,10 +1672,10 @@ export default function MyProfilePage() {
                     {showDeleteBox && (
                       <form
                         onSubmit={handleDeleteAccount}
-                        className="space-y-3 border-t border-red-500/20 pt-4"
+                        className="space-y-3 border-t border-red-500/20 pt-4 [&_button]:scroll-mb-24"
                       >
                         <p className="text-xs text-[var(--text-secondary)]">
-                          Esta acción no se puede deshacer. Escribí{' '}
+                          Esta acción no se puede deshacer. Descargá primero lo que necesités. La baja no cancela pedidos ni solicitudes abiertas. Los comprobantes y el historial se revisan por separado. Escribí{' '}
                           <strong className="text-[var(--text-primary)]">ELIMINAR</strong> para
                           confirmar.
                         </p>
@@ -1685,6 +1685,7 @@ export default function MyProfilePage() {
                             required
                             value={deleteConfirmText}
                             onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            aria-label="Escribí ELIMINAR para confirmar la baja"
                             placeholder="Escribí ELIMINAR"
                             className="rounded-xl border border-red-500/35 bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
                           />
@@ -1692,6 +1693,7 @@ export default function MyProfilePage() {
                             <div className="relative">
                               <input
                                 type={showDeletePw ? 'text' : 'password'}
+                                required autoComplete="current-password" aria-label="Contraseña actual"
                                 value={deletePassword}
                                 onChange={(e) => setDeletePassword(e.target.value)}
                                 placeholder="Tu contraseña actual"
@@ -1711,7 +1713,7 @@ export default function MyProfilePage() {
                         <div className="flex gap-2">
                           <button
                             type="submit"
-                            disabled={busy}
+                            disabled={busy || deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || (authProvider === 'LOCAL' && !deletePassword)}
                             className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
                           >
                             Confirmar eliminación
