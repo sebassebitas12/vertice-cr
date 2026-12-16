@@ -34,7 +34,7 @@ interface QuoteModelPreviewProps {
   onMetricsReady?: (metrics: QuoteModelMetrics) => void;
 }
 
-type PreviewStatus = 'loading' | 'ready' | 'fallback_heavy' | 'fallback_no_webgl' | 'error';
+type PreviewStatus = 'loading' | 'awaiting_click' | 'ready' | 'fallback_heavy' | 'fallback_no_webgl' | 'error';
 
 interface FilamentPreset {
   id: string;
@@ -58,6 +58,8 @@ const FILAMENT_PRESETS: FilamentPreset[] = [
 ];
 
 const MAX_PREVIEW_BYTES = 50 * 1024 * 1024; // 50 MB para vista previa fluida de modelos 3D GLB/STL/3MF
+const AUTO_PARSE_3MF_MAX_BYTES = 5 * 1024 * 1024; // .3MF > 5 MB suelen descomprimir > 40 MB de XML y congelar el hilo principal
+const AUTO_PARSE_STL_MAX_BYTES = 20 * 1024 * 1024;
 
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
@@ -119,7 +121,7 @@ function countFacesInObject(root: THREE.Object3D): number {
 }
 
 function computeVolumeCm3InObject(root: THREE.Object3D, faceCount: number): number | undefined {
-  if (faceCount <= 0 || faceCount > 2_500_000) return undefined;
+  if (faceCount <= 0 || faceCount > 350_000) return undefined;
   let volMm3 = 0;
   const v0 = new THREE.Vector3();
   const v1 = new THREE.Vector3();
@@ -183,6 +185,7 @@ export default function QuoteModelPreview({
   const [selectedSwatchId, setSelectedSwatchId] = useState<string>('original');
   const [customHex, setCustomHex] = useState<string>('#72d6b0');
   const [hasEmbeddedColor, setHasEmbeddedColor] = useState<boolean>(false);
+  const [userRequestedLoad, setUserRequestedLoad] = useState<boolean>(false);
 
   const resolvedName = file?.name || fileName || 'modelo.stl';
   const resolvedSize = file?.size ?? fileSize ?? 0;
@@ -193,6 +196,14 @@ export default function QuoteModelPreview({
   const is3mf = useMemo(() => /\.3mf$/i.test(resolvedName), [resolvedName]);
 
   const isGlb = /\.glb$/i.test(resolvedName);
+  const requiresManualLoad =
+    !isGlb &&
+    ((is3mf && resolvedSize > AUTO_PARSE_3MF_MAX_BYTES) ||
+      (!is3mf && resolvedSize > AUTO_PARSE_STL_MAX_BYTES));
+
+  useEffect(() => {
+    setUserRequestedLoad(false);
+  }, [file, fileUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,6 +218,11 @@ export default function QuoteModelPreview({
 
     if (!checkWebGlSupport()) {
       setStatus('fallback_no_webgl');
+      return;
+    }
+
+    if (requiresManualLoad && !userRequestedLoad) {
+      setStatus('awaiting_click');
       return;
     }
 
@@ -285,6 +301,11 @@ export default function QuoteModelPreview({
             return;
           }
         } else if (is3mf) {
+          // Ceder un frame antes de parsear XML denso para que la UI muestre el estado de carga sin parpadear
+          await new Promise<void>((resolve) =>
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+          );
+          if (cancelled) return;
           const loader = new ThreeMFLoader();
           group = loader.parse(buffer);
         } else {
@@ -594,7 +615,33 @@ export default function QuoteModelPreview({
         }
       }
     };
-  }, [file, fileUrl, resolvedSize, is3mf, isGlb, isLight]);
+  }, [file, fileUrl, resolvedSize, is3mf, isGlb, isLight, requiresManualLoad, userRequestedLoad]);
+
+  if (status === 'awaiting_click') {
+    return (
+      <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 text-center space-y-3">
+        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/20">
+          <Box className="h-5 w-5 text-[var(--accent)]" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-[var(--text-primary)]">
+            Modelo 3D de alta densidad {fileSizeLabel ? `(${fileSizeLabel})` : ''}
+          </p>
+          <p className="mx-auto max-w-sm text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            Para evitar que el navegador se congele al abrir archivos muy detallados, podés cotizar de inmediato o cargar la vista previa 3D cuando la necesités.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setUserRequestedLoad(true)}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 cursor-pointer"
+        >
+          <Move3d className="h-3.5 w-3.5" />
+          <span>Cargar vista previa 3D</span>
+        </button>
+      </div>
+    );
+  }
 
   if (status === 'fallback_heavy' || status === 'fallback_no_webgl') {
     return (
@@ -642,8 +689,13 @@ export default function QuoteModelPreview({
         <div ref={hostRef} className="h-full w-full touch-none cursor-grab active:cursor-grabbing" />
 
         {status === 'loading' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-surface)]/85 text-xs font-medium text-[var(--text-secondary)]">
-            Cargando vista previa 3D...
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[var(--bg-surface)]/85 px-4 text-center text-xs font-medium text-[var(--text-secondary)]">
+            <span>Cargando vista previa 3D...</span>
+            {requiresManualLoad && (
+              <span className="text-[11px] text-[var(--text-muted)]">
+                Procesando malla de alta densidad, puede tomar unos segundos.
+              </span>
+            )}
           </div>
         )}
 
