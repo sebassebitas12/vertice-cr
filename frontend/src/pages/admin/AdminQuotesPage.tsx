@@ -51,6 +51,7 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   DEFAULT_POLYMER_RATES_CRC,
   POLYMER_CATALOG,
+  getPolymerFamily,
   normalizePolymerValue,
   type FdmPolymer,
 } from '../../constants/polymers';
@@ -65,6 +66,29 @@ const POLYMER_META: Array<{ key: PolymerKey; dotClass: string }> = POLYMER_CATAL
   key: p.id,
   dotClass: p.dotClass,
 }));
+
+function getMatchingSuppliesForPolymer(suppliesList: AdminSupply[], targetPolymer: PolymerKey) {
+  const inStock = suppliesList
+    .filter((s) => s.stockQty > 0)
+    .sort((a, b) => b.stockQty - a.stockQty || a.name.localeCompare(b.name, 'es'));
+  const exact = inStock.filter((s) => normalizePolymerValue(s.polymer) === targetPolymer);
+  const targetFamily = getPolymerFamily(targetPolymer);
+  const compatible =
+    exact.length === 0 && targetFamily
+      ? inStock.filter((s) => getPolymerFamily(s.polymer) === targetFamily)
+      : [];
+  return { exact, compatible };
+}
+
+function pickBestSupplyForPolymer(suppliesList: AdminSupply[], targetPolymer: PolymerKey): string {
+  const { exact } = getMatchingSuppliesForPolymer(suppliesList, targetPolymer);
+  if (exact.length === 0) return '';
+  if (targetPolymer === 'PLA' || targetPolymer === 'PLA+') {
+    const specialty = /carbono|\bCF\b|silk|metali|madera|compuesto/i;
+    return (exact.find((s) => !specialty.test(s.name)) || exact[0]).id;
+  }
+  return exact[0].id;
+}
 
 const QUOTE_VERSION_STATUS_LABELS: Record<string, string> = {
   BORRADOR: 'Borrador',
@@ -279,12 +303,7 @@ export default function AdminQuotesPage() {
     if (latest?.supplyId) {
       setSupplyId(latest.supplyId);
     } else {
-      const polyMatches = supplies.filter(
-        (s) => normalizePolymerValue(s.polymer) === validPoly && s.stockQty > 0
-      );
-      const specialty = /carbono|\bCF\b|silk|metali|madera|compuesto/i;
-      const matching = polyMatches.find((s) => !specialty.test(s.name)) || polyMatches[0];
-      setSupplyId(matching?.id || '');
+      setSupplyId(pickBestSupplyForPolymer(supplies, validPoly));
     }
   }, [selected?.id, selected?.updatedAt, supplies, workshopRates]);
 
@@ -358,7 +377,15 @@ export default function AdminQuotesPage() {
     const keys = Object.keys(patch);
     if (keys.length === 0) return;
     setAiPreviousForm(buildCurrentFormSnapshot());
-    if (patch.polymer !== undefined) setPolymer(patch.polymer);
+    if (patch.polymer !== undefined) {
+      setPolymer(patch.polymer);
+      if (patch.supplyId === undefined) {
+        const currentSupply = supplies.find((s) => s.id === supplyId);
+        if (normalizePolymerValue(currentSupply?.polymer) !== patch.polymer) {
+          setSupplyId(pickBestSupplyForPolymer(supplies, patch.polymer));
+        }
+      }
+    }
     if (patch.supplyId !== undefined) setSupplyId(patch.supplyId || '');
     if (patch.quantity !== undefined) setQuantityDraft(String(patch.quantity));
     if (patch.weightGrams !== undefined) setWeightDraft(String(patch.weightGrams));
@@ -457,7 +484,14 @@ export default function AdminQuotesPage() {
       setCadDraft(String(s.cadFixedCrc));
       setMarginDraft(String(s.marginPct));
       setValidityDraft(String(s.validityDays));
-      setSupplyId(s.suggestedSupplyId || '');
+      const suggestedSupply = s.suggestedSupplyId
+        ? supplies.find((item) => item.id === s.suggestedSupplyId && item.stockQty > 0)
+        : null;
+      const resolvedSupplyId =
+        suggestedSupply && normalizePolymerValue(suggestedSupply.polymer) === s.suggestedPolymer
+          ? suggestedSupply.id
+          : pickBestSupplyForPolymer(supplies, s.suggestedPolymer);
+      setSupplyId(resolvedSupplyId);
       if (s.clientNoteDraft && (!clientNote.trim() || clientNote === aiEstimate?.suggestion.clientNoteDraft)) {
         setClientNote(s.clientNoteDraft);
       }
@@ -633,16 +667,27 @@ export default function AdminQuotesPage() {
     </button>
   );
 
-  const supplyOptions = useMemo(
-    () =>
-      [{ value: '', label: 'Sin bobina asignada' }, ...supplies.filter((s) =>
-        s.polymer?.toUpperCase() === polymer && s.stockQty > 0
-      ).map((s) => ({
-        value: s.id,
-        label: `${s.name} — ${s.stockQty} en stock (${s.polymer || 'Filamento'})`,
-      }))],
+  const matchedSupplies = useMemo(
+    () => getMatchingSuppliesForPolymer(supplies, polymer),
     [polymer, supplies]
   );
+
+  const supplyOptions = useMemo(() => {
+    const family = getPolymerFamily(polymer);
+    const exactOpts = matchedSupplies.exact.map((s) => ({
+      value: s.id,
+      label: `${s.name} — ${s.stockQty} en stock (${s.polymer || 'Filamento'})`,
+    }));
+    const compatibleOpts = matchedSupplies.compatible.map((s) => ({
+      value: s.id,
+      label: `${s.name} — ${s.stockQty} en stock (${s.polymer || 'Filamento'} · familia ${family})`,
+    }));
+    const emptyLabel =
+      exactOpts.length === 0 && compatibleOpts.length === 0
+        ? `Sin bobina de ${polymer} en bodega (por encargo)`
+        : 'Sin bobina asignada';
+    return [{ value: '', label: emptyLabel }, ...exactOpts, ...compatibleOpts];
+  }, [matchedSupplies, polymer]);
 
   return (
     <AdminLayout title={directCode ? 'Cotización ' + directCode : 'Cotizaciones'} headerCenter={directCode ? undefined : headerCenter} headerRight={headerRight}>
@@ -1184,8 +1229,9 @@ export default function AdminQuotesPage() {
                   disabled={isTerminal}
                   onClick={() => {
                     setPolymer(p.key);
-                    if (supplies.find((supply) => supply.id === supplyId)?.polymer?.toUpperCase() !== p.key) {
-                      setSupplyId('');
+                    const currentSupply = supplies.find((supply) => supply.id === supplyId);
+                    if (normalizePolymerValue(currentSupply?.polymer) !== p.key) {
+                      setSupplyId(pickBestSupplyForPolymer(supplies, p.key));
                     }
                   }}
                   className={`rounded-xl border px-2 py-2 text-left transition disabled:opacity-60 ${
@@ -1206,17 +1252,22 @@ export default function AdminQuotesPage() {
             {/* Filamento en bodega + Cantidad */}
             <div className="grid grid-cols-[minmax(0,1fr)_118px] gap-2.5">
               <div className={`rounded-xl ${fieldRing('supplyId')}`}>
-                <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                  Filamento en bodega
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                    Filamento en bodega
+                  </label>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {matchedSupplies.exact.length > 0
+                      ? `${matchedSupplies.exact.length} bobina${matchedSupplies.exact.length === 1 ? '' : 's'} de ${polymer}`
+                      : matchedSupplies.compatible.length > 0
+                      ? `Sin ${polymer} exacto · ${matchedSupplies.compatible.length} alternativa${matchedSupplies.compatible.length === 1 ? '' : 's'}`
+                      : `Sin stock de ${polymer}`}
+                  </span>
+                </div>
                 <CustomSelect
                   value={supplyId}
                   onChange={setSupplyId}
-                  options={
-                    supplyOptions.length > 0
-                      ? supplyOptions
-                      : [{ value: '', label: 'Sin filamentos activos' }]
-                  }
+                  options={supplyOptions}
                 />
               </div>
               <div>

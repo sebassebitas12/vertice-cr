@@ -327,9 +327,11 @@ async function callGemini(userPrompt, { systemPrompt = SYSTEM_PROMPT, history = 
 }
 
 function pickBestSupplyForPolymer(supplies, polymer, hintText = '') {
-  const target = String(polymer || '').toUpperCase();
+  const target = normalizePolymer(polymer, null);
   const candidates = supplies.filter(
-    (s) => String(s.polymer || '').toUpperCase() === target && Number(s.stock_qty) > 0
+    (s) =>
+      normalizePolymer(s.polymer, null) === target &&
+      Number(s.stock_qty) > 0
   );
   if (candidates.length === 0) return null;
   const normHint = normalizeText(hintText);
@@ -367,8 +369,15 @@ function buildDeterministicChatPatch({ message, currentForm, quoteRequest, setti
     patch.supplyId = best ? best.id : null;
   }
 
-  // Polymer override
-  if (/\bpla\+|pla\s+plus\b/.test(norm)) patch.polymer = 'PLA+';
+  // Polymer override (subtipos específicos primero para no colapsar PLA Matte/Silk/CF en PLA+)
+  if (/\bpa[\s-]?cf\b|\bnylon\b/.test(norm)) patch.polymer = 'PA-CF';
+  else if (/\bpetg[\s-]?cf\b/.test(norm)) patch.polymer = 'PETG-CF';
+  else if (/\bpla[\s-]?cf\b/.test(norm)) patch.polymer = 'PLA-CF';
+  else if (/\bpla\b.*(silk|seda)|\bsilk\b/.test(norm)) patch.polymer = 'PLA Silk';
+  else if (/\bpla\b.*(matte|mate)|\bmate\b/.test(norm)) patch.polymer = 'PLA Matte';
+  else if (/\bpla\b.*(high\s*speed|rapid|hyper|\bhs\b)/.test(norm)) patch.polymer = 'PLA High Speed';
+  else if (/\bpla\b.*(glow|wood|madera|marble|marmol|especial|dual|tricolor)/.test(norm)) patch.polymer = 'PLA Especial';
+  else if (/\bpla\+|pla\s+plus\b/.test(norm)) patch.polymer = 'PLA+';
   else if (/\bpetg\b/.test(norm)) patch.polymer = 'PETG';
   else if (/\basa\b/.test(norm)) patch.polymer = 'ASA';
   else if (/\babs\b/.test(norm)) patch.polymer = 'ABS';
