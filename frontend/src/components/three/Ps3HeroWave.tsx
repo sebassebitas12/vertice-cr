@@ -119,12 +119,15 @@ export default function Ps3HeroWave({
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.25 : 2));
     renderer.setClearColor(0x000000, 0);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     container.appendChild(renderer.domElement);
 
     const ribbonGeo = new THREE.PlaneGeometry(
-      11.5,
-      1.75,
-      lowPower ? 110 : 220,
+      18,
+      1.85,
+      lowPower ? 120 : 240,
       lowPower ? 32 : 64
     );
 
@@ -191,8 +194,8 @@ export default function Ps3HeroWave({
 
     const resize = () => {
       if (!container) return;
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || 520;
+      const w = Math.max(container.clientWidth || window.innerWidth, 320);
+      const h = Math.max(container.clientHeight || 520, 260);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -200,6 +203,9 @@ export default function Ps3HeroWave({
 
     resize();
     window.addEventListener('resize', resize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
+    resizeObserver?.observe(container);
 
     let rafId = 0;
     const clock = new THREE.Clock();
@@ -229,6 +235,7 @@ export default function Ps3HeroWave({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      resizeObserver?.disconnect();
       ribbonGeo.dispose();
       particleGeo.dispose();
       particleMat.dispose();
@@ -252,7 +259,11 @@ export default function Ps3HeroWave({
       ref={containerRef}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
-      style={{ background: bgGradient }}
+      style={{
+        background: bgGradient,
+        maskImage: 'linear-gradient(to bottom, black 0%, black 72%, transparent 100%)',
+        WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 72%, transparent 100%)',
+      }}
     />
   );
 }
