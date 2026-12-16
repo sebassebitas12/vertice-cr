@@ -1,9 +1,9 @@
 const { AppError } = require('../utils/errors');
 
-const MAX_QUOTE_PREVIEW_BYTES = 15 * 1024 * 1024;
+const MAX_QUOTE_PREVIEW_BYTES = 40 * 1024 * 1024;
 
 function validateQuotePreviewGlb(file) {
-  const headerError = () => new AppError('Elegí un archivo GLB válido de hasta 15 MB.', 400, 'INVALID_QUOTE_PREVIEW');
+  const headerError = () => new AppError('Elegí un archivo GLB válido de hasta 40 MB.', 400, 'INVALID_QUOTE_PREVIEW');
   const buffer = file?.buffer;
   if (!Buffer.isBuffer(buffer) || !/\.glb$/i.test(file.originalname || '') ||
       buffer.length < 24 || buffer.length > MAX_QUOTE_PREVIEW_BYTES ||
