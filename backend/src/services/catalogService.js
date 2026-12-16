@@ -12,6 +12,7 @@ const {
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
 const haciendaService = require('./haciendaService');
+const { expandPolymerFilter } = require('../constants/polymers');
 
 const REASON_CODE_RULES = {
   SUPPLIER_RESTOCK: { movementType: 'IN', sign: 1 },
@@ -64,6 +65,7 @@ function formatSupply(s) {
     imageUrl: s.image_url,
     galleryUrls: s.gallery_urls || [],
     isActive: Boolean(s.is_active),
+    usageScope: s.usage_scope || 'VENTA_Y_TALLER',
     createdAt: s.created_at,
   };
 }
@@ -84,18 +86,21 @@ async function listProducts3d({
     where.is_featured = true;
   }
   if (polymer) {
-    where.default_polymer = polymer;
+    const expanded = expandPolymerFilter(polymer);
+    where.default_polymer = expanded && expanded.length > 1 ? { [Op.in]: expanded } : (expanded?.[0] || polymer);
   }
   if (category) {
     where.category = category;
   }
-  if (minPrice !== undefined || maxPrice !== undefined) {
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : NaN;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : NaN;
+  if (Number.isFinite(parsedMinPrice) || Number.isFinite(parsedMaxPrice)) {
     where.base_price_crc = {};
-    if (minPrice !== undefined && minPrice !== '') {
-      where.base_price_crc[Op.gte] = Number(minPrice);
+    if (Number.isFinite(parsedMinPrice)) {
+      where.base_price_crc[Op.gte] = parsedMinPrice;
     }
-    if (maxPrice !== undefined && maxPrice !== '') {
-      where.base_price_crc[Op.lte] = Number(maxPrice);
+    if (Number.isFinite(parsedMaxPrice)) {
+      where.base_price_crc[Op.lte] = parsedMaxPrice;
     }
   }
   if (q && String(q).trim()) {
@@ -143,9 +148,10 @@ async function listSupplies({
   limit = 45,
   offset = 0,
 } = {}) {
-  const where = { is_active: true };
+  const where = { is_active: true, usage_scope: 'VENTA_Y_TALLER' };
   if (polymer) {
-    where.polymer = polymer;
+    const expanded = expandPolymerFilter(polymer);
+    where.polymer = expanded && expanded.length > 1 ? { [Op.in]: expanded } : (expanded?.[0] || polymer);
   }
   if (supplyType) {
     where.supply_type = supplyType;
@@ -153,19 +159,22 @@ async function listSupplies({
   if (color && String(color).trim()) {
     where.color_name = { [Op.iLike]: `%${String(color).trim()}%` };
   }
-  if (diameterMm !== undefined && diameterMm !== '') {
-    where.diameter_mm = Number(diameterMm);
+  const parsedDiameter = diameterMm !== undefined && diameterMm !== '' ? Number(diameterMm) : NaN;
+  if (Number.isFinite(parsedDiameter) && parsedDiameter > 0) {
+    where.diameter_mm = parsedDiameter;
   }
   if (inStock === true || inStock === 'true') {
     where.stock_qty = { [Op.gt]: 0 };
   }
-  if (minPrice !== undefined || maxPrice !== undefined) {
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : NaN;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : NaN;
+  if (Number.isFinite(parsedMinPrice) || Number.isFinite(parsedMaxPrice)) {
     where.price_crc = {};
-    if (minPrice !== undefined && minPrice !== '') {
-      where.price_crc[Op.gte] = Number(minPrice);
+    if (Number.isFinite(parsedMinPrice)) {
+      where.price_crc[Op.gte] = parsedMinPrice;
     }
-    if (maxPrice !== undefined && maxPrice !== '') {
-      where.price_crc[Op.lte] = Number(maxPrice);
+    if (Number.isFinite(parsedMaxPrice)) {
+      where.price_crc[Op.lte] = parsedMaxPrice;
     }
   }
   if (q && String(q).trim()) {
@@ -295,7 +304,9 @@ async function getSupplyDetail(skuOrId) {
     String(skuOrId)
   );
   const supply = await Supply.findOne({
-    where: isUuid ? { id: skuOrId, is_active: true } : { sku: skuOrId, is_active: true },
+    where: isUuid
+      ? { id: skuOrId, is_active: true, usage_scope: 'VENTA_Y_TALLER' }
+      : { sku: skuOrId, is_active: true, usage_scope: 'VENTA_Y_TALLER' },
   });
 
   if (!supply) {
@@ -323,27 +334,35 @@ async function listAdminSupplies({ stockFilter = 'all', supplyType, q } = {}) {
 
   const allRows = await Supply.findAll({
     where,
-    order: [['stock_qty', 'ASC'], ['name', 'ASC']],
+    order: [
+      ['is_active', 'DESC'],
+      ['stock_qty', 'ASC'],
+      ['name', 'ASC'],
+    ],
   });
 
   let filtered = allRows;
   if (stockFilter === 'low') {
-    filtered = allRows.filter((s) => s.stock_qty <= s.min_stock);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty <= s.min_stock);
   } else if (stockFilter === 'critical') {
-    filtered = allRows.filter((s) => s.stock_qty <= 1);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty <= 1);
   } else if (stockFilter === 'optimal') {
-    filtered = allRows.filter((s) => s.stock_qty > s.min_stock);
+    filtered = allRows.filter((s) => s.is_active !== false && s.stock_qty > s.min_stock);
+  } else if (stockFilter === 'archived') {
+    filtered = allRows.filter((s) => s.is_active === false);
   }
 
-  const investedTotalCrc = allRows.reduce(
+  const activeRows = allRows.filter((s) => s.is_active !== false);
+  const investedTotalCrc = activeRows.reduce(
     (acc, s) => acc + Number(s.stock_qty) * Number(s.cost_crc || 0),
     0
   );
 
   return {
     summary: {
-      totalSkus: allRows.length,
-      lowOrCriticalCount: allRows.filter((s) => s.stock_qty <= s.min_stock).length,
+      totalSkus: activeRows.length,
+      archivedSkus: allRows.length - activeRows.length,
+      lowOrCriticalCount: activeRows.filter((s) => s.stock_qty <= s.min_stock).length,
       investedTotalCrc: Math.round(investedTotalCrc),
     },
     items: filtered.map(formatSupply),
@@ -371,6 +390,7 @@ async function createSupply(payload, { actorId, actorRole, ip }) {
         min_stock: payload.minStock ?? 3,
         image_url: payload.imageUrl || null,
         is_active: true,
+        usage_scope: payload.usageScope === 'SOLO_TALLER' ? 'SOLO_TALLER' : 'VENTA_Y_TALLER',
       },
       { transaction }
     );
@@ -424,12 +444,16 @@ async function updateSupply(supplyId, payload, { actorId, actorRole, ip }) {
   const before = formatSupply(supply);
   await supply.update({
     ...(payload.name !== undefined ? { name: payload.name } : {}),
+    ...(payload.supplyType !== undefined ? { supply_type: payload.supplyType } : {}),
+    ...(payload.polymer !== undefined ? { polymer: payload.polymer } : {}),
+    ...(payload.diameterMm !== undefined ? { diameter_mm: payload.diameterMm } : {}),
     ...(payload.costCrc !== undefined ? { cost_crc: payload.costCrc } : {}),
     ...(payload.priceCrc !== undefined ? { price_crc: payload.priceCrc } : {}),
     ...(payload.minStock !== undefined ? { min_stock: payload.minStock } : {}),
     ...(payload.colorName !== undefined ? { color_name: payload.colorName } : {}),
     ...(payload.imageUrl !== undefined ? { image_url: payload.imageUrl } : {}),
     ...(payload.isActive !== undefined ? { is_active: payload.isActive } : {}),
+    ...(payload.usageScope !== undefined ? { usage_scope: payload.usageScope } : {}),
   });
 
   await recordAudit({
@@ -574,7 +598,7 @@ async function applyStockMovementInTransaction({
     movement,
     previousQty,
     newQty,
-    lowStockTriggered: newQty <= Number(supply.min_stock),
+    lowStockTriggered: delta < 0 && newQty <= Number(supply.min_stock),
   };
 }
 
@@ -633,7 +657,7 @@ async function listKardex({ supplyId, movementType, limit = 100 } = {}) {
   const rows = await InventoryMovement.findAll({
     where,
     include: [
-      { model: Supply, as: 'supply', attributes: ['sku', 'name'] },
+      { model: Supply, as: 'supply', attributes: ['sku', 'name', 'image_url'] },
       { model: User, as: 'actor', attributes: ['full_name', 'email'] },
     ],
     order: [['created_at', 'DESC']],
@@ -645,6 +669,7 @@ async function listKardex({ supplyId, movementType, limit = 100 } = {}) {
     supplyId: m.supply_id,
     sku: m.supply?.sku || null,
     supplyName: m.supply?.name || null,
+    supplyImageUrl: m.supply?.image_url || null,
     movementType: m.movement_type,
     reasonCode: m.reason_code,
     qtyDelta: m.qty_delta,
@@ -698,6 +723,7 @@ async function updateProduct3d(productId, payload, { actorId, actorRole, ip }) {
     ...(payload.isFeatured !== undefined ? { is_featured: Boolean(payload.isFeatured) } : {}),
     ...(payload.isPublished !== undefined ? { is_published: Boolean(payload.isPublished) } : {}),
     ...(payload.imageUrl !== undefined ? { image_url: payload.imageUrl } : {}),
+    ...(payload.galleryUrls !== undefined ? { gallery_urls: payload.galleryUrls } : {}),
   });
 
   await recordAudit({
@@ -765,6 +791,7 @@ async function getPublicWorkshopSettings() {
   const exchangeRate = await haciendaService.getExchangeRate();
 
   return {
+    legal: require('../config/env').publicLegal,
     sinpePhone: settings.sinpe_phone,
     sinpeHolder: settings.sinpe_holder,
     workshopHours: settings.workshop_hours,

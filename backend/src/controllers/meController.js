@@ -83,7 +83,7 @@ async function downloadInvoicePdf(req, res, next) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="Comprobante-${order.order_code}.pdf"`
+      `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="Comprobante-${order.order_code}.pdf"`
     );
     res.status(200).send(pdfBuffer);
   } catch (err) {
@@ -98,6 +98,19 @@ async function resubmitSinpeProof(req, res, next) {
       orderId: req.params.id,
       sinpeProofFile: req.file,
       sinpeRef: req.body?.sinpeRef || null,
+      ip: req.ip,
+    });
+    res.status(200).json({ order });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function cancelOrder(req, res, next) {
+  try {
+    const order = await orderService.cancelMyPendingOrder({
+      userId: req.user.id,
+      orderId: req.params.id,
       ip: req.ip,
     });
     res.status(200).json({ order });
@@ -225,6 +238,7 @@ module.exports = {
   getOrder,
   downloadInvoicePdf,
   resubmitSinpeProof,
+  cancelOrder,
   listQuotes,
   getQuote,
   rejectQuote,

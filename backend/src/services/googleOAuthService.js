@@ -13,7 +13,12 @@ const {
 } = require('../utils/crypto');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('./auditService');
-const { signAccessToken, createRefreshSession } = require('./tokenService');
+const { acceptPendingTeamInvitationsForUser } = require('./settingsAdminService');
+const {
+  signAccessToken,
+  signMfaChallengeToken,
+  createRefreshSession,
+} = require('./tokenService');
 
 function ensureGoogleConfigured() {
   if (!env.googleClientId || !env.googleClientSecret) {
@@ -38,7 +43,6 @@ function buildGoogleAuthStart() {
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    access_type: 'offline',
     prompt: 'select_account',
   });
 
@@ -97,6 +101,7 @@ async function handleGoogleCallback({
   state,
   expectedState,
   codeVerifier,
+  acceptance,
   ip = null,
   userAgent = null,
 }) {
@@ -173,6 +178,7 @@ async function handleGoogleCallback({
         .trim()
         .slice(0, 120);
 
+      require('./legalService').validateAcceptance(acceptance);
       user = await User.create(
         {
           full_name: fullName.length >= 2 ? fullName : 'Cliente Google',
@@ -204,31 +210,41 @@ async function handleGoogleCallback({
           defaults: {
             user_id: user.id,
             doc_type: docType,
-            policy_version: '2026.1',
+            policy_version: require('./legalService').VERSION, source: 'google',
           },
           transaction,
         });
       }
-
-      user = await User.findByPk(user.id, {
-        include: [
-          {
-            model: Role,
-            as: 'roles',
-            attributes: ['code'],
-            through: { attributes: [] },
-          },
-        ],
-        transaction,
-      });
     }
+
+    await acceptPendingTeamInvitationsForUser(user, transaction);
+
+    user = await User.findByPk(user.id, {
+      include: [
+        {
+          model: Role,
+          as: 'roles',
+          attributes: ['code'],
+          through: { attributes: [] },
+        },
+      ],
+      transaction,
+    });
 
     if (!user.is_active) {
       throw new AppError('Cuenta inactiva', 403, 'ACCOUNT_INACTIVE');
     }
 
     const roles = (user.roles || []).map((r) => r.code);
-    const { rawToken: refreshToken } = await createRefreshSession({
+
+    if (user.mfa_enabled) {
+      return {
+        mfaRequired: true,
+        mfaChallengeToken: signMfaChallengeToken({ userId: user.id }),
+      };
+    }
+
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -250,6 +266,7 @@ async function handleGoogleCallback({
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {

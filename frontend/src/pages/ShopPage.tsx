@@ -26,7 +26,16 @@ import CustomSelect from '../components/ui/CustomSelect';
 import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { AdvisorSuggestedFilters, ExchangeRate, Product3D, Supply } from '../types/catalog';
-import { formatCrc, formatUsdFromCrc } from '../utils/format';
+import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
+import {
+  PETG_SUBTYPES,
+  PLA_SUBTYPES,
+  POLYMER_CATALOG,
+  getPolymerFamily,
+  getPolymerSearchTokens,
+  matchesPolymerFilter,
+  normalizePolymerValue,
+} from '../constants/polymers';
 
 type CatalogTab = 'all' | 'piezas' | 'insumos';
 type SortMode = 'popular' | 'price_asc' | 'price_desc';
@@ -58,48 +67,15 @@ interface UnifiedItem {
   searchCompact: string;
 }
 
-const POLYMER_GUIDE = [
-  {
-    key: 'PLA+',
-    temp: '55 °C',
-    tagEs: 'Detalle y escritorio',
-    tagEn: 'Crisp detail & desk',
-    descEs: 'Acabado mate limpio para oficina, decoración, organizadores y coleccionables.',
-    descEn: 'Clean matte finish for desk setups, organizers, and collectibles.',
-  },
-  {
-    key: 'PETG',
-    temp: '78 °C',
-    tagEs: 'Golpes y soporte',
-    tagEn: 'Impact & brackets',
-    descEs: 'Tenaz y resistente a humedad para soportes funcionales, carcasas y taller.',
-    descEn: 'Tough and moisture resistant for functional mounts, cases, and workshop use.',
-  },
-  {
-    key: 'ASA',
-    temp: '95 °C',
-    tagEs: 'Sol directo y auto',
-    tagEn: 'Direct sun & car',
-    descEs: 'Resistente a rayos UV e intemperie; no se deforma dentro del carro ni afuera.',
-    descEn: 'UV & weather resistant; holds shape inside hot cars and outdoor setups.',
-  },
-  {
-    key: 'ABS',
-    temp: '100 °C',
-    tagEs: 'Alta temperatura',
-    tagEn: 'High heat parts',
-    descEs: 'Rigidez térmica para repuestos mecánicos, piezas cerca de motores o extrusores.',
-    descEn: 'Thermal rigidity for mechanical spares and heat-exposed assemblies.',
-  },
-  {
-    key: 'TPU',
-    temp: '65 °C',
-    tagEs: 'Flexible y goma',
-    tagEn: 'Flexible rubber-like',
-    descEs: 'Elástico 95A que absorbe golpes y vibraciones para topes, fundas y protectores.',
-    descEn: 'Elastic 95A shore hardness for bumpers, grips, and shock absorption.',
-  },
-] as const;
+const POLYMER_GUIDE = POLYMER_CATALOG.map((p) => ({
+  key: p.id,
+  family: p.family,
+  temp: p.temp,
+  tagEs: p.tagEs,
+  tagEn: p.tagEn,
+  descEs: p.descEs,
+  descEn: p.descEn,
+}));
 
 const COLOR_SWATCH_MAP: Record<string, string> = {
   Negro: '#1f2026',
@@ -122,13 +98,13 @@ const PRICE_PRESETS = [
 ] as const;
 
 const QUICK_SEARCH_CHIPS = [
-  'Soporte GPU',
-  'Headset pared',
-  'Casco moto',
+  'PLA Silk',
+  'PLA Matte',
+  'PLA-CF',
   'Filamento PETG',
+  'Soporte GPU',
   'Control PS5',
-  'Arduino',
-  'Taller',
+  'Casco moto',
 ];
 
 const SYNONYMS: Record<string, string[]> = {
@@ -151,6 +127,17 @@ const SYNONYMS: Record<string, string[]> = {
   carrete: ['filamento', 'bobina'],
   posavasos: ['portavasos'],
   portavasos: ['posavasos'],
+  silk: ['seda', 'sedoso', 'metalizado', 'pla silk'],
+  seda: ['silk', 'sedoso', 'metalizado', 'pla silk'],
+  matte: ['mate', 'opaco', 'pla matte'],
+  mate: ['matte', 'opaco', 'pla matte'],
+  carbono: ['cf', 'fibra', 'pla-cf', 'petg-cf', 'pa-cf'],
+  cf: ['carbono', 'fibra', 'pla-cf', 'petg-cf', 'pa-cf'],
+  nylon: ['pa-cf', 'ingenieria'],
+  glow: ['fosforescente', 'pla especial'],
+  madera: ['wood', 'pla especial'],
+  marmol: ['marble', 'pla especial'],
+  rapido: ['high speed', 'rapid', 'hyper'],
 };
 
 function normalizeText(raw: string): string {
@@ -169,7 +156,7 @@ function compactText(raw: string): string {
 
 function normalizePolymerKey(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  return raw === 'PLA' ? 'PLA+' : raw;
+  return normalizePolymerValue(raw) ?? raw;
 }
 
 function resolveColorFamily(rawColor: string | null | undefined): string | null {
@@ -332,6 +319,20 @@ export default function ShopPage() {
   });
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileFiltersOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileFiltersOpen]);
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false);
   const [advisorAutoPrompt, setAdvisorAutoPrompt] = useState<{ text: string; seq: number } | null>(
     null
@@ -390,7 +391,7 @@ export default function ShopPage() {
   const unified = useMemo<UnifiedItem[]>(() => {
     const mappedProducts: UnifiedItem[] = products.map((p) => {
       // Búsqueda léxica directa por nombre, categoría, material y SKU; consultas conversacionales van al Asesor Vértice
-      const rawHay = `${p.name} ${p.category} ${p.defaultPolymer} ${p.slug} ${p.sku ?? ''}`;
+      const rawHay = `${p.name} ${p.category} ${getPolymerSearchTokens(p.defaultPolymer)} ${p.slug} ${p.sku ?? ''}`;
       const isReadyStock = p.stockMode === 'STOCK' && p.stockQty > 0;
       return {
         uid: `P:${p.id}`,
@@ -429,7 +430,7 @@ export default function ShopPage() {
       ]
         .filter(Boolean)
         .join(' · ');
-      const rawHay = `${s.name} ${spec} ${cat} ${s.polymer ?? ''} ${s.supplyType} ${s.sku}`;
+      const rawHay = `${s.name} ${spec} ${cat} ${getPolymerSearchTokens(s.polymer)} ${s.supplyType} ${s.sku}`;
 
       return {
         uid: `S:${s.id}`,
@@ -480,8 +481,10 @@ export default function ShopPage() {
           if (tab === 'insumos' && item.kind !== 'SUPPLY') return false;
         }
         if (!opts.ignoreAvailability && selectedAvailability !== null) {
-          const itemAvail: AvailabilityKey = item.isReadyStock ? 'in_stock' : 'on_demand';
-          if (itemAvail !== selectedAvailability) return false;
+          if (selectedAvailability === 'in_stock' && !item.isReadyStock) return false;
+          if (selectedAvailability === 'on_demand' && (item.isReadyStock || item.kind === 'SUPPLY')) {
+            return false;
+          }
         }
         if (
           !opts.ignoreCategory &&
@@ -493,7 +496,7 @@ export default function ShopPage() {
         if (
           !opts.ignorePolymer &&
           selectedPolymer !== null &&
-          item.polymerNorm !== selectedPolymer
+          !matchesPolymerFilter(item.polymerNorm, selectedPolymer)
         ) {
           return false;
         }
@@ -538,7 +541,7 @@ export default function ShopPage() {
     let onDemand = 0;
     for (const it of pool) {
       if (it.isReadyStock) inStock += 1;
-      else onDemand += 1;
+      else if (it.kind === 'PRODUCT_3D') onDemand += 1;
     }
     return { inStock, onDemand };
   }, [filterPool]);
@@ -567,6 +570,31 @@ export default function ShopPage() {
       count: pool.filter((it) => it.polymerNorm === pg.key).length,
     })).filter((pg) => pg.count > 0 || pg.key === selectedPolymer);
   }, [filterPool, selectedPolymer]);
+
+  const plaFamilySummary = useMemo(() => {
+    const pool = filterPool({ ignorePolymer: true });
+    const count = pool.filter((it) => getPolymerFamily(it.polymerNorm) === 'PLA').length;
+    const subtypes = PLA_SUBTYPES.map((sub) => ({
+      ...sub,
+      count: pool.filter((it) => it.polymerNorm === sub.id).length,
+    })).filter((sub) => sub.count > 0 || selectedPolymer === sub.id);
+    return { count, subtypes };
+  }, [filterPool, selectedPolymer]);
+
+  const petgFamilySummary = useMemo(() => {
+    const pool = filterPool({ ignorePolymer: true });
+    const count = pool.filter((it) => getPolymerFamily(it.polymerNorm) === 'PETG').length;
+    const subtypes = PETG_SUBTYPES.map((sub) => ({
+      ...sub,
+      count: pool.filter((it) => it.polymerNorm === sub.id).length,
+    })).filter((sub) => sub.count > 0 || selectedPolymer === sub.id);
+    return { count, subtypes };
+  }, [filterPool, selectedPolymer]);
+
+  const otherPolymers = useMemo(
+    () => dynamicPolymers.filter((pg) => pg.family !== 'PLA' && pg.family !== 'PETG'),
+    [dynamicPolymers]
+  );
 
   const dynamicColors = useMemo(() => {
     const pool = filterPool({ ignoreColor: true });
@@ -782,7 +810,7 @@ export default function ShopPage() {
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -856,7 +884,7 @@ export default function ShopPage() {
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -909,8 +937,157 @@ export default function ShopPage() {
           </div>
 
           {openSections.polymer && (
-            <div className="mt-2.5 space-y-1">
-              {dynamicPolymers.map((pg) => {
+            <div className="mt-2.5 space-y-1.5">
+              {/* Familia PLA con subcategorías desplegadas */}
+              {(plaFamilySummary.count > 0 ||
+                selectedPolymer === 'PLA_ALL' ||
+                getPolymerFamily(selectedPolymer) === 'PLA') && (
+                <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]/50 p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    aria-pressed={selectedPolymer === 'PLA_ALL'}
+                    onClick={() => selectPolymer('PLA_ALL')}
+                    className={`flex w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition cursor-pointer ${
+                      selectedPolymer === 'PLA_ALL' || getPolymerFamily(selectedPolymer) === 'PLA'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                    }`}
+                  >
+                    <span className="flex items-start gap-2">
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
+                          selectedPolymer === 'PLA_ALL'
+                            ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
+                        }`}
+                      >
+                        {selectedPolymer === 'PLA_ALL' && (
+                          <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                        )}
+                      </span>
+                      <span className="leading-tight">
+                        <span className="block font-semibold">
+                          {isEs ? 'Familia PLA (todos)' : 'PLA Family (all)'}
+                        </span>
+                        <span className="block text-[11px] opacity-75">
+                          {isEs ? 'PLA, PLA+, Silk, Matte, CF' : 'PLA, PLA+, Silk, Matte, CF'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 pt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {plaFamilySummary.count}
+                    </span>
+                  </button>
+                  {plaFamilySummary.subtypes.length > 0 && (
+                    <div className="space-y-0.5 pl-4 pt-0.5">
+                      {plaFamilySummary.subtypes.map((sub) => {
+                        const active = selectedPolymer === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectPolymer(sub.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                              active
+                                ? 'bg-[var(--accent)] font-semibold text-white'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span className="truncate">
+                              <span className="font-semibold">{sub.id}</span>
+                              <span className={active ? ' opacity-90' : ' opacity-70'}>
+                                {' · '}
+                                {isEs ? sub.tagEs : sub.tagEn}
+                              </span>
+                            </span>
+                            <span className={`shrink-0 text-[10px] ${active ? 'text-white/90' : 'text-[var(--text-muted)]'}`}>
+                              {sub.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Familia PETG con subtipos (PETG / PETG-CF) */}
+              {(petgFamilySummary.count > 0 ||
+                selectedPolymer === 'PETG_ALL' ||
+                getPolymerFamily(selectedPolymer) === 'PETG') && (
+                <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)]/50 p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    aria-pressed={selectedPolymer === 'PETG_ALL'}
+                    onClick={() => selectPolymer('PETG_ALL')}
+                    className={`flex w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition cursor-pointer ${
+                      selectedPolymer === 'PETG_ALL' || getPolymerFamily(selectedPolymer) === 'PETG'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                    }`}
+                  >
+                    <span className="flex items-start gap-2">
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
+                          selectedPolymer === 'PETG_ALL'
+                            ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
+                        }`}
+                      >
+                        {selectedPolymer === 'PETG_ALL' && (
+                          <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                        )}
+                      </span>
+                      <span className="leading-tight">
+                        <span className="block font-semibold">
+                          {isEs ? 'Familia PETG (todos)' : 'PETG Family (all)'}
+                        </span>
+                        <span className="block text-[11px] opacity-75">
+                          {isEs ? 'PETG técnico y PETG-CF' : 'Technical PETG & PETG-CF'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 pt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {petgFamilySummary.count}
+                    </span>
+                  </button>
+                  {petgFamilySummary.subtypes.length > 1 && (
+                    <div className="space-y-0.5 pl-4 pt-0.5">
+                      {petgFamilySummary.subtypes.map((sub) => {
+                        const active = selectedPolymer === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectPolymer(sub.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                              active
+                                ? 'bg-[var(--accent)] font-semibold text-white'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span className="truncate">
+                              <span className="font-semibold">{sub.id}</span>
+                              <span className={active ? ' opacity-90' : ' opacity-70'}>
+                                {' · '}
+                                {isEs ? sub.tagEs : sub.tagEn}
+                              </span>
+                            </span>
+                            <span className={`shrink-0 text-[10px] ${active ? 'text-white/90' : 'text-[var(--text-muted)]'}`}>
+                              {sub.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Ingeniería y flexibles (ASA, ABS, TPU, PA-CF) */}
+              {otherPolymers.map((pg) => {
                 const active = selectedPolymer === pg.key;
                 return (
                   <button
@@ -929,7 +1106,7 @@ export default function ShopPage() {
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${
                           active
                             ? 'ring-2 ring-[var(--accent)] bg-[var(--bg-canvas)]'
-                            : 'bg-[var(--bg-canvas)] ring-1 ring-white/15'
+                            : 'bg-[var(--bg-canvas)] ring-1 ring-[var(--hairline-strong)]'
                         }`}
                       >
                         {active && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
@@ -1003,7 +1180,7 @@ export default function ShopPage() {
                     }`}
                   >
                     <span
-                      className="h-3 w-3 rounded-full ring-1 ring-white/20"
+                      className="h-3 w-3 rounded-full ring-1 ring-black/20 dark:ring-white/25"
                       style={{ backgroundColor: COLOR_SWATCH_MAP[col] ?? '#6e7480' }}
                     />
                     <span>{col}</span>
@@ -1269,7 +1446,7 @@ export default function ShopPage() {
                             {it.name}
                           </p>
                           <p className="truncate text-[11px] text-[var(--text-muted)]">
-                            {it.category} · {it.polymer ?? it.supplyType}
+                            {it.category} · {it.polymer ?? formatSupplyTypeLabel(it.supplyType)}
                           </p>
                         </div>
                         <span className="shrink-0 font-display text-xs font-bold text-[var(--accent)]">
@@ -1363,7 +1540,7 @@ export default function ShopPage() {
       )}
 
       {loadError && (
-        <div className="mt-6 rounded-2xl bg-[var(--bg-surface)] p-4 text-sm text-red-400">
+        <div className="alert-danger mt-6 text-sm">
           {loadError}
         </div>
       )}
@@ -1411,7 +1588,14 @@ export default function ShopPage() {
                   onClick={() => selectPolymer(null)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent)] cursor-pointer"
                 >
-                  <span>Material: {selectedPolymer}</span>
+                  <span>
+                    Material:{' '}
+                    {selectedPolymer === 'PLA_ALL'
+                      ? 'Familia PLA'
+                      : selectedPolymer === 'PETG_ALL'
+                      ? 'Familia PETG'
+                      : selectedPolymer}
+                  </span>
                   <X className="h-3 w-3" />
                 </button>
               )}
@@ -1571,10 +1755,14 @@ export default function ShopPage() {
                         )}
 
                         <span className="absolute left-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                          {item.polymer ?? item.supplyType ?? '3D'}
+                          {item.polymer ?? (item.supplyType ? formatSupplyTypeLabel(item.supplyType) : '3D')}
                         </span>
 
-                        {item.isReadyStock && item.stockQty !== null ? (
+                        {isSupply && (item.stockQty ?? 0) <= 0 ? (
+                          <span className="absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold text-red-300 backdrop-blur-sm">
+                            Agotado
+                          </span>
+                        ) : item.isReadyStock && item.stockQty !== null ? (
                           <span
                             className={`absolute right-3 top-3 rounded-full bg-black/82 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
                               lowStock ? 'text-amber-300' : 'text-emerald-300'
@@ -1637,10 +1825,10 @@ export default function ShopPage() {
                                   maxStock: item.stockQty,
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:opacity-40 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                             >
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>{isEs ? 'Carrito' : 'Add'}</span>
+                              {(item.stockQty ?? 0) > 0 && <Plus className="h-3.5 w-3.5" />}
+                              <span>{(item.stockQty ?? 0) <= 0 ? 'Agotado' : 'Carrito'}</span>
                             </button>
                           ) : (
                             <Link
@@ -1733,7 +1921,12 @@ export default function ShopPage() {
 
       {/* Cajón deslizable de filtros en móvil (390 px) */}
       {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEs ? 'Filtrar catálogo' : 'Filter catalog'}
+        >
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={() => setMobileFiltersOpen(false)}

@@ -13,6 +13,7 @@ export interface CrProvince {
 }
 
 export interface PublicWorkshopSettings {
+  legal?: Partial<Record<'name'|'identification'|'address'|'email'|'phone'|'responseTime'|'shippingTime'|'pickupTime',string>>;
   sinpePhone: string;
   sinpeHolder: string;
   workshopHours: string;
@@ -43,6 +44,7 @@ export interface OrderItemDto {
   supplyId: string | null;
   product3dId: string | null;
   itemLabel: string;
+  imageUrl?: string | null;
   qty: number;
   unitPriceCrc: number;
 }
@@ -65,6 +67,7 @@ export interface OrderDto {
   orderCode: string;
   userId: string;
   quoteId: string | null;
+  quoteRequestId?: string | null;
   deliveryMethod: 'RETIRO_TALLER' | 'CORREOS_CR';
   shippingAddress: Record<string, string | null | undefined>;
   trackingCode: string | null;
@@ -119,6 +122,7 @@ export interface ClientQuoteRequestDto {
   rejectionReason: string | null;
   status: string;
   attachments?: QuoteAttachmentDto[];
+  preview3d?: QuoteAttachmentDto | null;
   quotes: QuoteVersionDto[];
   latestQuote: QuoteVersionDto | null;
   createdAt: string;
@@ -154,8 +158,9 @@ export function registerAccount(payload: {
   email: string;
   password: string;
   phoneCr?: string | null;
-  acceptPrivacy: true;
-  acceptTerms: true;
+  acceptPrivacy: boolean;
+  acceptTerms: boolean;
+  policyVersion: string;
 }) {
   return apiRequest<{ user: AuthUser }>('/auth/register', {
     method: 'POST',
@@ -198,6 +203,13 @@ export function confirmMfaTotp(code: string) {
   return apiRequest<{ backupCodes: string[] }>('/auth/mfa/confirm', {
     method: 'POST',
     body: JSON.stringify({ code }),
+  });
+}
+
+export function disableMfaTotp(payload: { code: string; currentPassword?: string | null }) {
+  return apiRequest<{ mfaEnabled: boolean }>('/auth/mfa/disable', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
 
@@ -360,6 +372,12 @@ export function resubmitSinpeProof(orderId: string, proofFile: File, sinpeRef?: 
       body: form,
     }
   );
+}
+
+export function cancelMyOrder(orderId: string) {
+  return apiRequest<{ order: OrderDto }>(`/me/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+  });
 }
 
 export function listMyQuotes() {

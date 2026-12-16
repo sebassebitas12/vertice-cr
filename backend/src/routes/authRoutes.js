@@ -4,6 +4,7 @@ const authController = require('../controllers/authController');
 const { authRateLimiter } = require('../middlewares/rateLimiters');
 const { csrfProtection } = require('../middlewares/csrfMiddleware');
 const { validateBody } = require('../middlewares/validateMiddleware');
+const { moderationGuard } = require('../middlewares/moderationGuard');
 const {
   authenticate,
   optionalAuthenticate,
@@ -21,6 +22,7 @@ const registerSchema = z.object({
     .regex(/^[0-9]{8}$/, 'El teléfono CR debe tener 8 dígitos')
     .optional()
     .nullable(),
+  policyVersion: z.literal(require('../services/legalService').VERSION),
   acceptPrivacy: z.literal(true),
   acceptTerms: z.literal(true),
   withMfaIntent: z.boolean().optional().default(false),
@@ -38,6 +40,11 @@ const mfaVerifySchema = z.object({
 
 const mfaConfirmSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Código TOTP de 6 dígitos requerido'),
+});
+
+const mfaDisableSchema = z.object({
+  code: z.string().trim().min(6).max(20),
+  currentPassword: z.string().max(128).optional().nullable(),
 });
 
 const resetRequestSchema = z.object({
@@ -59,6 +66,7 @@ const setPasswordSchema = z.object({
 });
 
 router.get('/csrf', authController.getCsrf);
+router.post('/google/start', authRateLimiter, csrfProtection, authController.googleStart);
 router.get('/google/start', authController.googleStart);
 router.get('/google/callback', authController.googleCallback);
 router.get('/me', authenticate, authController.getMe);
@@ -68,6 +76,7 @@ router.post(
   '/register',
   authRateLimiter,
   csrfProtection,
+  moderationGuard(['fullName']),
   validateBody(registerSchema),
   authController.register
 );
@@ -92,6 +101,14 @@ router.post(
   authenticate,
   validateBody(mfaConfirmSchema),
   authController.confirmMfa
+);
+router.post(
+  '/mfa/disable',
+  authRateLimiter,
+  csrfProtection,
+  authenticate,
+  validateBody(mfaDisableSchema),
+  authController.disableMfa
 );
 router.post('/refresh', csrfProtection, authController.refresh);
 router.post(

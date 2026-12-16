@@ -17,11 +17,15 @@ async function postAdvisor(req, res, next) {
 
 async function postQuoteGuide(req, res, next) {
   try {
+    if (req.body.photos?.length && req.user) {
+      await require('../services/legalService').record(req.user.id, 'VISION', 'guide', null);
+    }
     const result = await aiQuoteGuideService.runQuoteGuide({
       description: req.body.description,
       photosCount: req.body.photosCount || (req.body.photos ? req.body.photos.length : 0),
       hasModel3d: Boolean(req.body.hasModel3d),
       modelFileName: req.body.modelFileName || null,
+      modelFileNames: Array.isArray(req.body.modelFileNames) ? req.body.modelFileNames : [],
       photos: Array.isArray(req.body.photos) ? req.body.photos : [],
       user: req.user || null,
       sessionId: req.ip || null,

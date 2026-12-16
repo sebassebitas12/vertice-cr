@@ -153,6 +153,7 @@ export default function PayPalEmbeddedGateway({
 
     const handleCreateOrder = async (): Promise<string> => {
       setFeedbackError(null);
+      setGatewayState((prev) => (prev === 'cancelled' || prev === 'error' ? 'ready' : prev));
       suppressNextGatewayErrorRef.current = false;
       try {
         const created = await onCreateRef.current();
@@ -185,7 +186,18 @@ export default function PayPalEmbeddedGateway({
         return;
       }
       setFeedbackError(null);
-      await onApproveRef.current(created.orderId, ppId);
+      try {
+        await onApproveRef.current(created.orderId, ppId);
+      } catch (err) {
+        if (active) {
+          setFeedbackError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Hubo un problema al capturar tu pago en PayPal. Revisá Mis pedidos o intentá de nuevo.'
+          );
+          setGatewayState('error');
+        }
+      }
     };
 
     loadPayPalBrowserScript(clientId.trim(), currency)
@@ -243,29 +255,6 @@ export default function PayPalEmbeddedGateway({
           if (cardFields.isEligible()) {
             cardFieldsRef.current = cardFields;
             if (active) setCardEligible(true);
-            window.setTimeout(() => {
-              if (!active) return;
-              if (nameRef.current) {
-                nameRef.current.innerHTML = '';
-                void cardFields
-                  .NameField({ placeholder: 'Nombre en la tarjeta' })
-                  .render(nameRef.current);
-              }
-              if (numberRef.current) {
-                numberRef.current.innerHTML = '';
-                void cardFields
-                  .NumberField({ placeholder: 'Número de tarjeta' })
-                  .render(numberRef.current);
-              }
-              if (expiryRef.current) {
-                expiryRef.current.innerHTML = '';
-                void cardFields.ExpiryField({ placeholder: 'MM/AA' }).render(expiryRef.current);
-              }
-              if (cvvRef.current) {
-                cvvRef.current.innerHTML = '';
-                void cardFields.CVVField({ placeholder: 'CVV' }).render(cvvRef.current);
-              }
-            }, 60);
           }
         }
 
@@ -284,6 +273,27 @@ export default function PayPalEmbeddedGateway({
       }
     };
   }, [clientId, currency, reloadSeq]);
+
+  useEffect(() => {
+    if (!cardEligible || !cardFieldsRef.current) return;
+    const cardFields = cardFieldsRef.current;
+    if (nameRef.current) {
+      nameRef.current.innerHTML = '';
+      void cardFields.NameField({ placeholder: 'Nombre en la tarjeta' }).render(nameRef.current);
+    }
+    if (numberRef.current) {
+      numberRef.current.innerHTML = '';
+      void cardFields.NumberField({ placeholder: 'Número de tarjeta' }).render(numberRef.current);
+    }
+    if (expiryRef.current) {
+      expiryRef.current.innerHTML = '';
+      void cardFields.ExpiryField({ placeholder: 'MM/AA' }).render(expiryRef.current);
+    }
+    if (cvvRef.current) {
+      cvvRef.current.innerHTML = '';
+      void cardFields.CVVField({ placeholder: 'CVV' }).render(cvvRef.current);
+    }
+  }, [cardEligible]);
 
   const handleCardSubmit = async () => {
     if (!cardFieldsRef.current) return;
@@ -312,14 +322,14 @@ export default function PayPalEmbeddedGateway({
       </div>
 
       {capturing && (
-        <div className="badge-info flex items-center gap-2 rounded-xl border px-4 py-3 text-sm">
+        <div className="alert-info flex items-center gap-2 rounded-xl border px-4 py-3 text-sm">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
           <span>Procesando y confirmando tu pago...</span>
         </div>
       )}
 
       {gatewayState === 'cancelled' && (
-        <div className="badge-warn flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm">
+        <div className="alert-warn flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm">
           <span>Cancelaste el pago. Podés intentarlo de nuevo o pagar por SINPE Móvil.</span>
           <button
             type="button"
@@ -334,7 +344,7 @@ export default function PayPalEmbeddedGateway({
       {feedbackError && (
         <div
           role="alert"
-          className="badge-danger flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm"
+          className="alert-danger flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm"
         >
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />

@@ -19,6 +19,10 @@ app.disable('x-powered-by');
 
 app.use(helmetMiddleware);
 app.use(corsMiddleware);
+// Las fotos del catálogo/insumos con IA viajan en base64 (hasta 5 fotos redimensionadas en el navegador).
+// Este parser se aplica solo a esas dos rutas; el resto conserva el límite de 1 MB.
+app.use('/api/v1/admin/products/ai-draft', express.json({ limit: '15mb' }));
+app.use('/api/v1/admin/supplies/ai-draft', express.json({ limit: '15mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(cookieParser());
@@ -40,9 +44,16 @@ if (fs.existsSync(FRONTEND_INDEX_HTML)) {
     })
   );
 
-  app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(FRONTEND_INDEX_HTML);
+  app.get(/^\/assets(?:\/|$)/, (_req, res) => {
+    res.status(404).type('text/plain').send('Asset not found');
+  });
+
+  app.get(/^(?!\/api(?:\/|$)).*/, (req, res, next) => {
+    if (/\.[a-z0-9]{2,8}$/i.test(req.path) && !req.path.endsWith('.html')) {
+      return next();
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.sendFile(FRONTEND_INDEX_HTML);
   });
 }
 

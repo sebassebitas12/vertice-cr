@@ -33,6 +33,11 @@ export function resetAuthClientState() {
   csrfCached = readCookie('vc_csrf');
 }
 
+export function clearAuthClientState() {
+  csrfCached = null;
+  guestRefreshFailed = false;
+}
+
 export async function ensureCsrfToken(forceRefresh = false): Promise<string | null> {
   if (!forceRefresh) {
     const fromCookie = readCookie('vc_csrf');
@@ -40,7 +45,6 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string | nu
       csrfCached = fromCookie;
       return fromCookie;
     }
-    if (csrfCached) return csrfCached;
   }
 
   const res = await fetch('/api/v1/auth/csrf', {
@@ -127,7 +131,7 @@ function shouldSkipAutoRefresh(path: string): boolean {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit = {},
+  options: RequestInit & { timeoutMs?: number } = {},
   internal = { retriedAuth: false, retriedCsrf: false }
 ): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
@@ -144,7 +148,7 @@ export async function apiRequest<T>(
     }
   }
 
-  const timeoutMs = path.startsWith('/ai/') ? 24000 : 12000;
+  const { timeoutMs = path.startsWith('/ai/') ? 24000 : 12000, ...requestOptions } = options;
   const maxAttempts = path.startsWith('/ai/') ? 2 : 1;
 
   let response: Response | null = null;
@@ -153,7 +157,7 @@ export async function apiRequest<T>(
     const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
       response = await fetch(`/api/v1${path}`, {
-        ...options,
+        ...requestOptions,
         method,
         headers,
         credentials: 'include',
@@ -246,6 +250,10 @@ export async function apiRequest<T>(
     path.startsWith('/auth/mfa/verify')
   ) {
     resetAuthClientState();
+  }
+
+  if (path.startsWith('/auth/logout')) {
+    clearAuthClientState();
   }
 
   if (response.status === 204) {

@@ -5,6 +5,7 @@
     "dockerfilePath": "Dockerfile"
   },
   "deploy": {
+    "preDeployCommand": ["npm --prefix backend run db:migrate"],
     "startCommand": "node backend/src/server.js",
     "healthcheckPath": "/api/v1/health",
     "healthcheckTimeout": 60,

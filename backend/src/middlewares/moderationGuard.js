@@ -141,6 +141,16 @@ function moderationGuard(fieldNames = ['questionText', 'comment', 'description',
           metadata: { reason: check.reason, route: req.originalUrl },
         });
 
+        const { dispatchDanteSecurityAlertAsync } = require('../services/aiGuardService');
+        dispatchDanteSecurityAlertAsync({
+          eventName: 'PROMPT_INJECTION_BLOCKED',
+          actorEmail: req.user?.email || `Rol ${userRole}`,
+          ip: req.ip || 'unknown',
+          route: req.originalUrl,
+          detail: `Contenido bloqueado por Dante (${check.reason}) en ${req.originalUrl}`,
+          extra: { reason: check.reason, userRole },
+        });
+
         return next(
           new AppError(
             NEUTRAL_REJECTION_MESSAGE,

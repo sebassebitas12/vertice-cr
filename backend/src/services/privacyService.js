@@ -1,8 +1,10 @@
+const cleanup = require('./privacyCleanup');
 const bcrypt = require('bcrypt');
 const {
   sequelize,
   User,
   Role,
+  PasswordResetToken,
   UserAddress,
   UserPasskey,
   MfaBackupCode,
@@ -93,6 +95,7 @@ async function exportMyData({ userId, ip = null }) {
     legalBasis: 'Ley N.° 8968 de Costa Rica (Derechos ARCO)',
     profile: user.toJSON(),
     addresses: addresses.map((a) => a.toJSON()),
+    claims: await require('../models/CustomerClaim').findAll({ where: { user_id: userId } }),
     legalConsents: consents.map((c) => c.toJSON()),
     orders: orders.map((o) => o.toJSON()),
     quoteRequests: quoteRequests.map((q) => q.toJSON()),
@@ -116,7 +119,7 @@ async function requestAccountDeletion({
     );
   }
 
-  return sequelize.transaction(async (transaction) => {
+  const { deletionRecord, originalEmail, originalName } = await sequelize.transaction(async (transaction) => {
     const user = await User.findByPk(userId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -148,15 +151,18 @@ async function requestAccountDeletion({
     const deletionRecord = await AccountDeletionRequest.create(
       {
         user_id: user.id,
-        status: 'COMPLETED',
+        status: 'REQUESTED',
         confirmed_at: now,
-        completed_at: now,
-        legal_note:
-          'Perfil anonimizado según Ley N.° 8968. Registros de pedidos y comprobantes fiscales se conservan disociados por obligación tributaria CR.',
+        cleanup_requested: true,
+        legal_note: cleanup.pendingNote,
       },
       { transaction }
     );
 
+    await LegalConsent.update({ revoked_at: now }, {
+      where: { user_id: user.id, doc_type: ['MARKETING','PHOTO_3D'], revoked_at: null }, transaction,
+    });
+    await PasswordResetToken.destroy({ where: { user_id: user.id }, transaction });
     await UserAddress.destroy({ where: { user_id: user.id }, transaction });
     await UserPasskey.destroy({ where: { user_id: user.id }, transaction });
     await MfaBackupCode.destroy({ where: { user_id: user.id }, transaction });
@@ -165,11 +171,15 @@ async function requestAccountDeletion({
       { where: { user_id: user.id, revoked_at: null }, transaction }
     );
 
+    const originalEmail = user.email;
+    const originalName = user.full_name;
+
     await user.update(
       {
         full_name: 'Usuario Anonimizado',
         email: `anon-${user.id}@deleted.verticecr.app`,
         phone_cr: null,
+        email_verified: false,
         password_hash: null,
         oauth_sub: null,
         mfa_enabled: false,
@@ -187,18 +197,25 @@ async function requestAccountDeletion({
       actorId: user.id,
       actorRole: 'cliente',
       ip,
-      afterData: { status: 'COMPLETED', anonymizedAt: now.toISOString() },
+      afterData: { status: 'REQUESTED', anonymizedAt: now.toISOString() },
       transaction,
     });
 
-    return {
-      ok: true,
-      deletionRequestId: deletionRecord.id,
-      status: deletionRecord.status,
-      completedAt: deletionRecord.completed_at,
-      legalNote: deletionRecord.legal_note,
-    };
+    return { deletionRecord, originalEmail, originalName };
   });
+
+  // Ninguna baja se comunica ni se borra del almacenamiento antes del commit.
+  const result = await cleanup.attemptDeletion(deletionRecord.id) || deletionRecord;
+  if (originalEmail && !originalEmail.endsWith('@deleted.verticecr.app')) {
+    const { sendAccountDeletionEmail } = require('./mailService');
+    sendAccountDeletionEmail({
+      to: originalEmail, fullName: originalName, legalNote: result.legal_note,
+    }).catch(() => console.warn('No se pudo confirmar el correo de baja.', result.id));
+  }
+  return {
+    ok: true, deletionRequestId: result.id, status: result.status,
+    completedAt: result.completed_at, legalNote: result.legal_note,
+  };
 }
 
 module.exports = {

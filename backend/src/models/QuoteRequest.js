@@ -19,6 +19,7 @@ const QuoteRequest = sequelize.define(
       type: DataTypes.UUID,
       allowNull: false,
     },
+    submission_key: { type: DataTypes.UUID, allowNull: true },
     base_product_id: {
       type: DataTypes.UUID,
       allowNull: true,

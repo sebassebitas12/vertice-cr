@@ -48,4 +48,33 @@ const aiAdvisorRateLimiter = rateLimit({
   },
 });
 
-module.exports = { authRateLimiter, apiRateLimiter, aiAdvisorRateLimiter };
+const couponRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isTest ? 300 : 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'COUPON_RATE_LIMIT_EXCEEDED',
+      message: 'Demasiados intentos con cupones. Esperá unos minutos e intentá de nuevo.',
+    },
+  },
+});
+
+const campaignImageRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isTest ? 100 : 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: { code: 'CAMPAIGN_IMAGE_RATE_LIMIT', message: 'Alcanzaste el límite de imágenes. Esperá unos minutos.' },
+  },
+});
+
+module.exports = {
+  campaignImageRateLimiter,
+  authRateLimiter,
+  apiRateLimiter,
+  aiAdvisorRateLimiter,
+  couponRateLimiter,
+};

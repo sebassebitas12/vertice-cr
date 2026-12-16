@@ -35,6 +35,7 @@ const EXPECTED_MODELS = [
   'Campaign',
   'AiAgentLog',
   'N8nWebhookLog',
+  'CustomerClaim',
   'LegalConsent',
   'AccountDeletionRequest',
   'WorkshopSetting',
@@ -49,9 +50,9 @@ describe('Base de datos y modelos Sequelize 3FN (Supabase)', () => {
     await sequelize.close();
   });
 
-  test('registra los 30 modelos y sus asociaciones principales', () => {
+  test('registra los 31 modelos y sus asociaciones principales', () => {
     const registered = Object.keys(sequelize.models);
-    expect(registered.length).toBe(30);
+    expect(registered.length).toBe(31);
     for (const modelName of EXPECTED_MODELS) {
       expect(registered).toContain(modelName);
     }

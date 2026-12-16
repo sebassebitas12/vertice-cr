@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/database');
+const { ALL_ALLOWED_POLYMERS } = require('../constants/polymers');
 
 const Product3D = sequelize.define(
   'Product3D',
@@ -38,7 +39,7 @@ const Product3D = sequelize.define(
     default_polymer: {
       type: DataTypes.TEXT,
       allowNull: false,
-      validate: { isIn: [['PLA', 'PLA+', 'PETG', 'ABS', 'ASA', 'TPU', 'RESINA']] },
+      validate: { isIn: [ALL_ALLOWED_POLYMERS] },
     },
     base_price_crc: {
       type: DataTypes.DECIMAL(12, 2),

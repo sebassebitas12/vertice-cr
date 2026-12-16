@@ -99,7 +99,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         fullName: 'Prueba Corta',
         email: testEmail,
         password: 'Corta12345',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(shortPwdRes.status).toBe(400);
@@ -113,7 +113,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         email: testEmail,
         password: testPassword,
         phoneCr: '88997766',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
 
@@ -294,7 +294,7 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
         fullName: 'Usuario Fuerza Bruta',
         email: bruteEmail,
         password: testPassword,
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
     expect(regRes.status).toBe(201);
@@ -362,7 +362,11 @@ describe('Auth, CSRF, JWT HttpOnly, MFA TOTP, RBAC y ABAC', () => {
   });
 
   test('Google OAuth PKCE start genera state y code_challenge S256', async () => {
+    const env = require('../src/config/env');
+    if (!env.googleClientId) jest.replaceProperty(env, 'googleClientId', 'pkce-test');
+    if (!env.googleClientSecret) jest.replaceProperty(env, 'googleClientSecret', 'pkce-test-only');
     const res = await request(app).get('/api/v1/auth/google/start?mode=json');
+    jest.restoreAllMocks();
     expect(res.status).toBe(200);
     expect(res.body.authUrl).toContain('https://accounts.google.com/o/oauth2/v2/auth');
     expect(res.body.authUrl).toContain('code_challenge_method=S256');

@@ -66,6 +66,16 @@ const cookieSecure =
       : nodeEnv === 'production';
 
 module.exports = {
+  publicLegal: {
+    name: process.env.PUBLIC_LEGAL_NAME?.trim(),
+    identification: process.env.PUBLIC_LEGAL_ID?.trim(),
+    address: process.env.PUBLIC_LEGAL_ADDRESS?.trim(),
+    email: process.env.PUBLIC_LEGAL_EMAIL?.trim(),
+    phone: process.env.PUBLIC_LEGAL_PHONE?.trim(),
+    pickupTime: process.env.PUBLIC_LEGAL_PICKUP_TIME?.trim(),
+    shippingTime: process.env.PUBLIC_LEGAL_SHIPPING_TIME?.trim(),
+    responseTime: process.env.PUBLIC_LEGAL_RESPONSE_TIME?.trim(),
+  },
   nodeEnv,
   isTest,
   port,
@@ -89,12 +99,28 @@ module.exports = {
     process.env.GOOGLE_REDIRECT_URI ||
     'http://localhost:4000/api/v1/auth/google/callback',
   deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
-  deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
+  deepseekModel: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+  campaignImageModel: (process.env.CAMPAIGN_IMAGE_MODEL || '').trim(),
+  campaignImageWorkerUrl: (process.env.CAMPAIGN_IMAGE_WORKER_URL || '').trim().replace(/\/+$/, ''),
+  campaignImageWorkerToken: process.env.CAMPAIGN_IMAGE_WORKER_TOKEN || '',
+  campaignImageInputTileUsd: Number(process.env.CAMPAIGN_IMAGE_INPUT_TILE_USD || 0),
+  campaignImageOutputTileUsd: Number(process.env.CAMPAIGN_IMAGE_OUTPUT_TILE_USD || 0),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  huggingFaceToken: process.env.HUGGINGFACE_TOKEN || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
   myMiniFactoryApiKey: process.env.MYMINIFACTORY_API_KEY || '',
   aiAdvisorMonthlyBudgetUsd: Number(
     process.env.AI_ADVISOR_MONTHLY_BUDGET_USD || 15
   ),
+  n8nBaseUrl: (process.env.N8N_BASE_URL || '').trim().replace(/\/+$/, ''),
+  n8nWebhookSecret:
+    (process.env.N8N_WEBHOOK_SECRET || '').trim() ||
+    crypto
+      .createHmac('sha256', jwtRefreshSecret)
+      .update('vertice-cr-n8n-webhook')
+      .digest('hex'),
+  n8nWf01Url: (process.env.N8N_WF01_URL || '').trim(),
+  n8nWf02Url: (process.env.N8N_WF02_URL || '').trim(),
+  n8nWf03Url: (process.env.N8N_WF03_URL || '').trim(),
   cookieSecure,
 };

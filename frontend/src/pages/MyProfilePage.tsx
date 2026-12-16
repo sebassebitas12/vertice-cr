@@ -1,9 +1,12 @@
+import { Claims, ConsentCenter } from '../components/LegalControls';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   LogOut,
@@ -23,6 +26,7 @@ import {
   confirmMfaTotp,
   createMyAddress,
   deleteMyAddress,
+  disableMfaTotp,
   fetchCrGeo,
   fetchMyProfileDetail,
   listActiveSessions,
@@ -41,6 +45,21 @@ import {
 import { ApiError } from '../api/client';
 
 type ProfileTab = 'personal' | 'addresses' | 'security' | 'privacy';
+
+const HASH_TO_TAB: Record<string, ProfileTab> = {
+  '#datos': 'personal',
+  '#direcciones': 'addresses',
+  '#seguridad': 'security',
+  '#privacidad': 'privacy',
+};
+
+function normalizePhoneCrInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length > 8 && digits.startsWith('506')) {
+    return digits.slice(3, 11);
+  }
+  return digits.slice(0, 8);
+}
 
 function formatDeviceName(ua?: string | null): string {
   const raw = String(ua || '').trim();
@@ -91,10 +110,13 @@ function getInitials(name?: string | null): string {
 }
 
 export default function MyProfilePage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { user, loading: authLoading, refreshUser, signOut } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>('personal');
+  const [activeTab, setActiveTab] = useState<ProfileTab>(
+    () => HASH_TO_TAB[location.hash.toLowerCase()] || 'personal'
+  );
 
   const [fullName, setFullName] = useState('');
   const [phoneCr, setPhoneCr] = useState('');
@@ -134,15 +156,33 @@ export default function MyProfilePage() {
   const [mfaSetup, setMfaSetup] = useState<{ qrDataUrl: string; manualKey: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [showDisableMfa, setShowDisableMfa] = useState(false);
+  const [disableMfaCode, setDisableMfaCode] = useState('');
+  const [disableMfaPassword, setDisableMfaPassword] = useState('');
+  const [showDisableMfaPw, setShowDisableMfaPw] = useState(false);
+
+  // Confirmaciones de acciones destructivas
+  const [confirmDeleteAddrId, setConfirmDeleteAddrId] = useState<string | null>(null);
+  const [confirmRevokeOthers, setConfirmRevokeOthers] = useState(false);
 
   // Contraseña
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
 
   // Eliminación de cuenta
   const [showDeleteBox, setShowDeleteBox] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [showDeletePw, setShowDeletePw] = useState(false);
+
+  useEffect(() => {
+    const mapped = HASH_TO_TAB[location.hash.toLowerCase()];
+    if (mapped) {
+      setActiveTab(mapped);
+    }
+  }, [location.hash]);
 
   useEffect(() => {
     const prev = document.title;
@@ -218,6 +258,7 @@ export default function MyProfilePage() {
     setAddrDistrict('Desamparados');
     setAddrDetails('');
     setAddrPostal('');
+    setAddrFieldErrors({});
     setShowAddrForm(true);
   };
 
@@ -232,6 +273,7 @@ export default function MyProfilePage() {
     setAddrDistrict(a.district);
     setAddrDetails(a.addressDetails);
     setAddrPostal(a.postalCode || '');
+    setAddrFieldErrors({});
     setShowAddrForm(true);
   };
 
@@ -268,8 +310,8 @@ export default function MyProfilePage() {
     if (!/^[0-9]{8}$/.test(addrPhone.trim())) {
       nextErrs.phone = 'Ingresá un teléfono CR de 8 dígitos.';
     }
-    if (addrDetails.trim().length < 10) {
-      nextErrs.details = 'Las señas exactas deben tener al menos 10 caracteres.';
+    if (addrDetails.trim().length < 5) {
+      nextErrs.details = 'Las señas exactas deben tener al menos 5 caracteres.';
     }
     setAddrFieldErrors(nextErrs);
     if (Object.keys(nextErrs).length > 0) {
@@ -328,6 +370,7 @@ export default function MyProfilePage() {
     setBusy(true);
     try {
       await deleteMyAddress(id);
+      setConfirmDeleteAddrId(null);
       setNotice('Dirección eliminada.');
       await loadAll();
     } catch (err) {
@@ -367,6 +410,37 @@ export default function MyProfilePage() {
       setNotice('Verificación en dos pasos activada. Guardá tus códigos de recuperación.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'El código de 6 dígitos no es válido.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDisableMfa = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (!disableMfaCode.trim()) {
+      setError('Ingresá tu código de 6 dígitos o uno de tus códigos de respaldo.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await disableMfaTotp({
+        code: disableMfaCode.trim(),
+        currentPassword: authProvider === 'LOCAL' ? disableMfaPassword : null,
+      });
+      setMfaEnabled(false);
+      setBackupCodes(null);
+      setShowDisableMfa(false);
+      setDisableMfaCode('');
+      setDisableMfaPassword('');
+      setShowDisableMfaPw(false);
+      await refreshUser();
+      setNotice('Verificación en dos pasos desactivada en tu cuenta.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'No pudimos desactivar la verificación en dos pasos.'
+      );
     } finally {
       setBusy(false);
     }
@@ -415,6 +489,7 @@ export default function MyProfilePage() {
     setBusy(true);
     try {
       await revokeOtherSessions();
+      setConfirmRevokeOthers(false);
       setNotice('Cerramos tu cuenta en los demás dispositivos.');
       await loadAll();
     } catch (err) {
@@ -469,7 +544,7 @@ export default function MyProfilePage() {
             acceso y privacidad.
           </p>
           <Link
-            to="/acceso?next=/mi-perfil"
+            to={`/acceso?next=${encodeURIComponent(location.pathname + location.hash)}`}
             className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
           >
             Iniciar sesión
@@ -527,14 +602,14 @@ export default function MyProfilePage() {
           className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] sm:self-auto cursor-pointer"
         >
           <LogOut className="h-3.5 w-3.5" />
-          Cerrar acceso
+          Cerrar sesión
         </button>
       </header>
 
       {error && (
         <div
           role="alert"
-          className="badge-danger mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
+          className="alert-danger mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
@@ -543,7 +618,7 @@ export default function MyProfilePage() {
       {notice && (
         <div
           role="status"
-          className="badge-success mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
+          className="alert-success mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{notice}</span>
@@ -643,7 +718,7 @@ export default function MyProfilePage() {
 
             <nav
               aria-label="Secciones de mi cuenta"
-              className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-1.5"
+              className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-1.5 sm:grid-cols-4"
             >
               {navItems.map((item) => {
                 const active = activeTab === item.id;
@@ -712,10 +787,10 @@ export default function MyProfilePage() {
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={8}
+                        maxLength={16}
                         value={phoneCr}
-                        onChange={(e) => setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                        placeholder="88452190"
+                        onChange={(e) => setPhoneCr(normalizePhoneCrInput(e.target.value))}
+                        placeholder="00000000"
                         className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                       />
                     </div>
@@ -837,14 +912,34 @@ export default function MyProfilePage() {
                               Hacer principal
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteAddress(a.id)}
-                            className="ml-auto inline-flex items-center gap-1 font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Quitar
-                          </button>
+                          {confirmDeleteAddrId === a.id ? (
+                            <div className="ml-auto inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleDeleteAddress(a.id)}
+                                className="rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteAddrId(null)}
+                                className="text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAddrId(a.id)}
+                              className="ml-auto inline-flex items-center gap-1 font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Quitar
+                            </button>
+                          )}
                         </div>
                       </article>
                     ))}
@@ -920,15 +1015,16 @@ export default function MyProfilePage() {
                         </label>
                         <input
                           type="tel"
+                          inputMode="numeric"
                           required
-                          maxLength={8}
+                          maxLength={16}
                           aria-invalid={Boolean(addrFieldErrors.phone)}
                           value={addrPhone}
                           onChange={(e) => {
-                            setAddrPhone(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            setAddrPhone(normalizePhoneCrInput(e.target.value));
                             if (addrFieldErrors.phone) setAddrFieldErrors((p) => ({ ...p, phone: undefined }));
                           }}
-                          placeholder="88452190"
+                          placeholder="00000000"
                           className={`w-full rounded-xl border bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none ${
                             addrFieldErrors.phone
                               ? 'border-red-500 ring-1 ring-red-500/40'
@@ -996,13 +1092,13 @@ export default function MyProfilePage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="sm:col-span-3">
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Señas exactas (mín. 10 caracteres){' '}
+                          Señas exactas (mín. 5 caracteres){' '}
                           <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
                           type="text"
                           required
-                          minLength={10}
+                          minLength={5}
                           aria-invalid={Boolean(addrFieldErrors.details)}
                           value={addrDetails}
                           onChange={(e) => {
@@ -1045,7 +1141,10 @@ export default function MyProfilePage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowAddrForm(false)}
+                        onClick={() => {
+                          setShowAddrForm(false);
+                          setAddrFieldErrors({});
+                        }}
                         className="rounded-xl border border-[var(--hairline)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                       >
                         Cancelar
@@ -1150,12 +1249,105 @@ export default function MyProfilePage() {
                     </form>
                   )}
 
+                  {mfaEnabled && !mfaSetup && (
+                    <div className="space-y-3">
+                      {!showDisableMfa ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setShowDisableMfa(true);
+                            setError(null);
+                          }}
+                          className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-600 dark:text-red-400 transition hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
+                        >
+                          Desactivar verificación en dos pasos
+                        </button>
+                      ) : (
+                        <form
+                          onSubmit={handleDisableMfa}
+                          className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3"
+                        >
+                          <p className="text-xs text-[var(--text-secondary)]">
+                            Para desactivar la verificación en dos pasos, confirmá tu identidad con
+                            un código temporal de 6 dígitos (o un código de respaldo)
+                            {authProvider === 'LOCAL' ? ' y tu contraseña actual' : ''}.
+                          </p>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {authProvider === 'LOCAL' && (
+                              <div className="relative">
+                                <input
+                                  type={showDisableMfaPw ? 'text' : 'password'}
+                                  required
+                                  value={disableMfaPassword}
+                                  onChange={(e) => setDisableMfaPassword(e.target.value)}
+                                  placeholder="Tu contraseña actual"
+                                  className="w-full rounded-xl border border-red-500/30 bg-[var(--bg-surface)] px-3.5 py-2 pr-10 text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowDisableMfaPw((v) => !v)}
+                                  aria-label={
+                                    showDisableMfaPw ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                                  }
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  {showDisableMfaPw ? (
+                                    <EyeOff className="h-4 w-4" />
+                                  ) : (
+                                    <Eye className="h-4 w-4" />
+                                  )}
+                                </button>
+                              </div>
+                            )}
+                            <input
+                              type="text"
+                              required
+                              maxLength={12}
+                              value={disableMfaCode}
+                              onChange={(e) =>
+                                setDisableMfaCode(e.target.value.toUpperCase().replace(/[^0-9A-F-]/g, ''))
+                              }
+                              placeholder="Código de 6 dígitos o respaldo"
+                              className="w-full rounded-xl border border-red-500/30 bg-[var(--bg-surface)] px-3.5 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="submit"
+                              disabled={busy || !disableMfaCode.trim()}
+                              className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              {busy ? 'Desactivando...' : 'Confirmar desactivación'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowDisableMfa(false);
+                                setDisableMfaCode('');
+                                setDisableMfaPassword('');
+                                setShowDisableMfaPw(false);
+                              }}
+                              className="rounded-xl border border-[var(--hairline)] px-3.5 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
                   {backupCodes && backupCodes.length > 0 && (
-                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-2">
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        Códigos de recuperación (guardalos en un lugar seguro; cada uno sirve una
-                        vez):
-                      </p>
+                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-[var(--text-primary)]">
+                          Códigos de emergencia (respaldo)
+                        </p>
+                        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                          Para iniciar sesión normalmente (con correo o con Google) usarás el código temporal de <strong>6 dígitos</strong> de tu app (Google Authenticator / Authy). Estos 8 códigos <strong>no</strong> se piden cada vez: son solo de emergencia por si perdés o cambiás el celular (cada uno sirve una sola vez).
+                        </p>
+                      </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {backupCodes.map((c) => (
                           <span
@@ -1165,6 +1357,41 @@ export default function MyProfilePage() {
                             {c}
                           </span>
                         ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(backupCodes.join('\n')).catch(() => {});
+                            setNotice('Códigos de respaldo copiados al portapapeles.');
+                          }}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Copiar códigos
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const blob = new Blob(
+                              [
+                                'Vértice CR · Códigos de emergencia (Verificación en dos pasos)\n',
+                                'Guardá este archivo en un lugar seguro. Cada código sirve una única vez.\n\n',
+                                backupCodes.join('\n'),
+                                '\n',
+                              ],
+                              { type: 'text/plain;charset=utf-8' }
+                            );
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'vertice-cr-codigos-respaldo-2fa.txt';
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
+                        >
+                          Descargar .txt
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1192,25 +1419,45 @@ export default function MyProfilePage() {
                           <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                             Contraseña actual
                           </label>
-                          <input
-                            type="password"
-                            required
-                            value={currentPassword}
-                            onChange={(e) => setCurrentPassword(e.target.value)}
-                            className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                          />
+                          <div className="relative">
+                            <input
+                              type={showCurrentPw ? 'text' : 'password'}
+                              required
+                              value={currentPassword}
+                              onChange={(e) => setCurrentPassword(e.target.value)}
+                              className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowCurrentPw((v) => !v)}
+                              aria-label={showCurrentPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              {showCurrentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                          </div>
                         </div>
                         <div>
                           <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                             Contraseña nueva
                           </label>
-                          <input
-                            type="password"
-                            required
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                          />
+                          <div className="relative">
+                            <input
+                              type={showNewPw ? 'text' : 'password'}
+                              required
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
+                              className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewPw((v) => !v)}
+                              aria-label={showNewPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -1247,14 +1494,24 @@ export default function MyProfilePage() {
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                           Contraseña nueva
                         </label>
-                        <input
-                          type="password"
-                          required
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
-                          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showNewPw ? 'text' : 'password'}
+                            required
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
+                            className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-10 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPw((v) => !v)}
+                            aria-label={showNewPw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
                       </div>
 
                       {newPassword.length > 0 && <PasswordStrength password={newPassword} />}
@@ -1287,14 +1544,39 @@ export default function MyProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleRevokeOthers}
-                      className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 cursor-pointer"
-                    >
-                      Cerrar otros dispositivos
-                    </button>
+                    {confirmRevokeOthers ? (
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRevokeOthers()}
+                          className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          Sí, cerrar los demás
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRevokeOthers(false)}
+                          className="rounded-xl border border-[var(--hairline)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || sessions.length <= 1}
+                        title={
+                          sessions.length <= 1
+                            ? 'Solo tenés este dispositivo conectado actualmente'
+                            : 'Cerrar sesión en el resto de tus dispositivos'
+                        }
+                        onClick={() => setConfirmRevokeOthers(true)}
+                        className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Cerrar otros dispositivos
+                      </button>
+                    )}
                   </div>
 
                   {sessions.length > 0 && (
@@ -1328,6 +1610,7 @@ export default function MyProfilePage() {
             {/* 4. PRIVACIDAD */}
             {activeTab === 'privacy' && (
               <section className="matte-card rounded-2xl p-6 space-y-5">
+<ConsentCenter profile /><Claims />
                 <div className="border-b border-[var(--hairline)] pb-4">
                   <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
                     Privacidad y control de tus datos
@@ -1364,13 +1647,21 @@ export default function MyProfilePage() {
                           Eliminar mi cuenta
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          Borra tus datos personales y direcciones de forma permanente. Solo se
-                          conservan los comprobantes requeridos por ley fiscal en Costa Rica.
+                          Perdés el acceso y se borran tus direcciones guardadas. Limpiamos las fotos, modelos y vistas 3D de cotizaciones cerradas. Si hay pedidos o reclamos abiertos, la limpieza espera a que se resuelvan.
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setShowDeleteBox((prev) => !prev)}
+                        onClick={() => {
+                          setShowDeleteBox((prev) => {
+                            if (prev) {
+                              setDeleteConfirmText('');
+                              setDeletePassword('');
+                              setShowDeletePw(false);
+                            }
+                            return !prev;
+                          });
+                        }}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400 transition hover:bg-red-500/20 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1381,10 +1672,10 @@ export default function MyProfilePage() {
                     {showDeleteBox && (
                       <form
                         onSubmit={handleDeleteAccount}
-                        className="space-y-3 border-t border-red-500/20 pt-4"
+                        className="space-y-3 border-t border-red-500/20 pt-4 [&_button]:scroll-mb-24"
                       >
                         <p className="text-xs text-[var(--text-secondary)]">
-                          Esta acción no se puede deshacer. Escribí{' '}
+                          Esta acción no se puede deshacer. Descargá primero lo que necesités. La baja no cancela pedidos ni solicitudes abiertas. Los comprobantes y el historial se revisan por separado. Escribí{' '}
                           <strong className="text-[var(--text-primary)]">ELIMINAR</strong> para
                           confirmar.
                         </p>
@@ -1394,30 +1685,47 @@ export default function MyProfilePage() {
                             required
                             value={deleteConfirmText}
                             onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            aria-label="Escribí ELIMINAR para confirmar la baja"
                             placeholder="Escribí ELIMINAR"
                             className="rounded-xl border border-red-500/35 bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
                           />
                           {authProvider === 'LOCAL' && (
-                            <input
-                              type="password"
-                              value={deletePassword}
-                              onChange={(e) => setDeletePassword(e.target.value)}
-                              placeholder="Tu contraseña actual"
-                              className="rounded-xl border border-red-500/35 bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
-                            />
+                            <div className="relative">
+                              <input
+                                type={showDeletePw ? 'text' : 'password'}
+                                required autoComplete="current-password" aria-label="Contraseña actual"
+                                value={deletePassword}
+                                onChange={(e) => setDeletePassword(e.target.value)}
+                                placeholder="Tu contraseña actual"
+                                className="w-full rounded-xl border border-red-500/35 bg-[var(--bg-surface)] px-3.5 py-2.5 pr-10 text-xs text-[var(--text-primary)] focus:border-red-500 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowDeletePw((v) => !v)}
+                                aria-label={showDeletePw ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                              >
+                                {showDeletePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                              </button>
+                            </div>
                           )}
                         </div>
                         <div className="flex gap-2">
                           <button
                             type="submit"
-                            disabled={busy}
+                            disabled={busy || deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || (authProvider === 'LOCAL' && !deletePassword)}
                             className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
                           >
                             Confirmar eliminación
                           </button>
                           <button
                             type="button"
-                            onClick={() => setShowDeleteBox(false)}
+                            onClick={() => {
+                              setShowDeleteBox(false);
+                              setDeleteConfirmText('');
+                              setDeletePassword('');
+                              setShowDeletePw(false);
+                            }}
                             className="rounded-xl border border-[var(--hairline)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                           >
                             Cancelar

@@ -8,6 +8,7 @@ const {
   validateBody,
   validateUuidParam,
 } = require('../middlewares/validateMiddleware');
+const { moderationGuard } = require('../middlewares/moderationGuard');
 
 const router = express.Router();
 const uploadProof = multer({
@@ -22,7 +23,7 @@ const addressSchema = z.object({
   province: z.string().trim().min(2).max(60),
   canton: z.string().trim().min(2).max(60),
   district: z.string().trim().min(2).max(60),
-  addressDetails: z.string().trim().min(10).max(500),
+  addressDetails: z.string().trim().min(5).max(500),
   postalCode: z.string().trim().max(12).optional().nullable(),
   isDefault: z.boolean().optional(),
 });
@@ -50,11 +51,22 @@ const deletePrivacySchema = z.object({
 });
 
 router.use(authenticate);
+const legal = require('../controllers/legalController');
+const version = z.literal(require('../services/legalService').VERSION);
+router.get('/legal', legal.permissions);
+router.post('/legal', csrfProtection, validateBody(z.discriminatedUnion('action', [
+  z.object({ action: z.literal('accept'), acceptPrivacy: z.literal(true), acceptTerms: z.literal(true), policyVersion: version }),
+  z.object({ action: z.literal('marketing'), policyVersion: version }),
+  z.object({ action: z.literal('revoke'), id: z.string().uuid() }),
+])), legal.decide);
+router.get('/claims', legal.mine);
+router.post('/claims', csrfProtection, validateBody(z.object({ message: z.string().trim().min(10).max(1500) })), legal.open);
 
 // Perfil y Privacidad ARCO (Ley N.° 8968)
 router.patch(
   '/profile',
   csrfProtection,
+  moderationGuard(['fullName']),
   validateBody(updateProfileSchema),
   meController.updateProfile
 );
@@ -108,6 +120,12 @@ router.post(
   validateUuidParam('id'),
   uploadProof.single('proof'),
   meController.resubmitSinpeProof
+);
+router.post(
+  '/orders/:id/cancel',
+  csrfProtection,
+  validateUuidParam('id'),
+  meController.cancelOrder
 );
 
 // Cotizaciones del cliente

@@ -15,3 +15,17 @@ export function getInitials(fullName: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
+
+const SUPPLY_TYPE_LABELS: Record<string, string> = {
+  FILAMENTO: 'Filamento',
+  BOQUILLA: 'Boquilla',
+  CAMA_PEI: 'Cama PEI',
+  ADHESIVO: 'Adhesivo',
+  REPUESTO: 'Repuesto',
+};
+
+export function formatSupplyTypeLabel(type?: string | null): string {
+  if (!type) return 'Insumo';
+  const clean = String(type).trim().toUpperCase();
+  return SUPPLY_TYPE_LABELS[clean] || type;
+}

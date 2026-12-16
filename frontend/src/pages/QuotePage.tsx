@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { VERSION, PolicyLink } from '../components/LegalControls';
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -22,6 +31,13 @@ import CustomSelect from '../components/ui/CustomSelect';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { QuoteRequestSummary } from '../types/catalog';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import {
+  POLYMER_CATALOG,
+  normalizePolymerValue,
+} from '../constants/polymers';
+
+const QuoteModelPreview = lazyWithRetry(() => import('../components/three/QuoteModelPreview'));
 
 type StepNum = 1 | 2 | 3 | 4;
 
@@ -30,10 +46,17 @@ interface PhotoPreview {
   url: string;
 }
 
+interface ModelPreview {
+  file: File;
+  url: string;
+}
+
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_MODEL_BYTES = 25 * 1024 * 1024;
+const MAX_MODEL_FILES = 3;
 const DRAFT_KEY = 'vertice_quote_draft_v1';
+const SUBMISSION_KEY = 'vertice_quote_submission_v1';
 const EXAMPLE_PHOTO_URL =
   'https://qbmeattcovfdrosroszz.supabase.co/storage/v1/object/public/catalog-media/products/estuche-beyblade-x-3-slots/02-v2.jpg';
 
@@ -122,17 +145,26 @@ export default function QuotePage() {
   const { locale } = usePreferences();
   const isEs = locale === 'es';
 
+  const submitLock = useRef(false);
+  const submission = useRef<{ signature: string; key: string } | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const photosRef = useRef<PhotoPreview[]>([]);
+  const modelFilesRef = useRef<ModelPreview[]>([]);
   const lastAnalyzedDescRef = useRef<string>('');
 
   const initialDraft = useMemo(() => loadAndClearLoginDraft(), []);
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState<boolean>(() =>
+    Boolean(initialDraft.description && initialDraft.description.trim().length > 0)
+  );
 
   const [step, setStep] = useState<StepNum>(1);
   const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
+  const [isDraggingModels, setIsDraggingModels] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreview[]>([]);
-  const [modelFile, setModelFile] = useState<File | null>(null);
+  const [modelFiles, setModelFiles] = useState<ModelPreview[]>([]);
+  const [selectedModelUrl, setSelectedModelUrl] = useState<string | null>(null);
   const [description, setDescription] = useState(() => {
     if (baseSlug) {
       return `Quisiera una versión a medida basada en ${baseSlug.replace(/-/g, ' ')}. `;
@@ -143,17 +175,20 @@ export default function QuotePage() {
     return initialDraft.description ?? '';
   });
   const [guideAnswer, setGuideAnswer] = useState(() => initialDraft.guideAnswer ?? '');
-  const [desiredPolymer, setDesiredPolymer] = useState(() =>
-    queryPolymer && ['PLA+', 'PETG', 'ASA', 'ABS', 'TPU'].includes(queryPolymer)
-      ? queryPolymer
-      : initialDraft.desiredPolymer ?? ''
-  );
+  const [desiredPolymer, setDesiredPolymer] = useState(() => {
+    const normalized = normalizePolymerValue(queryPolymer);
+    return normalized ?? initialDraft.desiredPolymer ?? '';
+  });
   const [widthCm, setWidthCm] = useState(() => initialDraft.widthCm ?? '');
   const [heightCm, setHeightCm] = useState(() => initialDraft.heightCm ?? '');
   const [depthCm, setDepthCm] = useState(() => initialDraft.depthCm ?? '');
   const [quantity, setQuantity] = useState(() => initialDraft.quantity ?? '1');
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [allowVision, setVision] = useState(false);
+  const [allowPhotoReview, setPhotoReview] = useState(false);
+  const [photo3dChoice, setPhoto3dChoice] = useState<'yes' | 'no' | null>(null);
+  const [photo3dWarning, setPhoto3dWarning] = useState(false);
   const [guideLoading, setGuideLoading] = useState(false);
   const [aiGuide, setAiGuide] = useState<QuoteGuideResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -164,10 +199,21 @@ export default function QuotePage() {
   }, [photos]);
 
   useEffect(() => {
+    modelFilesRef.current = modelFiles;
+  }, [modelFiles]);
+
+  useEffect(() => {
     return () => {
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
+      modelFilesRef.current.forEach((model) => URL.revokeObjectURL(model.url));
     };
   }, []);
+
+  useEffect(() => {
+    if (formError && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [formError]);
 
   // Guardar borrador solo si un visitante sin sesión va a /acceso para volver y terminar su solicitud
   const saveDraftForLogin = () => {
@@ -225,6 +271,7 @@ export default function QuotePage() {
       accepted.push({ file, url: URL.createObjectURL(file) });
     }
     if (accepted.length > 0) {
+      setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
       setPhotos((prev) => [...prev, ...accepted]);
     }
   };
@@ -241,6 +288,7 @@ export default function QuotePage() {
   };
 
   const handleRemovePhoto = (index: number) => {
+    setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
     setPhotos((prev) => {
       const target = prev[index];
       if (target) URL.revokeObjectURL(target.url);
@@ -248,23 +296,60 @@ export default function QuotePage() {
     });
   };
 
-  const handleModelSelect = (e: ChangeEvent<HTMLInputElement>) => {
+  const addModelFiles = (files: File[]) => {
     setFormError(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!/\.(stl|3mf)$/i.test(file.name)) {
-      setFormError('El archivo 3D debe ser formato STL o 3MF.');
-      e.target.value = '';
-      return;
+    if (!files.length) return;
+
+    const accepted: ModelPreview[] = [];
+    for (const file of files) {
+      if (modelFiles.length + accepted.length >= MAX_MODEL_FILES) {
+        setFormError(`Podés adjuntar hasta ${MAX_MODEL_FILES} modelos 3D por solicitud.`);
+        break;
+      }
+      if (!/\.(stl|3mf)$/i.test(file.name)) {
+        setFormError('Solo se permiten modelos con extensión .stl o .3mf.');
+        continue;
+      }
+      if (file.size === 0 || file.size > MAX_MODEL_BYTES) {
+        setFormError(`El archivo ${file.name} debe pesar entre 1 byte y 25 MB.`);
+        continue;
+      }
+      accepted.push({ file, url: URL.createObjectURL(file) });
     }
-    if (file.size > MAX_MODEL_BYTES) {
-      setFormError('El archivo 3D no puede superar 25 MB.');
-      e.target.value = '';
-      return;
+
+    if (accepted.length > 0) {
+      setModelFiles((prev) => [...prev, ...accepted]);
+      if (!selectedModelUrl) setSelectedModelUrl(accepted[0].url);
     }
-    setModelFile(file);
+  };
+
+  const handleModelSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    addModelFiles(Array.from(e.target.files ?? []));
     e.target.value = '';
   };
+
+  const handleModelDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingModels(false);
+    addModelFiles(Array.from(e.dataTransfer.files ?? []));
+  };
+
+  const handleModelDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    const nextTarget = e.relatedTarget;
+    if (nextTarget instanceof Node && e.currentTarget.contains(nextTarget)) return;
+    setIsDraggingModels(false);
+  };
+
+  const handleRemoveModel = (url: string) => {
+    const remaining = modelFiles.filter((model) => model.url !== url);
+    URL.revokeObjectURL(url);
+    setModelFiles(remaining);
+    if (selectedModelUrl === url) setSelectedModelUrl(remaining[0]?.url ?? null);
+    setFormError(null);
+  };
+
+  const selectedModel =
+    modelFiles.find((model) => model.url === selectedModelUrl) ?? modelFiles[0] ?? null;
 
   const handleContinueToDetails = async () => {
     setFormError(null);
@@ -272,7 +357,7 @@ export default function QuotePage() {
       setFormError('Contanos un poco más qué necesitás (mínimo 10 caracteres).');
       return;
     }
-    if (photos.length === 0 && !modelFile) {
+    if (photos.length === 0 && modelFiles.length === 0) {
       setFormError('Subí al menos una foto de referencia o un archivo STL/3MF.');
       return;
     }
@@ -280,14 +365,15 @@ export default function QuotePage() {
     setGuideLoading(true);
     try {
       const encodedPhotos = (
-        await Promise.all(photos.slice(0, 4).map((p) => compressPhotoForVision(p.file)))
+        await Promise.all((allowVision ? photos : []).slice(0, 4).map((p) => compressPhotoForVision(p.file)))
       ).filter((x): x is { mimeType: 'image/jpeg'; base64: string } => Boolean(x));
 
       const guideRes = await askQuoteGuide({
+        allowVision, policyVersion: VERSION,
         description: description.trim(),
         photosCount: photos.length,
-        hasModel3d: Boolean(modelFile),
-        modelFileName: modelFile?.name ?? null,
+        hasModel3d: modelFiles.length > 0,
+        modelFileNames: modelFiles.map((model) => model.file.name),
         photos: encodedPhotos,
       });
 
@@ -347,7 +433,14 @@ export default function QuotePage() {
   };
 
   const handleSubmitQuote = async () => {
-    if (!user) return;
+    if (!user || submitLock.current) return;
+    if (photos.length > 0 && !modelFiles.length && photo3dChoice === null) {
+      setPhoto3dWarning(true);
+      setFormError('Elegí una opción en "Vista previa 3D desde tu foto" (Sí o No) antes de enviar tu solicitud.');
+      return;
+    }
+    setPhoto3dWarning(false);
+    submitLock.current = true;
     setSubmitting(true);
     setFormError(null);
 
@@ -357,6 +450,9 @@ export default function QuotePage() {
         : description.trim();
 
       const fd = new FormData();
+      fd.append('allowPhotoReview', String(allowPhotoReview));
+      fd.append('allowPhoto3d', String(photo3dChoice === 'yes' && !modelFiles.length));
+      fd.append('policyVersion', VERSION);
       fd.append('description', fullDesc);
       fd.append('quantity', String(Number(quantity) || 1));
       if (desiredPolymer) {
@@ -374,14 +470,27 @@ export default function QuotePage() {
       for (const p of photos) {
         fd.append('photos', p.file);
       }
-      if (modelFile) {
-        fd.append('model3d', modelFile);
+      for (const model of modelFiles) {
+        fd.append('model3d', model.file);
       }
 
-      const res = await createQuoteRequest(fd);
+      const signature = JSON.stringify([user.id, Array.from(fd.entries(), ([field, value]) =>
+        [field, typeof value === 'string' ? value : [value.name, value.size, value.lastModified]]
+      )]);
+      let saved = submission.current;
+      try {
+        const stored = window.sessionStorage.getItem(SUBMISSION_KEY);
+        if (!saved && stored) saved = JSON.parse(stored);
+      } catch { /* El bloqueo en memoria sigue disponible. */ }
+      const key = saved?.signature === signature ? saved.key : crypto.randomUUID();
+      submission.current = { signature, key };
+      try { window.sessionStorage.setItem(SUBMISSION_KEY, JSON.stringify(submission.current)); } catch { /* Opcional. */ }
+      const res = await createQuoteRequest(fd, key);
+      submission.current = null;
       setCreatedQuote(res.quoteRequest);
       try {
         window.sessionStorage.removeItem(DRAFT_KEY);
+        window.sessionStorage.removeItem(SUBMISSION_KEY);
       } catch {
         // ignore
       }
@@ -389,11 +498,12 @@ export default function QuotePage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setFormError(
-        err instanceof ApiError
+        err instanceof ApiError && ![0, 408, 500, 502, 503, 504].includes(err.status)
           ? err.message
-          : 'No pudimos enviar tu solicitud al taller. Intentá de nuevo.'
+          : 'No pudimos confirmar el envío. Podés volver a intentar con la misma solicitud sin duplicarla.'
       );
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -401,7 +511,9 @@ export default function QuotePage() {
   const resetAll = () => {
     photos.forEach((p) => URL.revokeObjectURL(p.url));
     setPhotos([]);
-    setModelFile(null);
+    modelFiles.forEach((model) => URL.revokeObjectURL(model.url));
+    setModelFiles([]);
+    setSelectedModelUrl(null);
     setDescription('');
     setGuideAnswer('');
     setDesiredPolymer('');
@@ -418,6 +530,7 @@ export default function QuotePage() {
     } catch {
       // ignore
     }
+    setVision(false); setPhoto3dChoice(null); setPhoto3dWarning(false); setPhotoReview(false);
     setStep(1);
   };
 
@@ -447,7 +560,7 @@ export default function QuotePage() {
         </div>
 
         {/* Indicador compacto de los 4 pasos (completados clickeables) */}
-        <div className="grid shrink-0 grid-cols-4 gap-1.5">
+        <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4">
           {stepsMeta.map((s) => {
             const active = step === s.num;
             const completed = step > s.num;
@@ -473,10 +586,26 @@ export default function QuotePage() {
         </div>
       </div>
 
+      {restoredDraftNotice && step === 1 && (
+        <div className="alert-info mt-4 flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs">
+          <span>
+            Recuperamos tu descripción y medidas guardadas. Volvé a adjuntar tus fotos o archivo 3D para continuar.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRestoredDraftNotice(false)}
+            className="shrink-0 font-semibold underline cursor-pointer"
+          >
+            Entendido
+          </button>
+        </div>
+      )}
+
       {formError && (
         <div
+          ref={errorRef}
           role="alert"
-          className="mt-6 flex items-start gap-2.5 rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm font-medium text-red-600 dark:text-red-400"
+          className="alert-danger mt-5 flex items-start gap-2.5 rounded-2xl p-4 text-sm font-medium"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{formError}</span>
@@ -504,10 +633,11 @@ export default function QuotePage() {
               }}
               onDragLeave={() => setIsDraggingPhotos(false)}
               onDrop={handlePhotoDrop}
-              className={`rounded-2xl border-2 border-dashed p-4 text-center transition ${
+              onClick={() => photos.length < MAX_PHOTOS && photoInputRef.current?.click()}
+              className={`cursor-pointer rounded-2xl border-2 border-dashed p-4 text-center transition ${
                 isDraggingPhotos
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent)]/50'
               }`}
             >
               <div className="flex flex-wrap items-center justify-center gap-3">
@@ -516,7 +646,7 @@ export default function QuotePage() {
                   <p className="text-xs font-semibold text-[var(--text-primary)]">
                     {isDraggingPhotos
                       ? 'Soltá tus fotos aquí'
-                      : 'Soltá tus fotos aquí o elegilas desde tu equipo'}
+                      : 'Soltá tus fotos aquí o tocá para elegirlas'}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)]">
                     JPG, PNG o WEBP · Hasta 4 fotos de 5 MB cada una
@@ -524,7 +654,10 @@ export default function QuotePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => photoInputRef.current?.click()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    photoInputRef.current?.click();
+                  }}
                   className="matte-btn inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -541,7 +674,10 @@ export default function QuotePage() {
               />
 
               {photos.length > 0 && (
-                <div className="mt-3.5 grid grid-cols-4 gap-2.5">
+                <div
+                  className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {photos.map((p, idx) => (
                     <div
                       key={p.url}
@@ -566,46 +702,110 @@ export default function QuotePage() {
               )}
             </div>
 
-            {/* Modelo 3D opcional */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <Box className="h-5 w-5 text-[var(--accent)] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    ¿Ya tenés un modelo 3D?
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--text-muted)]">
-                    {modelFile
-                      ? `${modelFile.name} (${(modelFile.size / (1024 * 1024)).toFixed(2)} MB)`
-                      : 'Opcional · STL o 3MF · Hasta 25 MB'}
-                  </p>
+            {/* Modelos 3D: arrastrar varios archivos y mostrar solo el seleccionado */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingModels(true);
+              }}
+              onDragLeave={handleModelDragLeave}
+              onDrop={handleModelDrop}
+              className={`space-y-3 rounded-2xl border-2 border-dashed p-4 transition ${
+                isDraggingModels
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--hairline)] bg-[var(--bg-canvas)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Box className="h-5 w-5 shrink-0 text-[var(--accent)]" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      ¿Ya tenés modelos 3D?
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {isDraggingModels
+                        ? 'Soltá aquí tus modelos 3D'
+                        : `Arrastralos aquí o elegí hasta ${MAX_MODEL_FILES} archivos .stl/.3mf de 25 MB cada uno.`}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <input
-                ref={modelInputRef}
-                type="file"
-                accept=".stl,.3mf"
-                onChange={handleModelSelect}
-                className="hidden"
-              />
-              <div className="flex items-center gap-2">
-                {modelFile && (
-                  <button
-                    type="button"
-                    onClick={() => setModelFile(null)}
-                    className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
-                  >
-                    Quitar
-                  </button>
-                )}
+                <input
+                  ref={modelInputRef}
+                  type="file"
+                  accept=".stl,.3mf"
+                  multiple
+                  onChange={handleModelSelect}
+                  className="hidden"
+                />
                 <button
                   type="button"
+                  disabled={modelFiles.length >= MAX_MODEL_FILES}
                   onClick={() => modelInputRef.current?.click()}
-                  className="matte-btn rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer"
+                  className="matte-btn inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {modelFile ? 'Cambiar modelo' : 'Adjuntar modelo'}
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  {modelFiles.length > 0
+                    ? `Agregar modelos (${modelFiles.length}/${MAX_MODEL_FILES})`
+                    : 'Adjuntar modelos'}
                 </button>
               </div>
+
+              {modelFiles.length > 0 && (
+                <div className="space-y-2" role="group" aria-label="Modelos 3D adjuntos">
+                  {modelFiles.map((model, index) => {
+                    const isSelected = selectedModel?.url === model.url;
+                    const sizeLabel =
+                      model.file.size >= 1024 * 1024
+                        ? `${(model.file.size / (1024 * 1024)).toFixed(2)} MB`
+                        : `${Math.max(1, Math.round(model.file.size / 1024))} KB`;
+                    return (
+                      <div
+                        key={model.url}
+                        className={`flex min-w-0 items-center gap-2 rounded-xl border p-2 ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--hairline)] bg-[var(--bg-surface)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedModelUrl(model.url)}
+                          className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-lg px-2 py-1 text-left cursor-pointer"
+                        >
+                          <span className="w-full break-all text-xs font-semibold text-[var(--text-primary)]">
+                            {model.file.name}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {isSelected ? 'Seleccionado para vista previa' : `Modelo ${index + 1}`} · {sizeLabel}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Quitar ${model.file.name}`}
+                          onClick={() => handleRemoveModel(model.url)}
+                          className="shrink-0 rounded-full p-2 text-[var(--text-muted)] transition hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedModel && (
+                <Suspense
+                  fallback={
+                    <div className="flex aspect-[16/10] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
+                      Preparando vista previa 3D...
+                    </div>
+                  }
+                >
+                  <QuoteModelPreview key={selectedModel.url} file={selectedModel.file} />
+                </Suspense>
+              )}
             </div>
 
             {/* Descripción en lenguaje normal */}
@@ -624,6 +824,7 @@ export default function QuotePage() {
               <textarea
                 id="quote-desc"
                 rows={3}
+                maxLength={1500}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Ejemplo: se quebró la tapa de este estuche y necesito una igual que encaje a presión sin pegarse."
@@ -631,6 +832,33 @@ export default function QuotePage() {
               />
             </div>
 
+            <p className="text-xs text-[var(--text-muted)]">
+              La guía analiza tu descripción con IA. Evitá incluir datos personales. <PolicyLink />
+            </p>
+            {photos.length > 0 && (
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 text-sm transition ${
+                  allowVision
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25 text-[var(--text-primary)]'
+                    : 'border-[var(--accent)]/50 bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowVision}
+                  onChange={(e) => setVision(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+                />
+                <span className="space-y-0.5">
+                  <span className="block font-bold text-[var(--text-primary)]">
+                    Analizar fotos con la guía IA (opcional)
+                  </span>
+                  <span className="block text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Autorizo enviar estas fotos a Google Gemini para orientar esta solicitud.
+                  </span>
+                </span>
+              </label>
+            )}
             <div className="flex justify-end">
               <button
                 type="button"
@@ -746,11 +974,10 @@ export default function QuotePage() {
                   ariaLabel="Material preferido"
                   options={[
                     { value: '', label: 'Dejar a criterio del taller' },
-                    { value: 'PLA+', label: 'PLA+ · Interior y detalle' },
-                    { value: 'PETG', label: 'PETG · Mecánico y golpes' },
-                    { value: 'ASA', label: 'ASA · Exterior y sol UV' },
-                    { value: 'ABS', label: 'ABS · Alta temperatura' },
-                    { value: 'TPU', label: 'TPU · Flexible antichoque' },
+                    ...POLYMER_CATALOG.map((p) => ({
+                      value: p.id,
+                      label: `${p.id} · ${p.tagEs}`,
+                    })),
                   ]}
                 />
               </div>
@@ -769,7 +996,12 @@ export default function QuotePage() {
                   max={99}
                   inputMode="numeric"
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                  onBlur={() => {
+                    const n = Number(quantity);
+                    if (!Number.isFinite(n) || n < 1) setQuantity('1');
+                    else if (n > 99) setQuantity('99');
+                  }}
                   className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                 />
               </div>
@@ -840,11 +1072,18 @@ export default function QuotePage() {
                   ))}
                 </div>
               )}
-              {modelFile && (
-                <div className="flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]">
-                  <Box className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                  <span className="truncate">{modelFile.name}</span>
-                </div>
+              {modelFiles.length > 0 && (
+                <ul className="space-y-2">
+                  {modelFiles.map((model) => (
+                    <li
+                      key={model.url}
+                      className="flex min-w-0 items-start gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      <Box className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
+                      <span className="break-all">{model.file.name}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
               <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
                 <p className="text-[11px] font-semibold text-[var(--text-muted)]">Tu descripción</p>
@@ -902,9 +1141,13 @@ export default function QuotePage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[var(--text-muted)]">Archivo 3D</dt>
-                  <dd className="mt-1 truncate font-semibold text-[var(--text-primary)]">
-                    {modelFile ? modelFile.name : 'Sin modelo'}
+                  <dt className="text-xs text-[var(--text-muted)]">Modelos 3D</dt>
+                  <dd className="mt-1 space-y-1 font-semibold text-[var(--text-primary)]">
+                    {modelFiles.length > 0
+                      ? modelFiles.map((model) => (
+                          <div key={model.url} className="break-all">{model.file.name}</div>
+                        ))
+                      : 'Sin modelos'}
                   </dd>
                 </div>
                 <div>
@@ -947,6 +1190,113 @@ export default function QuotePage() {
           </div>
 
           <aside className="lg:col-span-5 space-y-4">
+            {photos.length > 0 && !modelFiles.length && (
+              <div
+                className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 transition ${
+                  photo3dWarning
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/40 ring-4 ring-[var(--accent)]/40'
+                    : photo3dChoice === null
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/20 shadow-lg shadow-[var(--accent)]/10'
+                    : 'border-[var(--accent)]/55 bg-[var(--bg-surface)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent)]">
+                    Paso obligatorio · Vista previa 3D *
+                  </p>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      photo3dChoice === null
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/15 text-[var(--status-ok)]'
+                    }`}
+                  >
+                    {photo3dChoice === null ? 'Falta elegir' : 'Listo'}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                  Para que el taller pueda generar un modelo 3D interactivo desde tu foto antes de imprimir, elegí una de estas dos opciones:
+                </p>
+                <label
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-xs leading-relaxed transition ${
+                    photo3dChoice === 'yes'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35 text-[var(--text-primary)] shadow-sm'
+                      : 'border-[var(--hairline-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="photo3dChoice"
+                    checked={photo3dChoice === 'yes'}
+                    onChange={() => {
+                      setPhoto3dChoice('yes');
+                      setPhoto3dWarning(false);
+                      setFormError(null);
+                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+                  />
+                  <span>
+                    <strong className="block text-sm text-[var(--text-primary)]">
+                      Sí, autorizo vista previa 3D (recomendado)
+                    </strong>
+                    <span className="mt-0.5 block">
+                      Autorizo al taller a enviar estas fotos a Hugging Face y sus proveedores de recorte y generación 3D, o a Tripo3D según el motor elegido. Podés revocarlo en Mi perfil antes del envío. <PolicyLink />
+                    </span>
+                  </span>
+                </label>
+                <label
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 text-xs leading-relaxed transition ${
+                    photo3dChoice === 'no'
+                      ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'border-[var(--hairline-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="photo3dChoice"
+                    checked={photo3dChoice === 'no'}
+                    onChange={() => {
+                      setPhoto3dChoice('no');
+                      setPhoto3dWarning(false);
+                      setFormError(null);
+                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+                  />
+                  <span>
+                    <strong className="block text-sm text-[var(--text-primary)]">
+                      No, prefiero cotización sin vista previa 3D
+                    </strong>
+                    <span className="mt-0.5 block">
+                      El taller revisará las fotos de forma manual sin enviarlas a proveedores externos de 3D.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
+            {photos.length > 0 && (
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 text-xs leading-relaxed transition ${
+                  allowPhotoReview
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/25 text-[var(--text-primary)]'
+                    : 'border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent)]/60'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={allowPhotoReview}
+                  onChange={(e) => setPhotoReview(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent)]"
+                />
+                <span>
+                  <strong className="block text-sm text-[var(--text-primary)]">
+                    Revisión automática de fotos con Gemini (opcional)
+                  </strong>
+                  <span className="mt-0.5 block">
+                    Autorizo que Google Gemini revise el contenido de estas fotos al enviar la solicitud. Si preferís, dejalo sin marcar y el taller las revisará manualmente. <PolicyLink />
+                  </span>
+                </span>
+              </label>
+            )}
             <div className="space-y-4 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">

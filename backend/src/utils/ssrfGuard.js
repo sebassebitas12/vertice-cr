@@ -10,6 +10,14 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'openidconnect.googleapis.com',
   'api.pwnedpasswords.com',
   'api.deepseek.com',
+  'tencent-hunyuan3d-2mini-turbo.hf.space',
+  'tencent-hunyuan3d-2.hf.space',
+  'tencent-hunyuan3d-2-1.hf.space',
+  'microsoft-trellis-2.hf.space',
+  'trellis-community-trellis.hf.space',
+  'briaai-bria-rmbg-2-0.hf.space',
+  'not-lain-background-removal.hf.space',
+  'briaai-bria-rmbg-1-4.hf.space',
   'generativelanguage.googleapis.com',
 ]);
 
@@ -18,6 +26,17 @@ if (env.supabaseUrl) {
     ALLOWED_EXTERNAL_HOSTS.add(new URL(env.supabaseUrl).hostname.toLowerCase());
   } catch {
     // Ignorar URL malformada en config opcional
+  }
+}
+
+if (env.campaignImageWorkerUrl) {
+  try {
+    const workerUrl = new URL(env.campaignImageWorkerUrl);
+    if (workerUrl.protocol === 'https:' && workerUrl.hostname.endsWith('.workers.dev')) {
+      ALLOWED_EXTERNAL_HOSTS.add(workerUrl.hostname.toLowerCase());
+    }
+  } catch {
+    // La validación de configuración deshabilita la generación si la URL es inválida.
   }
 }
 

@@ -130,10 +130,10 @@ export default function Ps3HeroWave({
 
     const layersConfig = lightMode
       ? [
-          { layer: 0.0, primary: new THREE.Color('#2c2d34'), edge: new THREE.Color('#e55812'), opacity: 0.42 },
-          { layer: 1.1, primary: new THREE.Color('#e55812'), edge: new THREE.Color('#ff8847'), opacity: 0.72 },
-          { layer: 2.3, primary: new THREE.Color('#b8420a'), edge: new THREE.Color('#ff6a1f'), opacity: 0.58 },
-          { layer: 3.4, primary: new THREE.Color('#52525b'), edge: new THREE.Color('#27272a'), opacity: 0.34 },
+          { layer: 0.0, primary: new THREE.Color('#e55812'), edge: new THREE.Color('#ffb38a'), opacity: 0.62 },
+          { layer: 1.1, primary: new THREE.Color('#f0641b'), edge: new THREE.Color('#ff8847'), opacity: 0.78 },
+          { layer: 2.3, primary: new THREE.Color('#c94c0e'), edge: new THREE.Color('#ff6a1f'), opacity: 0.66 },
+          { layer: 3.4, primary: new THREE.Color('#a94d24'), edge: new THREE.Color('#f6a77b'), opacity: 0.42 },
         ]
       : [
           { layer: 0.0, primary: new THREE.Color('#ff6a1f'), edge: new THREE.Color('#ffd0b0'), opacity: 0.78 },
@@ -182,7 +182,7 @@ export default function Ps3HeroWave({
       color: lightMode ? 0xe55812 : 0xffb38a,
       size: 0.045,
       transparent: true,
-      opacity: (lightMode ? 0.35 : 0.55) * intensity,
+      opacity: 0.55 * intensity,
       blending: lightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -244,7 +244,7 @@ export default function Ps3HeroWave({
     intensity < 0.99
       ? 'transparent'
       : lightMode
-      ? 'radial-gradient(ellipse 85% 70% at 72% 40%, rgba(229, 88, 18, 0.16) 0%, rgba(214, 210, 202, 0.72) 52%, #e3e0d8 100%)'
+      ? 'radial-gradient(ellipse 85% 70% at 72% 40%, rgba(229, 88, 18, 0.12) 0%, rgba(229, 88, 18, 0.04) 42%, transparent 72%)'
       : 'radial-gradient(ellipse 85% 65% at 68% 46%, rgba(255, 106, 31, 0.14) 0%, rgba(32, 22, 18, 0.45) 48%, var(--bg-canvas) 100%)';
 
   return (

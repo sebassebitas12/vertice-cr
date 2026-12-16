@@ -1,3 +1,18 @@
+const { DEFAULT_POLYMER_RATES, normalizePolymer } = require('../constants/polymers');
+
+function resolveQuoteRates(settings, polymer) {
+  const key = normalizePolymer(polymer) || polymer;
+  return {
+    polymerRateCrcG:
+      Number(settings?.polymer_rates_crc?.[key]) ||
+      Number(settings?.polymer_rates_crc?.[polymer]) ||
+      DEFAULT_POLYMER_RATES[key] ||
+      DEFAULT_POLYMER_RATES[polymer] ||
+      20,
+    machineRateCrcHour: Number(settings?.machine_rate_crc_hour) || 1800,
+  };
+}
+
 function ceilTo100(amount) {
   return Math.ceil(Number(amount) / 100) * 100;
 }
@@ -20,8 +35,9 @@ function calculateQuoteTotals({
   cadFixedCrc = 0,
   marginPct = 35,
   exchangeRateSell = 512,
+  manualTotalCrc = null,
 }) {
-  const qty = Math.max(1, Math.min(99, Number.parseInt(quantity, 10) || 1));
+  const qty = Math.max(1, Math.min(999, Number.parseInt(quantity, 10) || 1));
   const materialUnitCrc =
     Number(weightGrams) * (1 + Number(wastePct) / 100) * Number(polymerRateCrcG);
   const machineUnitCrc = Number(printHours) * Number(machineRateCrcHour);
@@ -29,7 +45,11 @@ function calculateQuoteTotals({
   const realCostCrc = variableLotCrc + Number(cadFixedCrc);
   const targetSubtotalCrc = realCostCrc * (1 + Number(marginPct) / 100);
   const grossBeforeRoundingCrc = targetSubtotalCrc * 1.13;
-  const totalClientCrc = ceilTo100(grossBeforeRoundingCrc);
+  const parsedManual = Number(manualTotalCrc);
+  const totalClientCrc =
+    Number.isFinite(parsedManual) && parsedManual >= 500
+      ? Math.round(parsedManual)
+      : ceilTo100(grossBeforeRoundingCrc);
   const taxableBaseCrc = Math.round(totalClientCrc / 1.13);
   const taxIvaCrc = totalClientCrc - taxableBaseCrc;
   const netProfitCrc = taxableBaseCrc - realCostCrc;
@@ -54,4 +74,5 @@ module.exports = {
   ceilTo100,
   round2,
   calculateQuoteTotals,
+  resolveQuoteRates,
 };

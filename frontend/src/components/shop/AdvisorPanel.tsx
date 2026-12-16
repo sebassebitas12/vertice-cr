@@ -5,6 +5,7 @@ import { askShopAdvisor } from '../../api/catalogApi';
 import { ApiError } from '../../api/client';
 import type { AdvisorResponse, AdvisorSuggestedFilters } from '../../types/catalog';
 import { formatCrc } from '../../utils/format';
+import AiMarkdownText from '../ui/AiMarkdownText';
 
 export interface PolymerGuideItem {
   readonly key: string;
@@ -81,7 +82,6 @@ export default function AdvisorPanel({
       return;
     }
 
-    setQuestion(clean);
     setLoading(true);
     setError(null);
     try {
@@ -95,6 +95,7 @@ export default function AdvisorPanel({
         },
       });
       setResult(response);
+      setQuestion('');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -153,8 +154,8 @@ export default function AdvisorPanel({
           </p>
           <h2 className="mt-1 font-display text-lg font-bold text-[var(--text-primary)]">
             {isEs
-              ? 'Contanos qué ocupás o compará los 5 materiales'
-              : 'Describe what you need or compare all 5 materials'}
+              ? 'Contanos qué ocupás o compará los materiales FDM'
+              : 'Describe what you need or compare FDM materials'}
           </h2>
         </div>
 
@@ -182,7 +183,7 @@ export default function AdvisorPanel({
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>{isEs ? 'Comparar los 5 materiales' : 'Compare 5 polymers'}</span>
+              <span>{isEs ? 'Comparar materiales' : 'Compare materials'}</span>
             </button>
           </div>
 
@@ -248,7 +249,7 @@ export default function AdvisorPanel({
           )}
 
           {error && (
-            <div className="rounded-2xl bg-[var(--bg-canvas)] p-4 text-xs font-medium text-amber-300">
+            <div className="alert-warn rounded-2xl p-4 text-xs font-medium">
               {error}
             </div>
           )}
@@ -256,9 +257,12 @@ export default function AdvisorPanel({
           {!loading && result && (
             <div className="rounded-2xl bg-[var(--bg-canvas)] p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-primary)]">
-                  {result.answer}
-                </p>
+                <div className="max-w-3xl">
+                  <AiMarkdownText
+                    content={result.answer}
+                    className="text-sm leading-relaxed text-[var(--text-primary)]"
+                  />
+                </div>
                 {result.recommendedPolymer && (
                   <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent)]">
                     {isEs ? 'Material sugerido:' : 'Suggested:'} {result.recommendedPolymer}
@@ -351,9 +355,7 @@ export default function AdvisorPanel({
                 </div>
 
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  {isEs
-                    ? `Consultado en vivo en planta · ${result.meta.latencyMs} ms`
-                    : `Live workshop check · ${result.meta.latencyMs} ms`}
+                  Consultado en vivo en el taller de Desamparados
                 </span>
               </div>
             </div>

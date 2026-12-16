@@ -34,7 +34,6 @@ export default function Navbar() {
     highContrast,
     voiceMode,
     setTheme,
-    setLocale,
     stepFontScale,
     toggleReducedMotion,
     toggleHighContrast,
@@ -52,8 +51,18 @@ export default function Navbar() {
         setAccountOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPrefsOpen(false);
+        setAccountOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const closeMenus = () => {
@@ -63,7 +72,9 @@ export default function Navbar() {
 
   const isEs = locale === 'es';
   const isStaff =
-    Boolean(user?.roles?.includes('taller')) || Boolean(user?.roles?.includes('admin'));
+    Boolean(user?.roles?.includes('taller')) ||
+    Boolean(user?.roles?.includes('admin')) ||
+    Boolean(user?.roles?.includes('auditor'));
 
   const labels = {
     home: isEs ? 'Inicio' : 'Home',
@@ -207,10 +218,11 @@ export default function Navbar() {
               <Link
                 to="/acceso"
                 onClick={closeMenus}
-                className="matte-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
+                className="matte-btn inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold sm:gap-2 sm:px-4 sm:text-sm whitespace-nowrap"
               >
-                <LogIn className="h-4 w-4 text-[var(--accent)]" />
-                <span>{labels.signIn}</span>
+                <LogIn className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                <span className="hidden sm:inline">{labels.signIn}</span>
+                <span className="sm:hidden">{labels.signInShort}</span>
               </Link>
             )}
 
@@ -245,28 +257,9 @@ export default function Navbar() {
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] px-2.5 py-1.5">
-                      <span className="text-xs text-[var(--text-secondary)]">{labels.language}</span>
-                      <div className="flex gap-1">
-                        {(['es', 'en'] as const).map((code) => (
-                          <button
-                            key={code}
-                            type="button"
-                            onClick={() => setLocale(code)}
-                            className={`rounded-md px-1.5 py-0.5 text-xs font-semibold uppercase cursor-pointer ${
-                              locale === code
-                                ? 'bg-[var(--accent)] text-white'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {code}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] px-2.5 py-1.5">
+                  <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] px-3 py-1.5">
+                    <span className="text-xs text-[var(--text-secondary)]">Tamaño de texto</span>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => stepFontScale(-10)}
@@ -392,7 +385,7 @@ export default function Navbar() {
                   </Link>
                   {isStaff && (
                     <Link
-                      to="/taller"
+                      to="/panel"
                       onClick={closeMenus}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
                     >
@@ -406,7 +399,7 @@ export default function Navbar() {
                       closeMenus();
                       void signOut();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-red-400 transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[var(--status-danger)] transition hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{labels.signOut}</span>
@@ -437,7 +430,11 @@ export default function Navbar() {
           to="/tienda"
           onClick={closeMenus}
           className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
-            pathname.startsWith('/tienda') ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+            pathname.startsWith('/tienda') ||
+            pathname.startsWith('/producto') ||
+            pathname.startsWith('/insumo')
+              ? 'text-[var(--accent)]'
+              : 'text-[var(--text-secondary)]'
           }`}
         >
           <Store className="h-4 w-4" />

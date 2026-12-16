@@ -138,14 +138,14 @@ async function register({
         {
           user_id: user.id,
           doc_type: docType,
-          policy_version: '2026.1',
+          policy_version: require('./legalService').VERSION, source: 'registration',
         },
         { transaction }
       );
     }
 
     const roles = ['cliente'];
-    const { rawToken: refreshToken } = await createRefreshSession({
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -167,6 +167,7 @@ async function register({
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {
@@ -214,6 +215,15 @@ async function login({ email, password, ip = null, userAgent = null }) {
         ip,
         metadata: { attempts },
       });
+      const { dispatchDanteSecurityAlertAsync } = require('./aiGuardService');
+      dispatchDanteSecurityAlertAsync({
+        eventName: 'BRUTE_FORCE_LOGIN',
+        actorEmail: normalizedEmail,
+        ip: ip || 'unknown',
+        route: '/api/v1/auth/login',
+        detail: `Cuenta bloqueada temporalmente tras ${attempts} intentos fallidos de inicio de sesión`,
+        extra: { userId: user.id, attempts },
+      });
     }
 
     throw new AppError('Credenciales inválidas', 401, 'INVALID_CREDENTIALS');
@@ -233,7 +243,7 @@ async function login({ email, password, ip = null, userAgent = null }) {
     };
   }
 
-  const { rawToken: refreshToken } = await createRefreshSession({
+  const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
     userId: user.id,
     userAgent,
     ip,
@@ -252,6 +262,7 @@ async function login({ email, password, ip = null, userAgent = null }) {
     userId: user.id,
     email: user.email,
     roles,
+    sessionFamilyId: refreshRecord.family_id,
   });
 
   return {
@@ -290,7 +301,7 @@ async function verifyMfaLogin({ challengeToken, code, ip = null, userAgent = nul
     });
 
     const roles = (user.roles || []).map((r) => r.code);
-    const { rawToken: refreshToken } = await createRefreshSession({
+    const { rawToken: refreshToken, record: refreshRecord } = await createRefreshSession({
       userId: user.id,
       userAgent,
       ip,
@@ -312,6 +323,7 @@ async function verifyMfaLogin({ challengeToken, code, ip = null, userAgent = nul
       userId: user.id,
       email: user.email,
       roles,
+      sessionFamilyId: refreshRecord.family_id,
     });
 
     return {

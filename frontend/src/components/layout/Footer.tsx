@@ -25,7 +25,9 @@ export default function Footer() {
 
   const isMinimal = MINIMAL_FOOTER_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const isStaff =
-    Boolean(user?.roles?.includes('taller')) || Boolean(user?.roles?.includes('admin'));
+    Boolean(user?.roles?.includes('taller')) ||
+    Boolean(user?.roles?.includes('admin')) ||
+    Boolean(user?.roles?.includes('auditor'));
 
   if (isMinimal) {
     return (
@@ -141,7 +143,7 @@ export default function Footer() {
               )}
               {isStaff && (
                 <li>
-                  <Link to="/taller" className="hover:text-[var(--accent)] transition">
+                  <Link to="/panel" className="hover:text-[var(--accent)] transition">
                     {isEs ? 'Panel operativo del taller' : 'Workshop operations'}
                   </Link>
                 </li>
@@ -167,6 +169,11 @@ export default function Footer() {
               <li>
                 <Link to="/garantias" className="hover:text-[var(--accent)] transition">
                   {isEs ? 'Garantías y devoluciones' : 'Warranty & returns'}
+                </Link>
+              </li>
+              <li>
+                <Link to="/cookies" className="hover:text-[var(--accent)] transition">
+                  {isEs ? 'Política de cookies' : 'Cookie policy'}
                 </Link>
               </li>
             </ul>

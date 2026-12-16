@@ -191,6 +191,20 @@ async function confirmMfa(req, res, next) {
   }
 }
 
+async function disableMfa(req, res, next) {
+  try {
+    const result = await mfaService.disableMfa({
+      userId: req.user.id,
+      currentPassword: req.body.currentPassword || null,
+      code: req.body.code,
+      ip: req.ip,
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function refresh(req, res, next) {
   const rawRefreshToken = req.cookies && req.cookies[REFRESH_COOKIE];
   try {
@@ -291,7 +305,11 @@ function googleStart(req, res, next) {
     const { authUrl, state, codeVerifier } =
       googleOAuthService.buildGoogleAuthStart();
 
-    const sealed = encryptAes256Gcm(JSON.stringify({ state, codeVerifier }));
+    const acceptance = req.method === 'POST' ? {
+      acceptTerms: req.body.acceptTerms, acceptPrivacy: req.body.acceptPrivacy, policyVersion: req.body.policyVersion,
+    } : null;
+    if (acceptance) require('../services/legalService').validateAcceptance(acceptance);
+    const sealed = encryptAes256Gcm(JSON.stringify({ state, codeVerifier, acceptance }));
     res.cookie(OAUTH_PKCE_COOKIE, sealed, {
       httpOnly: true,
       secure: env.cookieSecure,
@@ -342,9 +360,24 @@ async function googleCallback(req, res, next) {
       state: req.query.state,
       expectedState: parsed.state,
       codeVerifier: parsed.codeVerifier,
+      acceptance: parsed.acceptance,
       ip: req.ip,
       userAgent: req.get('user-agent'),
     });
+
+    if (result.mfaRequired) {
+      res.cookie(MFA_CHALLENGE_COOKIE, result.mfaChallengeToken, {
+        httpOnly: true,
+        secure: env.cookieSecure,
+        sameSite: 'lax',
+        maxAge: 5 * 60 * 1000,
+        path: '/api',
+      });
+      if (req.accepts('json') && !req.accepts('html')) {
+        return res.status(200).json({ mfaRequired: true });
+      }
+      return res.redirect(302, `${env.frontendOrigins[0]}/acceso?mfa=1`);
+    }
 
     setAuthCookies(res, {
       accessToken: result.accessToken,
@@ -361,6 +394,12 @@ async function googleCallback(req, res, next) {
 
     return res.redirect(302, `${env.frontendOrigins[0]}/cuenta/pedidos`);
   } catch (err) {
+    if (err?.code === 'LEGAL_REQUIRED' && !(req.accepts('json') && !req.accepts('html'))) {
+      return res.redirect(
+        302,
+        `${env.frontendOrigins[0]}/acceso?modo=registro&googleLegal=1`
+      );
+    }
     return next(err);
   }
 }
@@ -423,6 +462,7 @@ module.exports = {
   verifyMfaLogin,
   setupMfa,
   confirmMfa,
+  disableMfa,
   refresh,
   logout,
   revokeOtherSessions,

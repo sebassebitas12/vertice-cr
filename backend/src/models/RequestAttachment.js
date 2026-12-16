@@ -16,7 +16,7 @@ const RequestAttachment = sequelize.define(
     file_kind: {
       type: DataTypes.TEXT,
       allowNull: false,
-      validate: { isIn: [['PHOTO', 'MODEL_3D']] },
+      validate: { isIn: [['PHOTO', 'MODEL_3D', 'PREVIEW_3D']] },
     },
     mime_type: {
       type: DataTypes.TEXT,

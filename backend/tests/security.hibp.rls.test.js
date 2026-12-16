@@ -26,7 +26,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
         fullName: 'Prueba Clave Filtrada',
         email: `hibp.${Date.now()}@verticecr.app`,
         password: 'Superman123!',
-        acceptPrivacy: true,
+        acceptPrivacy: true, policyVersion: require('../src/services/legalService').VERSION,
         acceptTerms: true,
       });
 
@@ -34,7 +34,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
     expect(regRes.body.error.code).toBe('COMPROMISED_PASSWORD');
   });
 
-  test('RLS activo en las 30 tablas de negocio y aísla tablas privadas del rol anon', async () => {
+  test('RLS activo en las 31 tablas de negocio y aísla tablas privadas del rol anon', async () => {
     const [tables] = await sequelize.query(`
       SELECT tablename, rowsecurity
       FROM pg_tables
@@ -67,6 +67,7 @@ describe('Seguridad avanzada: HIBP k-anonymity y RLS en Supabase', () => {
       'ai_agent_logs',
       'n8n_webhook_logs',
       'legal_consents',
+      'customer_claims',
       'account_deletion_requests',
       'user_addresses',
       'user_passkeys',

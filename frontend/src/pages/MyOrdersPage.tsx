@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
   Box,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Download,
+  Eye,
   FileText,
   Image as ImageIcon,
   Package,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
+  cancelMyOrder,
   listMyOrders,
   listMyQuotes,
   rejectMyQuote,
@@ -34,6 +34,13 @@ import {
 import { ApiError } from '../api/client';
 import { formatCrc } from '../utils/format';
 import CustomSelect from '../components/ui/CustomSelect';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+const QuoteModelPreview = lazyWithRetry(() => import('../components/three/QuoteModelPreview'));
+
+const MAX_SINPE_PROOF_BYTES = 5 * 1024 * 1024;
+const ALLOWED_SINPE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+const ALLOWED_SINPE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 type TypeFilter = 'all' | 'order' | 'quote';
 type StatusFilter =
@@ -46,7 +53,7 @@ type StatusFilter =
   | 'closed';
 
 type UnifiedRecord =
-  | { kind: 'order'; id: string; createdAt: string; data: OrderDto }
+  | { kind: 'order'; id: string; createdAt: string; data: OrderDto; quote?: ClientQuoteRequestDto }
   | { kind: 'quote'; id: string; createdAt: string; data: ClientQuoteRequestDto };
 
 const ACTIVE_QUOTE_STATUSES = ['RECIBIDA', 'EN_REVISION', 'COTIZADA'];
@@ -236,9 +243,8 @@ function matchesStatusFilter(item: UnifiedRecord, filter: StatusFilter): boolean
       case 'active':
         return !CLOSED_ORDER_STATUSES.includes(s);
       case 'waiting_quote':
-        return false;
       case 'quoted':
-        return s === 'PENDIENTE_PAGO';
+        return false;
       case 'production':
         return s === 'PAGADO' || s === 'EN_PRODUCCION';
       case 'delivery':
@@ -273,8 +279,13 @@ export default function MyOrdersPage() {
   const { user, loading: authLoading } = useAuth();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [detailParams, setDetailParams] = useSearchParams();
+  const detailQuote = detailParams.get('quote');
+  const detailOrder = detailParams.get('pedido');
+  const isDetail = Boolean(detailQuote || detailOrder);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
+  const [previewModelIds, setPreviewModelIds] = useState<Record<string, boolean>>({});
 
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [quotes, setQuotes] = useState<ClientQuoteRequestDto[]>([]);
@@ -285,11 +296,31 @@ export default function MyOrdersPage() {
   const [resubmitOrderId, setResubmitOrderId] = useState<string | null>(null);
   const [resubmitFile, setResubmitFile] = useState<File | null>(null);
   const [resubmitRef, setResubmitRef] = useState('');
+  const [resubmitError, setResubmitError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
   const [reviewTarget, setReviewTarget] = useState<OrderItemDto | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewModalError, setReviewModalError] = useState<string | null>(null);
+
+  const closeReviewModal = () => {
+    setReviewTarget(null);
+    setReviewComment('');
+    setReviewRating(5);
+    setReviewModalError(null);
+  };
+
+  useEffect(() => {
+    if (!reviewTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busyAction) {
+        closeReviewModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reviewTarget, busyAction]);
 
   useEffect(() => {
     const prev = document.title;
@@ -324,27 +355,77 @@ export default function MyOrdersPage() {
   }, [authLoading, user]);
 
   const unifiedList = useMemo<UnifiedRecord[]>(() => {
-    const combined: UnifiedRecord[] = [
-      ...orders.map((o) => ({ kind: 'order' as const, id: `order:${o.id}`, createdAt: o.createdAt, data: o })),
-      ...quotes.map((q) => ({ kind: 'quote' as const, id: `quote:${q.id}`, createdAt: q.createdAt, data: q })),
-    ];
+    const activeOrderByQuote = new Map<string, OrderDto>();
+    const quotesById = new Map(quotes.map((quote) => [quote.id, quote]));
+    const quotesByVersion = new Map(quotes.map((quote) => [quote.latestQuote?.id, quote]));
+    const combined: UnifiedRecord[] = [];
+
+    // Los pedidos llegan del más reciente al más antiguo.
+    for (const order of orders) {
+      const quote = (order.quoteRequestId && quotesById.get(order.quoteRequestId)) ||
+        (order.quoteId && quotesByVersion.get(order.quoteId)) || undefined;
+      if (quote) {
+        if (order.status !== 'CANCELADO' && !activeOrderByQuote.has(quote.id)) {
+          activeOrderByQuote.set(quote.id, order);
+        }
+        continue;
+      }
+      combined.push({ kind: 'order', id: `order:${order.id}`, createdAt: order.createdAt, data: order });
+    }
+    for (const quote of quotes) {
+      const order = activeOrderByQuote.get(quote.id);
+      const identity = { id: `quote:${quote.id}`, createdAt: quote.createdAt };
+      combined.push(order
+        ? { ...identity, kind: 'order', data: order, quote }
+        : { ...identity, kind: 'quote', data: quote });
+    }
     return combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [orders, quotes]);
 
   const filteredList = useMemo(() => {
     return unifiedList.filter((item) => {
-      if (typeFilter !== 'all' && item.kind !== typeFilter) return false;
+      if (detailQuote) {
+        return (item.kind === 'quote' ? item.data.code : item.quote?.code) === detailQuote;
+      }
+      if (detailOrder) return item.kind === 'order' && item.data.orderCode === detailOrder;
+      const type = item.kind === 'order' && item.quote ? 'quote' : item.kind;
+      if (typeFilter !== 'all' && type !== typeFilter) return false;
       return matchesStatusFilter(item, statusFilter);
     });
-  }, [unifiedList, typeFilter, statusFilter]);
+  }, [unifiedList, detailQuote, detailOrder, typeFilter, statusFilter]);
 
   const activeQuotesCount = useMemo(
     () => quotes.filter((q) => ACTIVE_QUOTE_STATUSES.includes(q.status)).length,
     [quotes]
   );
 
-  const toggleExpanded = (key: string) => {
-    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  const openDetail = (record: UnifiedRecord) => {
+    const code = record.kind === 'quote' ? record.data.code : record.quote?.code;
+    if (code) setDetailParams({ quote: code });
+    else if (record.kind === 'order') setDetailParams({ pedido: record.data.orderCode });
+    window.scrollTo(0, 0);
+  };
+
+  const handleSelectResubmitFile = (file: File | null) => {
+    setResubmitError(null);
+    if (!file) {
+      setResubmitFile(null);
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    const validExt = ALLOWED_SINPE_EXTS.some((ext) => lowerName.endsWith(ext));
+    const validMime = !file.type || ALLOWED_SINPE_MIMES.includes(file.type);
+    if (!validExt || !validMime) {
+      setResubmitFile(null);
+      setResubmitError('Solo se permiten imágenes JPG, PNG, WebP o archivos PDF.');
+      return;
+    }
+    if (file.size > MAX_SINPE_PROOF_BYTES) {
+      setResubmitFile(null);
+      setResubmitError('El comprobante supera el límite de 5 MB.');
+      return;
+    }
+    setResubmitFile(file);
   };
 
   const handleResubmitProof = async (e: FormEvent) => {
@@ -352,6 +433,7 @@ export default function MyOrdersPage() {
     if (!resubmitOrderId || !resubmitFile) return;
     setBusyAction(true);
     setError(null);
+    setResubmitError(null);
     try {
       await resubmitSinpeProof(resubmitOrderId, resubmitFile, resubmitRef);
       setResubmitOrderId(null);
@@ -360,7 +442,7 @@ export default function MyOrdersPage() {
       setNotice('Comprobante SINPE reenviado al taller para validación.');
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos subir el comprobante.');
+      setResubmitError(err instanceof ApiError ? err.message : 'No pudimos subir el comprobante.');
     } finally {
       setBusyAction(false);
     }
@@ -372,10 +454,25 @@ export default function MyOrdersPage() {
     try {
       await rejectMyQuote(quoteReqId);
       setConfirmRejectId(null);
-      setNotice(`Cotización ${code} rechazada. Ya liberaste ese espacio activo.`);
+      setNotice(`Solicitud ${code} cancelada. Ya liberaste ese espacio activo.`);
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos rechazar la cotización.');
+      setError(err instanceof ApiError ? err.message : 'No pudimos cancelar la solicitud.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleCancelOrder = async (orderId: string, orderCode: string) => {
+    setBusyAction(true);
+    setError(null);
+    try {
+      await cancelMyOrder(orderId);
+      setConfirmCancelOrderId(null);
+      setNotice(`Pedido ${orderCode} cancelado correctamente.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No pudimos cancelar el pedido.');
     } finally {
       setBusyAction(false);
     }
@@ -387,19 +484,21 @@ export default function MyOrdersPage() {
     const itemId =
       reviewTarget.itemKind === 'PRODUCT_3D' ? reviewTarget.product3dId : reviewTarget.supplyId;
     if (!itemId || reviewTarget.itemKind === 'CUSTOM') return;
+    if (reviewComment.trim().length < 5) {
+      setReviewModalError('Escribí al menos 5 caracteres para publicar tu reseña.');
+      return;
+    }
     setBusyAction(true);
-    setError(null);
+    setReviewModalError(null);
     try {
       await submitItemReview(reviewTarget.itemKind, itemId, {
         rating: reviewRating,
         comment: reviewComment.trim(),
       });
-      setReviewTarget(null);
-      setReviewComment('');
-      setReviewRating(5);
+      closeReviewModal();
       setNotice('Gracias. Publicamos tu reseña verificada en la ficha del producto.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No pudimos publicar tu reseña.');
+      setReviewModalError(err instanceof ApiError ? err.message : 'No pudimos publicar tu reseña.');
     } finally {
       setBusyAction(false);
     }
@@ -419,7 +518,7 @@ export default function MyOrdersPage() {
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link
-              to="/acceso?next=/mis-pedidos"
+              to={`/acceso?next=${encodeURIComponent(`/mis-pedidos${isDetail ? `?${detailParams}` : ''}`)}`}
               className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)]"
             >
               <span>Iniciar sesión</span>
@@ -456,7 +555,7 @@ export default function MyOrdersPage() {
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] sm:text-3xl">
-              Mis pedidos y cotizaciones
+              {isDetail ? (detailQuote || detailOrder) : 'Mis pedidos y cotizaciones'}
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Seguimiento en vivo de compras de tienda y piezas a medida.
@@ -478,7 +577,8 @@ export default function MyOrdersPage() {
           </div>
         </header>
 
-        {/* Barra de filtros por tipo y estado */}
+        {isDetail && <Link to='/mis-pedidos' className='btn-ghost mb-5 inline-flex px-3 py-2'>Volver a mis pedidos</Link>}
+        {!isDetail && (
         <section
           aria-label="Filtros de pedidos y cotizaciones"
           className="mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
@@ -529,12 +629,13 @@ export default function MyOrdersPage() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Mensajes de error y confirmación */}
         {error && (
           <div
             role="alert"
-            className="badge-danger mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
+            className="alert-danger mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -578,6 +679,8 @@ export default function MyOrdersPage() {
             <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
             <div className="h-36 rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] animate-pulse" />
           </div>
+        ) : isDetail && filteredList.length === 0 ? (
+          <p role="status" className="matte-card rounded-xl p-5">No encontramos este detalle en tu cuenta.</p>
         ) : filteredList.length === 0 ? (
           /* Estado vacío amigable */
           <section className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-3">
@@ -627,18 +730,32 @@ export default function MyOrdersPage() {
           /* Lista unificada cronológica */
           <div className="space-y-4">
             {filteredList.map((entry) => {
-              const isExpanded = Boolean(expandedKeys[entry.id]);
+              const isExpanded = isDetail;
 
               if (entry.kind === 'quote') {
                 const qr = entry.data;
                 const badge = getQuoteStatusMeta(qr);
                 const publishedQuote = getPublishedQuote(qr);
                 const expired = isQuoteExpired(publishedQuote);
+                const existingOrder = publishedQuote
+                  ? orders.find(
+                      (order) =>
+                        order.quoteId === publishedQuote.id && order.status !== 'CANCELADO'
+                    ) || null
+                  : null;
+                const canResumePaypal = Boolean(
+                  existingOrder?.status === 'PENDIENTE_PAGO' &&
+                    existingOrder.latestPayment?.method === 'PAYPAL_SANDBOX' &&
+                    existingOrder.latestPayment.status === 'PENDIENTE'
+                );
                 const canDecide =
                   qr.status === 'COTIZADA' &&
                   publishedQuote !== null &&
                   publishedQuote.status === 'ENVIADA' &&
-                  !expired;
+                  !expired &&
+                  !existingOrder;
+                const canCancelQuote =
+                  ACTIVE_QUOTE_STATUSES.includes(qr.status) && !canDecide && !existingOrder;
                 const photos = (qr.attachments || []).filter((a) => a.fileKind === 'PHOTO');
                 const models = (qr.attachments || []).filter((a) => a.fileKind === 'MODEL_3D');
                 const dims = qr.dimensionsCm || {};
@@ -653,10 +770,13 @@ export default function MyOrdersPage() {
                 return (
                   <article
                     key={entry.id}
+                    id={`record-${entry.id}`}
                     className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                   >
                     {/* Cabecera compacta de tarjeta */}
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div
+                      className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                    >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -673,6 +793,18 @@ export default function MyOrdersPage() {
                         <p className="line-clamp-2 text-sm text-[var(--text-secondary)]">
                           {qr.description}
                         </p>
+                        {photos.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                            {photos.slice(0, 3).map((att) => (
+                              <img
+                                key={att.id}
+                                src={`/api/v1/me/quotes/${qr.id}/attachments/${att.id}`}
+                                alt={att.originalFilename}
+                                className="h-11 w-11 rounded-lg border border-[var(--hairline)] object-cover"
+                              />
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
@@ -708,6 +840,31 @@ export default function MyOrdersPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {existingOrder && (
+                          canResumePaypal ? (
+                            <Link
+                              to={`/checkout?quote=${encodeURIComponent(qr.code)}`}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)]/20 px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]"
+                            >
+                              <span>Continuar pago {existingOrder.orderCode}</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDetailParams({ pedido: existingOrder.orderCode })}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/50 bg-[var(--accent-soft)]/20 px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] cursor-pointer"
+                            >
+                              <span>
+                                {existingOrder.status === 'PENDIENTE_PAGO'
+                                  ? 'Ver comprobante'
+                                  : 'Ver pedido'}{' '}
+                                {existingOrder.orderCode}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          )
+                        )}
                         {canDecide && (
                           <>
                             <Link
@@ -748,20 +905,41 @@ export default function MyOrdersPage() {
                           </>
                         )}
 
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          aria-controls={detailId}
-                          onClick={() => toggleExpanded(entry.id)}
-                          className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
-                        >
-                          <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
-                          {isExpanded ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
+                        {canCancelQuote &&
+                          (confirmRejectId === qr.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleRejectQuote(qr.id, qr.code)}
+                                className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                              >
+                                Confirmar cancelación
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRejectId(null)}
+                                className="rounded-full border border-[var(--hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                              >
+                                Volver
+                              </button>
+                            </div>
                           ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => setConfirmRejectId(qr.id)}
+                              className="rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            >
+                              Cancelar solicitud
+                            </button>
+                          ))}
+
+                        {!isDetail && (
+                          <button type="button" onClick={() => openDetail(entry)} className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold">
+                            Ver detalle <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -817,6 +995,18 @@ export default function MyOrdersPage() {
                           </div>
                         </div>
 
+                        {qr.preview3d && publishedQuote && (
+                          <section className="space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
+                            <h3 className="text-sm font-semibold">Vista 3D de tu pieza</h3>
+                            <p className="text-xs text-[var(--text-secondary)]">Referencia visual incluida por el taller.</p>
+                            <Suspense fallback={<p className="text-xs">Cargando visor 3D…</p>}>
+                              <QuoteModelPreview key={qr.preview3d.id}
+                                fileUrl={'/api/v1/me/quotes/' + qr.id + '/attachments/' + qr.preview3d.id}
+                                fileName={qr.preview3d.originalFilename} fileSize={qr.preview3d.sizeBytes} compact />
+                            </Suspense>
+                          </section>
+                        )}
+
                         {/* Fotos y archivos 3D adjuntos */}
                         {(photos.length > 0 || models.length > 0) && (
                           <div className="space-y-2.5">
@@ -851,30 +1041,64 @@ export default function MyOrdersPage() {
                             )}
 
                             {models.length > 0 && (
-                              <div className="flex flex-wrap gap-2">
-                                {models.map((att) => (
-                                  <a
-                                    key={att.id}
-                                    href={`/api/v1/me/quotes/${qr.id}/attachments/${att.id}`}
-                                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/50"
-                                  >
-                                    <Box className="h-4 w-4 text-[var(--accent)]" />
-                                    <span>{att.originalFilename}</span>
-                                    {att.sizeBytes > 0 && (
-                                      <span className="text-[var(--text-muted)]">
-                                        ({formatBytes(att.sizeBytes)})
-                                      </span>
-                                    )}
-                                    <Download className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                                  </a>
-                                ))}
+                              <div className="space-y-3">
+                                {models.map((att) => {
+                                  const modelUrl = `/api/v1/me/quotes/${qr.id}/attachments/${att.id}`;
+                                  const show3d = Boolean(previewModelIds[att.id]);
+                                  return (
+                                    <div key={att.id} className="space-y-2.5">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <a
+                                          href={modelUrl}
+                                          className="inline-flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/50"
+                                        >
+                                          <Box className="h-4 w-4 text-[var(--accent)]" />
+                                          <span>{att.originalFilename}</span>
+                                          {att.sizeBytes > 0 && (
+                                            <span className="text-[var(--text-muted)]">
+                                              ({formatBytes(att.sizeBytes)})
+                                            </span>
+                                          )}
+                                          <Download className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPreviewModelIds((prev) => ({
+                                              ...prev,
+                                              [att.id]: !prev[att.id],
+                                            }))
+                                          }
+                                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
+                                        >
+                                          <Eye className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          <span>{show3d ? 'Ocultar vista 3D' : 'Ver en 3D'}</span>
+                                        </button>
+                                      </div>
+                                      {show3d && (
+                                        <Suspense
+                                          fallback={
+                                            <div className="h-56 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] animate-pulse" />
+                                          }
+                                        >
+                                          <QuoteModelPreview
+                                            fileUrl={modelUrl}
+                                            fileName={att.originalFilename}
+                                            fileSize={att.sizeBytes}
+                                            compact
+                                          />
+                                        </Suspense>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
                         )}
 
                         {qr.rejectionReason && (
-                          <div className="badge-danger rounded-xl border px-4 py-3 text-xs">
+                          <div className="alert-danger rounded-xl border px-4 py-3 text-xs">
                             Motivo indicado por el taller: <strong>{qr.rejectionReason}</strong>
                           </div>
                         )}
@@ -937,6 +1161,7 @@ export default function MyOrdersPage() {
               // Tarjeta de PEDIDO
               const order = entry.data;
               const badge = getOrderStatusMeta(order);
+              const referencePhoto = entry.quote?.attachments?.find((file) => file.fileKind === 'PHOTO');
               const sinpeRejected = order.latestPayment?.status === 'RECHAZADO';
               const timeline = getOrderTimeline(order);
               const firstItem = order.items[0];
@@ -946,27 +1171,30 @@ export default function MyOrdersPage() {
               return (
                 <article
                   key={entry.id}
+                  id={`record-${entry.id}`}
                   className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 transition hover:border-[var(--accent)]/35"
                 >
                   {/* Cabecera compacta de pedido */}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div
+                    className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                  >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
                           <Package className="h-3 w-3 text-[var(--accent)]" />
-                          <span>{order.quoteId ? 'Pedido a medida' : 'Pedido'}</span>
+                          <span>{entry.quote ? 'Pieza a medida' : 'Pedido'}</span>
                         </span>
                         <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-                          {order.orderCode}
+                          {entry.quote?.code || order.orderCode}
                         </h2>
                         <span className="text-xs text-[var(--text-muted)]">
                           {formatDateCr(order.createdAt)}
                         </span>
                       </div>
                       <p className="truncate text-sm text-[var(--text-secondary)]">
-                        {firstItem
+                        {entry.quote?.description || (firstItem
                           ? `${firstItem.itemLabel}${extraCount > 0 ? ` y ${extraCount} más` : ''}`
-                          : 'Pedido registrado en tienda'}
+                          : 'Pedido registrado en tienda')}
                       </p>
                     </div>
 
@@ -985,9 +1213,26 @@ export default function MyOrdersPage() {
                     </div>
                   </div>
 
+                  {isDetail && entry.quote && (
+                    <section className="mt-4 grid gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-4 sm:grid-cols-[10rem_1fr]">
+                      {referencePhoto && (
+                        <img
+                          src={`/api/v1/me/quotes/${entry.quote.id}/attachments/${referencePhoto.id}`}
+                          alt="Referencia de la pieza"
+                          className="max-h-44 w-full rounded-lg object-contain"
+                        />
+                      )}
+                      <div className={referencePhoto ? undefined : 'sm:col-span-2'}>
+                        <h3 className="text-sm font-semibold">Solicitud original</h3>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{entry.quote.description}</p>
+                        <p className="mt-2 text-xs text-[var(--text-muted)]">Pedido {order.orderCode}</p>
+                      </div>
+                    </section>
+                  )}
+
                   {/* Aviso inmediato si el comprobante SINPE requiere re-subida */}
                   {sinpeRejected && (
-                    <div className="badge-warn mt-4 rounded-xl border p-4 space-y-3">
+                    <div className="alert-warn mt-4 rounded-xl border p-4 space-y-3">
                       <p className="text-xs">
                         Tu comprobante SINPE fue observado por el taller:{' '}
                         <strong>
@@ -996,36 +1241,61 @@ export default function MyOrdersPage() {
                         . Podés subir uno nuevo sin perder tu pedido.
                       </p>
                       {resubmitOrderId === order.id ? (
-                        <form onSubmit={handleResubmitProof} className="flex flex-wrap items-center gap-2.5">
-                          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
-                            <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
-                            <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
+                        <form onSubmit={handleResubmitProof} className="space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
+                              <Upload className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              <span>{resubmitFile ? resubmitFile.name : 'Elegir comprobante'}</span>
+                              <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                onChange={(e) => handleSelectResubmitFile(e.target.files?.[0] || null)}
+                                className="hidden"
+                              />
+                            </label>
                             <input
-                              type="file"
-                              accept=".jpg,.jpeg,.png,.webp,.pdf"
-                              onChange={(e) => setResubmitFile(e.target.files?.[0] || null)}
-                              className="hidden"
+                              type="text"
+                              maxLength={80}
+                              value={resubmitRef}
+                              onChange={(e) => setResubmitRef(e.target.value)}
+                              placeholder="Número de comprobante (opcional)"
+                              className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                             />
-                          </label>
-                          <input
-                            type="text"
-                            value={resubmitRef}
-                            onChange={(e) => setResubmitRef(e.target.value)}
-                            placeholder="Número de comprobante (opcional)"
-                            className="rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={!resubmitFile || busyAction}
-                            className="rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                          >
-                            Enviar comprobante
-                          </button>
+                            <button
+                              type="submit"
+                              disabled={!resubmitFile || busyAction}
+                              className="rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyAction ? 'Enviando...' : 'Enviar comprobante'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResubmitOrderId(null);
+                                setResubmitFile(null);
+                                setResubmitRef('');
+                                setResubmitError(null);
+                              }}
+                              className="rounded-full border border-[var(--hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                          {resubmitError && (
+                            <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                              {resubmitError}
+                            </p>
+                          )}
                         </form>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setResubmitOrderId(order.id)}
+                          onClick={() => {
+                            setResubmitOrderId(order.id);
+                            setResubmitFile(null);
+                            setResubmitRef('');
+                            setResubmitError(null);
+                          }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] cursor-pointer"
                         >
                           <span>Subir nuevo comprobante SINPE</span>
@@ -1048,6 +1318,35 @@ export default function MyOrdersPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {order.status === 'PENDIENTE_PAGO' &&
+                        (confirmCancelOrderId === order.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleCancelOrder(order.id, order.orderCode)}
+                              className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              Confirmar cancelación
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelOrderId(null)}
+                              className="rounded-full border border-[var(--hairline)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              Volver
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => setConfirmCancelOrderId(order.id)}
+                            className="rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                          >
+                            Cancelar pedido
+                          </button>
+                        ))}
                       {order.status !== 'CANCELADO' && (
                         <a
                           href={`/api/v1/me/orders/${order.id}/invoice.pdf`}
@@ -1059,20 +1358,11 @@ export default function MyOrdersPage() {
                           <span>Comprobante PDF</span>
                         </a>
                       )}
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        aria-controls={detailId}
-                        onClick={() => toggleExpanded(entry.id)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)]/50 cursor-pointer"
-                      >
-                        <span>{isExpanded ? 'Ocultar detalle' : 'Ver detalle'}</span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" />
+                      {!isDetail && (
+                          <button type="button" onClick={() => openDetail(entry)} className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold">
+                            Ver detalle <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
                         )}
-                      </button>
                     </div>
                   </div>
 
@@ -1157,7 +1447,20 @@ export default function MyOrdersPage() {
                               <tr key={it.id}>
                                 <td className="px-4 py-3 font-medium text-[var(--text-primary)]">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span>{it.itemLabel}</span>
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      {it.imageUrl ? (
+                                        <img
+                                          src={it.imageUrl}
+                                          alt={it.itemLabel}
+                                          className="h-10 w-10 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                                          <Package className="h-4 w-4" />
+                                        </div>
+                                      )}
+                                      <span className="truncate">{it.itemLabel}</span>
+                                    </div>
                                     {order.status === 'ENTREGADO' &&
                                       it.itemKind !== 'CUSTOM' && (
                                         <button
@@ -1227,10 +1530,17 @@ export default function MyOrdersPage() {
                               : ''}
                           </p>
                           <p className="text-[var(--text-secondary)]">
+                            Envío:{' '}
+                            {order.shippingCrc > 0 ? formatCrc(order.shippingCrc) : 'Gratis'}
+                          </p>
+                          <p className="text-[var(--text-secondary)]">
                             IVA (13 % incluido): {formatCrc(order.taxIvaCrc)}
                           </p>
                           <p className="font-display text-base font-bold text-[var(--text-primary)]">
-                            Total pagado: {formatCrc(order.totalCrc)}
+                            {order.status === 'PENDIENTE_PAGO' || order.status === 'CANCELADO'
+                              ? 'Total del pedido: '
+                              : 'Total pagado: '}
+                            {formatCrc(order.totalCrc)}
                           </p>
                         </div>
                       </div>
@@ -1246,6 +1556,9 @@ export default function MyOrdersPage() {
       {/* Modal de reseña verificada (100 % compatible con tema claro y oscuro) */}
       {reviewTarget && (
         <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busyAction) closeReviewModal();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
@@ -1259,13 +1572,23 @@ export default function MyOrdersPage() {
               <button
                 type="button"
                 aria-label="Cerrar"
-                onClick={() => setReviewTarget(null)}
+                disabled={busyAction}
+                onClick={closeReviewModal}
                 className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">{reviewTarget.itemLabel}</p>
+            {reviewModalError && (
+              <div
+                role="alert"
+                className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{reviewModalError}</span>
+              </div>
+            )}
             <form onSubmit={handleSubmitReview} className="space-y-4">
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (

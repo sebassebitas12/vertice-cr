@@ -1,3 +1,4 @@
+import { VERSION } from '../components/LegalControls';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -45,7 +46,7 @@ export default function CheckoutPage() {
   const quoteParam = searchParams.get('quote');
 
   const { user, loading: authLoading } = useAuth();
-  const { availableItems: items, subtotalCrc, deliveryEstimate, clearCart } = useCart();
+  const { openDrawer, availableItems: items, subtotalCrc, deliveryEstimate, clearCart } = useCart();
 
   const [settings, setSettings] = useState<PublicWorkshopSettings | null>(null);
   const [provinces, setProvinces] = useState<CrProvince[]>([]);
@@ -121,7 +122,9 @@ export default function CheckoutPage() {
     discountPct: number;
     discountCrc: number;
   } | null>(null);
-  const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   const [paymentMethod, setPaymentMethod] = useState<'SINPE' | 'PAYPAL_SANDBOX'>('PAYPAL_SANDBOX');
   const [sinpeRef, setSinpeRef] = useState('');
@@ -250,6 +253,11 @@ export default function CheckoutPage() {
 
   const totalCrc = Math.max(0, effectiveSubtotalCrc - discountCrc + shippingCrc);
   const sellRate = settings?.exchangeRate?.sellRate || 0;
+  const [acceptedSummary, setAcceptedSummary] = useState('');
+  const deliveryTime = deliveryMethod === 'CORREOS_CR' ? settings?.legal?.shippingTime : settings?.legal?.pickupTime;
+  const summaryKey = JSON.stringify([deliveryTime, totalCrc, paymentMethod, deliveryMethod, selectedAddressId, recipientName,
+    phoneCr, province, canton, district, addressDetails, postalCode, appliedCoupon, quoteData?.quoteRequest.code, items, sellRate]);
+  const accepted = acceptedSummary === summaryKey;
   const totalUsd = sellRate > 0 ? Number((totalCrc / sellRate).toFixed(2)) : 0;
 
   const handleProvinceChange = (nextProv: string) => {
@@ -273,12 +281,27 @@ export default function CheckoutPage() {
     try {
       const res = await validateCheckoutCoupon(code, effectiveSubtotalCrc);
       setAppliedCoupon(res);
-      setCouponFeedback(`Cupón ${res.couponCode} aplicado (-${res.discountPct} %).`);
+      setCouponFeedback({
+        type: 'ok',
+        text: `Cupón ${res.couponCode} aplicado (-${res.discountPct} %).`,
+      });
     } catch (err) {
       setAppliedCoupon(null);
-      setCouponFeedback(err instanceof ApiError ? err.message : 'Cupón no válido o expirado.');
+      setCouponFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Cupón no válido o expirado.',
+      });
     }
   };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponFeedback(null);
+  };
+
+  const normalizeCrPhone = (raw: string) =>
+    raw.replace(/\D/g, '').replace(/^506(?=[0-9]{8}$)/, '');
 
   const validateDelivery = (): string | null => {
     if (deliveryMethod === 'CORREOS_CR' && selectedAddressId === 'new') {
@@ -286,11 +309,11 @@ export default function CheckoutPage() {
       if (!recipientName.trim() || recipientName.trim().length < 2) {
         nextErrors.recipientName = 'Escribí el nombre de quien recibe el paquete.';
       }
-      if (!/^[0-9]{8}$/.test(phoneCr.trim())) {
-        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 88452190).';
+      if (!/^[0-9]{8}$/.test(normalizeCrPhone(phoneCr))) {
+        nextErrors.phoneCr = 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 0000-0000).';
       }
-      if (addressDetails.trim().length < 10) {
-        nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 10 caracteres).';
+      if (addressDetails.trim().length < 5) {
+        nextErrors.addressDetails = 'Escribí señas exactas más detalladas (mínimo 5 caracteres).';
       }
 
       setFieldErrors(nextErrors);
@@ -325,14 +348,16 @@ export default function CheckoutPage() {
           itemKind: it.kind,
           id: it.id,
           qty: it.quantity,
-          variantLabel: it.polymer || undefined,
+          polymer: it.polymer || undefined,
+          colorName: it.colorName || undefined,
+          variantLabel: [it.polymer, it.colorName].filter(Boolean).join(' · ') || undefined,
         }));
 
     const shippingPayload =
       deliveryMethod === 'CORREOS_CR' && selectedAddressId === 'new'
         ? {
             recipientName: recipientName.trim(),
-            phoneCr: phoneCr.trim(),
+            phoneCr: normalizeCrPhone(phoneCr),
             province,
             canton,
             district,
@@ -351,7 +376,7 @@ export default function CheckoutPage() {
     const created = await createMyAddress({
       label: newAddrLabel.trim() || 'Dirección de envío',
       recipientName: recipientName.trim(),
-      phoneCr: phoneCr.trim(),
+      phoneCr: normalizeCrPhone(phoneCr),
       province,
       canton,
       district,
@@ -378,7 +403,7 @@ export default function CheckoutPage() {
       const created = await createMyAddress({
         label: newAddrLabel.trim() || 'Dirección de envío',
         recipientName: recipientName.trim(),
-        phoneCr: phoneCr.trim(),
+        phoneCr: normalizeCrPhone(phoneCr),
         province,
         canton,
         district,
@@ -400,6 +425,7 @@ export default function CheckoutPage() {
 
   // Flujo PayPal en 1 paso: la orden se crea solo desde createOrder de PayPal (sin órdenes huérfanas)
   const handleCreatePayPalOrder = async (): Promise<{ orderId: string; paypalOrderId: string }> => {
+    if (!accepted) throw new Error('Aceptá las condiciones de compra.');
     const delErr = validateDelivery();
     if (delErr) {
       setDeliveryError(delErr);
@@ -424,7 +450,7 @@ export default function CheckoutPage() {
       const res = await createCheckoutOrder(
         {
           deliveryMethod,
-          paymentMethod: 'PAYPAL_SANDBOX',
+          paymentMethod: 'PAYPAL_SANDBOX', acceptPurchase: accepted, expectedTotal: totalCrc, policyVersion: VERSION,
           addressId: resolvedAddressId,
           shippingAddress: resolvedAddressId ? null : shippingPayload || null,
           items: orderItems,
@@ -476,6 +502,11 @@ export default function CheckoutPage() {
       setDeliveryError(delErr);
       return;
     }
+    if (!accepted) {
+      setSinpeError('Aceptá las condiciones de compra antes de confirmar.');
+      document.getElementById('purchase-terms')?.focus();
+      return;
+    }
     if (!sinpeFile) {
       setSinpeError('Adjuntá la captura o PDF del comprobante SINPE Móvil antes de confirmar.');
       return;
@@ -499,6 +530,9 @@ export default function CheckoutPage() {
 
       const { idempotencyKey, orderItems, shippingPayload } = buildOrderInputs();
       const form = new FormData();
+      form.append('acceptPurchase', String(accepted));
+      form.append('expectedTotal', String(totalCrc));
+      form.append('policyVersion', VERSION);
       form.append('deliveryMethod', deliveryMethod);
       form.append('paymentMethod', 'SINPE');
       if (resolvedAddressId) {
@@ -635,6 +669,34 @@ export default function CheckoutPage() {
     );
   }
 
+  if (initError && !quoteData) {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-16 sm:px-6 text-center">
+        <div className="rounded-2xl border border-red-500/35 bg-[var(--bg-surface)] p-8 space-y-4">
+          <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+          <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">
+            No pudimos cargar tu cotización
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)]">{initError}</p>
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
+            <Link
+              to="/mis-pedidos"
+              className="inline-flex rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+            >
+              Volver a Mis pedidos
+            </Link>
+            <Link
+              to="/tienda"
+              className="inline-flex rounded-full border border-[var(--hairline)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50"
+            >
+              Ir a la tienda
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!quoteData && items.length === 0) {
     return (
       <main className="mx-auto max-w-xl px-4 py-16 sm:px-6 text-center">
@@ -664,13 +726,33 @@ export default function CheckoutPage() {
     <div className="space-y-4">
       <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
         {quoteData ? (
-          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-xs space-y-1">
-            <p className="font-semibold text-[var(--text-primary)]">
-              Cotización {quoteData.quoteRequest.code} (x{quoteData.quote.quantity})
-            </p>
-            <p className="text-[var(--text-secondary)] line-clamp-2">
-              {quoteData.quoteRequest.description}
-            </p>
+          <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3 text-xs">
+            <div className="flex items-start gap-3">
+              {quoteData.quoteRequest.attachments?.find((attachment) => attachment.fileKind === 'PHOTO') ? (
+                <img
+                  src={`/api/v1/me/quotes/${quoteData.quoteRequest.id}/attachments/${quoteData.quoteRequest.attachments.find((attachment) => attachment.fileKind === 'PHOTO')?.id}`}
+                  alt={`Referencia de la cotización ${quoteData.quoteRequest.code}`}
+                  className="h-16 w-16 shrink-0 rounded-lg border border-[var(--hairline)] object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-center text-[10px] text-[var(--text-muted)]">
+                  {quoteData.quoteRequest.attachments?.some((attachment) => attachment.fileKind === 'MODEL_3D')
+                    ? 'Modelo 3D'
+                    : 'Sin imagen'}
+                </div>
+              )}
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  Cotización {quoteData.quoteRequest.code} (x{quoteData.quote.quantity})
+                </p>
+                <p className="line-clamp-3 text-[var(--text-secondary)]">
+                  {quoteData.quoteRequest.description}
+                </p>
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Presupuesto de {formatCrc(quoteData.quote.totalCrc)} vinculado a esta solicitud
+                </p>
+              </div>
+            </div>
           </div>
         ) : (
           items.map((item) => (
@@ -695,20 +777,44 @@ export default function CheckoutPage() {
               type="text"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleApplyCoupon();
+                }
+              }}
               placeholder="Código de cupón"
               className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] pl-8 pr-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
-          <button
-            type="button"
-            onClick={handleApplyCoupon}
-            className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50 cursor-pointer"
-          >
-            Aplicar
-          </button>
+          {appliedCoupon ? (
+            <button
+              type="button"
+              onClick={handleRemoveCoupon}
+              className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--status-danger)] hover:border-[var(--status-danger)]/50 cursor-pointer"
+            >
+              Quitar
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleApplyCoupon}
+              className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50 cursor-pointer"
+            >
+              Aplicar
+            </button>
+          )}
         </div>
         {couponFeedback && (
-          <p className="text-xs text-[var(--text-secondary)]">{couponFeedback}</p>
+          <p
+            className={`text-xs font-medium ${
+              couponFeedback.type === 'ok'
+                ? 'text-[var(--status-ok)]'
+                : 'text-[var(--status-danger)]'
+            }`}
+          >
+            {couponFeedback.text}
+          </p>
         )}
       </div>
 
@@ -773,7 +879,7 @@ export default function CheckoutPage() {
       {initError && (
         <div
           role="alert"
-          className="badge-danger mb-6 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm"
+          className="alert-danger mb-6 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{initError}</span>
@@ -922,7 +1028,7 @@ export default function CheckoutPage() {
                 )}
 
                 {addressSavedNotice && (
-                  <p className="badge-success rounded-xl border px-3.5 py-2 text-xs font-medium">
+                  <p className="alert-success rounded-xl border px-3.5 py-2 text-xs font-medium">
                     {addressSavedNotice}
                   </p>
                 )}
@@ -986,16 +1092,17 @@ export default function CheckoutPage() {
                           type="tel"
                           required
                           inputMode="numeric"
-                          maxLength={8}
+                          maxLength={16}
                           aria-invalid={Boolean(fieldErrors.phoneCr)}
                           value={phoneCr}
                           onChange={(e) => {
-                            setPhoneCr(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            const cleaned = normalizeCrPhone(e.target.value).slice(0, 8);
+                            setPhoneCr(cleaned);
                             if (fieldErrors.phoneCr) {
                               setFieldErrors((prev) => ({ ...prev, phoneCr: undefined }));
                             }
                           }}
-                          placeholder="88452190"
+                          placeholder="00000000"
                           className={`w-full rounded-xl border bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none ${
                             fieldErrors.phoneCr
                               ? 'border-red-500 ring-1 ring-red-500/40'
@@ -1055,7 +1162,7 @@ export default function CheckoutPage() {
                     <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="sm:col-span-3">
                         <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                          Señas exactas (mínimo 10 caracteres){' '}
+                          Señas exactas (mínimo 5 caracteres){' '}
                           <span className="font-semibold text-[var(--accent)]">*</span>
                         </label>
                         <input
@@ -1129,7 +1236,7 @@ export default function CheckoutPage() {
             {deliveryError && (
               <div
                 role="alert"
-                className="badge-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
               >
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{deliveryError}</span>
@@ -1189,8 +1296,16 @@ export default function CheckoutPage() {
               </button>
             </div>
 
+            <div className="rounded-xl border border-[var(--hairline)] p-4 space-y-3 text-sm">
+              {!quoteData && <button type="button" className="underline" onClick={openDrawer}>Editar carrito</button>}
+              <p className="font-bold">Total {formatCrc(totalCrc)} · IVA incluido {formatCrc(totalCrc - Math.round(totalCrc/1.13))}</p>
+              <p>{deliveryMethod==='CORREOS_CR'?'Envío por Correos de Costa Rica':'Retiro en el taller'} · {formatCrc(shippingCrc)}</p>
+              <p>{deliveryTime ? 'Plazo de entrega · '+deliveryTime : 'Consultá el plazo con el taller antes de pagar.'}</p>
+              <label className="flex gap-2 items-start"><input required id="purchase-terms" type="checkbox" checked={accepted} aria-invalid={Boolean(!accepted && sinpeError)} onChange={e=>{setAcceptedSummary(e.target.checked?summaryKey:'');setSinpeError(null);}}/>
+                <span>Revisé el pedido y acepto los <a className="underline" href="/terminos" target="_blank" rel="noreferrer">términos de compra</a> y las <a className="underline" href="/garantias" target="_blank" rel="noreferrer">condiciones de entrega, garantía y retracto</a>. <b className="text-[var(--accent)]">*</b></span></label>
+            </div>
             {paymentMethod === 'PAYPAL_SANDBOX' ? (
-              isPayPalReady ? (
+              !accepted ? <p className="text-sm">Confirmá las condiciones para habilitar PayPal.</p> : isPayPalReady ? (
                 <PayPalEmbeddedGateway
                   clientId={paypalConfig?.clientId || ''}
                   currency={paypalConfig?.currency || 'USD'}
@@ -1229,10 +1344,10 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-xs text-[var(--text-muted)]">Número oficial SINPE Móvil</p>
                     <p className="font-display text-lg font-bold text-[var(--accent)]">
-                      {settings?.sinpePhone || '8845-2190'}
+                      {settings?.sinpePhone || 'Número no disponible. No transfirás.'}
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Titular: {settings?.sinpeHolder || 'Vértice CR'}
+                      Titular: {settings?.sinpeHolder || 'Pendiente de verificación'}
                     </p>
                   </div>
                   <div className="sm:text-right">
@@ -1249,27 +1364,53 @@ export default function CheckoutPage() {
                       Comprobante SINPE (JPG, PNG, WEBP o PDF · máx. 5 MB){' '}
                       <span className="font-semibold text-[var(--accent)]">*</span>
                     </label>
-                    <label
-                      className={`flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] ${
-                        sinpeError && !sinpeFile
-                          ? 'border-red-500 ring-1 ring-red-500/40'
-                          : 'border-[var(--hairline)]'
-                      }`}
-                    >
-                      <Upload className="h-4 w-4 text-[var(--accent)]" />
-                      <span className="truncate">
-                        {sinpeFile ? sinpeFile.name : 'Seleccionar comprobante...'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf"
-                        onChange={(e) => {
-                          setSinpeFile(e.target.files?.[0] || null);
-                          setSinpeError(null);
-                        }}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label
+                        className={`flex flex-1 min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] ${
+                          sinpeError && !sinpeFile
+                            ? 'border-red-500 ring-1 ring-red-500/40'
+                            : 'border-[var(--hairline)]'
+                        }`}
+                      >
+                        <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <span className="truncate">
+                          {sinpeFile ? sinpeFile.name : 'Seleccionar comprobante...'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            e.target.value = '';
+                            if (!f) return;
+                            const okType =
+                              ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(
+                                f.type
+                              ) || /\.(jpe?g|png|webp|pdf)$/i.test(f.name);
+                            if (!okType) {
+                              setSinpeError('Solo se permiten comprobantes JPG, PNG, WEBP o PDF.');
+                              return;
+                            }
+                            if (f.size > 5 * 1024 * 1024) {
+                              setSinpeError('El archivo supera el límite de 5 MB.');
+                              return;
+                            }
+                            setSinpeFile(f);
+                            setSinpeError(null);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      {sinpeFile && (
+                        <button
+                          type="button"
+                          onClick={() => setSinpeFile(null)}
+                          className="shrink-0 rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-2.5 text-xs font-semibold text-[var(--status-danger)] hover:border-[var(--status-danger)]/50 cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div>
@@ -1290,7 +1431,7 @@ export default function CheckoutPage() {
                 {sinpeError && (
                   <div
                     role="alert"
-                    className="badge-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                    className="alert-danger flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
                   >
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{sinpeError}</span>

@@ -16,6 +16,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { fetchExchangeRate, fetchProducts, fetchSupplies } from '../api/catalogApi';
+import { fetchPublicSettings } from '../api/clientAreaApi';
 import {
   getCachedExchangeRate,
   getCachedProducts,
@@ -62,6 +63,10 @@ export default function CartPage() {
   } = useCart();
 
   const [confirmClear, setConfirmClear] = useState(false);
+  const [shippingRates, setShippingRates] = useState<{ gam: number; outside: number }>({
+    gam: SHIPPING_COST_MAP.GAM,
+    outside: SHIPPING_COST_MAP.FUERA_GAM,
+  });
   const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(getCachedExchangeRate);
   const [catalogProducts, setCatalogProducts] = useState<Product3D[]>(
     () => getCachedProducts() ?? []
@@ -103,6 +108,15 @@ export default function CartPage() {
         })
         .catch(() => {});
     }
+    fetchPublicSettings()
+      .then((pub) => {
+        if (!active) return;
+        setShippingRates({
+          gam: pub.shippingGamCrc || SHIPPING_COST_MAP.GAM,
+          outside: pub.shippingOutsideGamCrc || SHIPPING_COST_MAP.FUERA_GAM,
+        });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -121,7 +135,12 @@ export default function CartPage() {
 
   const pieces = items.filter((i) => i.kind === 'PRODUCT_3D');
   const supplies = items.filter((i) => i.kind === 'SUPPLY');
-  const shippingCrc = SHIPPING_COST_MAP[deliveryEstimate];
+  const shippingCrc =
+    deliveryEstimate === 'RETIRO_TALLER'
+      ? 0
+      : deliveryEstimate === 'GAM'
+      ? shippingRates.gam
+      : shippingRates.outside;
   const estimatedTotalCrc = subtotalCrc + shippingCrc;
 
   const crossSellSuggestions = useMemo(() => {
@@ -430,38 +449,50 @@ export default function CartPage() {
                   Complementos útiles disponibles hoy
                 </h2>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {crossSellSuggestions.map((sug) => (
-                    <div
-                      key={sug.key}
-                      className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3"
-                    >
-                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-surface)]">
-                        {sug.imageUrl && (
-                          <img
-                            src={sug.imageUrl}
-                            alt={sug.name}
-                            className="h-full w-full object-cover"
-                          />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {sug.name}
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold text-[var(--accent)]">
-                          {formatPrice(sug.unitPriceCrc)}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => addItem(sug, 1, false)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition cursor-pointer"
+                  {crossSellSuggestions.map((sug) => {
+                    const sugHref =
+                      sug.kind === 'PRODUCT_3D'
+                        ? `/producto/${sug.slugOrSku}`
+                        : `/insumo/${sug.slugOrSku}`;
+                    return (
+                      <div
+                        key={sug.key}
+                        className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Sumar
-                      </button>
-                    </div>
-                  ))}
+                        <Link
+                          to={sugHref}
+                          className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-surface)]"
+                        >
+                          {sug.imageUrl && (
+                            <img
+                              src={sug.imageUrl}
+                              alt={sug.name}
+                              className="h-full w-full object-cover"
+                            />
+                          )}
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={sugHref}
+                            className="block truncate text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+                          >
+                            {sug.name}
+                          </Link>
+                          <p className="mt-0.5 text-sm font-bold text-[var(--accent)]">
+                            {formatPrice(sug.unitPriceCrc)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => addItem(sug, 1, false)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Sumar
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -491,14 +522,14 @@ export default function CartPage() {
                       id: 'GAM',
                       title: 'Correos CR · Dentro del GAM',
                       sub: '1 a 2 días hábiles con guía',
-                      price: formatPrice(2800),
+                      price: formatPrice(shippingRates.gam),
                       icon: Truck,
                     },
                     {
                       id: 'FUERA_GAM',
                       title: 'Correos CR · Fuera del GAM',
                       sub: '2 a 3 días hábiles con guía',
-                      price: formatPrice(3800),
+                      price: formatPrice(shippingRates.outside),
                       icon: Truck,
                     },
                   ] as const
@@ -579,7 +610,7 @@ export default function CartPage() {
             <div className="flex items-start gap-2 rounded-xl bg-[var(--bg-canvas)] p-3 text-[11px] text-[var(--text-muted)]">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
               <span>
-                Inspección dimensional antes de entrega y garantía de reposición 1 a 1 por 15 días.
+                Inspección dimensional antes de entrega y garantía de reposición 1 a 1 por 30 días hábiles (Ley N.° 7472).
               </span>
             </div>
           </aside>

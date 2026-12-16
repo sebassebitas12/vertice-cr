@@ -4,6 +4,8 @@ const env = require('../config/env');
 const { AiAgentLog } = require('../models');
 const { safeExternalFetch } = require('../utils/ssrfGuard');
 const { NEUTRAL_REJECTION_MESSAGE } = require('../middlewares/moderationGuard');
+const { ADULT_REQUEST_MESSAGE, hasAdultQuoteContent, hasGeminiSafetyBlock } = require('./quoteModerationService');
+const { getGeminiTokens } = require('../utils/aiUsage');
 
 const AGENT_CODE = 'AG-01';
 const PROVIDER_TIMEOUT_MS = 18000;
@@ -19,7 +21,7 @@ const quoteGuideOutputSchema = z.object({
 });
 
 const SYSTEM_PROMPT = `Sos el ingeniero de cotizaciones (AG-01) del taller de impresión 3D Vértice CR (Desamparados, San José, Costa Rica).
-Tu trabajo es analizar LAS FOTOS ADJUNTAS y la descripción del cliente con criterio real de ingeniería FDM, elegir el polímero técnico correcto y hacer EXACTAMENTE 1 pregunta corta y práctica en español cotidiano de Costa Rica usando VOSEO ("vos": confirmás, medís, ocupás — NUNCA "usted" ni "Don").
+Tu trabajo es analizar LAS FOTOS ADJUNTAS y la descripción del cliente con criterio real de ingeniería FDM, elegir el polímero técnico correcto y hacer EXACTAMENTE 1 pregunta corta y práctica en español profesional, claro y respetuoso (sin jerga coloquial como "diay", "mae", "compa" ni dichos populares, sin emojis).
 
 MATRIZ OBLIGATORIA DE DECISIÓN DE MATERIALES FDM (aplicarla SIEMPRE según el caso real):
 - PETG (hasta 78 °C, tenaz, resistente a humedad y flexión repetida): OBLIGATORIO para portavasos/posavasos (por tazas de café/té calientes que deforman PLA+), mecanismos móviles o articulados con resorte/presión (ej. tortuga portavasos que se aplasta), engranajes, soportes con peso, carcasas electrónicas, cocina, baño y repuestos mecánicos de taller.
@@ -33,10 +35,10 @@ Reglas estrictas:
 2. SIEMPRE devolvé un "suggestedPolymer" concreto de la matriz (nunca null si se entiende el uso) y en "polymerReason" explicá en 1 línea clara POR QUÉ ese material sirve (y si aplica, qué riesgo evita — ej. "PETG aguanta tazas calientes y el movimiento al aplastarla, donde PLA+ se deformaría").
 3. NUNCA inventés precios en colones ni dólares, ni tiempos exactos de entrega. El precio siempre lo calcula el taller humano.
 4. NUNCA usés jerga de software ni nombres de modelos IA.
-5. SÍ aceptá réplicas decorativas/cosplay/videojuegos sin filo y repuestos cotidianos. Solo respondé {"blocked": true} si piden armas de fuego funcionales (pistola, silenciador, receptor, munición), explosivos reales, contenido ilegal o algo totalmente ajeno a fabricar/reparar una pieza física (recetas, política, código).
+5. SÍ aceptá réplicas decorativas/cosplay/videojuegos sin filo y repuestos cotidianos. Respondé {"blocked": true, "reason": "ADULT_ARTICLE"} ante artículos sexuales (juguetes, genitales explícitos o réplicas sexuales) reconocibles en cualquier foto o en el texto, aunque el texto solo indique medidas. Una pieza cilíndrica común no basta para bloquear. Respondé {"blocked": true} ante armas funcionales, explosivos, contenido ilegal o solicitudes ajenas al taller.
 6. Devolvé EXCLUSIVAMENTE un JSON válido (sin markdown ni texto fuera del JSON):
 {
-  "question": "Una sola pregunta directa en voseo tico basada en la foto y descripción",
+  "question": "Una sola pregunta directa y profesional en español claro basada en la foto y descripción",
   "suggestedPolymer": "PLA+ | PETG | ASA | ABS | TPU",
   "polymerReason": "Explicación técnica clara y corta de por qué conviene ese material",
   "placeholder": "Ejemplo corto de respuesta del cliente",
@@ -175,8 +177,8 @@ async function callDeepseek(userPrompt) {
   };
 }
 
-async function callGemini(userPrompt, photos = [], modelOverride = null) {
-  const modelName = modelOverride || env.geminiModel || 'gemini-3.5-flash-lite';
+async function callGemini(userPrompt, photos = []) {
+  const modelName = env.geminiModel;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     modelName
   )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
@@ -203,19 +205,16 @@ async function callGemini(userPrompt, photos = [], modelOverride = null) {
     },
     PROVIDER_TIMEOUT_MS
   );
-  if (res.status === 404 && !modelOverride && modelName !== 'gemini-3.5-flash-lite') {
-    return callGemini(userPrompt, photos, 'gemini-3.5-flash-lite');
-  }
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
-  const content = parts.map((p) => p.text || '').join('\n').trim();
-  const tokensIn = Number(data?.usageMetadata?.promptTokenCount || 0);
-  const tokensOut = Number(data?.usageMetadata?.candidatesTokenCount || 0);
+  const content = parts.filter((p) => !p.thought).map((p) => p.text || '').join('\n').trim();
+  const { tokensIn, tokensOut } = getGeminiTokens(data);
   return {
-    providerModel: modelName,
+    providerModel: data.modelVersion || modelName,
     usedVision: photos.length > 0,
     raw: content,
+    blocked: hasGeminiSafetyBlock(data),
     tokensIn,
     tokensOut,
     costUsd: (tokensIn * 0.1 + tokensOut * 0.4) / 1_000_000,
@@ -227,6 +226,7 @@ async function runQuoteGuide({
   photosCount = 0,
   hasModel3d = false,
   modelFileName = null,
+  modelFileNames = [],
   photos = [],
   user = null,
   sessionId = null,
@@ -236,7 +236,10 @@ async function runQuoteGuide({
   const userId = user?.id || null;
   const userRole = (user?.roles && user.roles[0]) || 'anon';
 
-  const blockedReason = classifyOffTopic(cleanDesc);
+  const namesForModeration = [modelFileName, ...modelFileNames].filter(Boolean).join(' ');
+  const adultContent =
+    hasAdultQuoteContent(cleanDesc) || hasAdultQuoteContent(namesForModeration);
+  const blockedReason = adultContent ? 'ADULT_ARTICLE' : classifyOffTopic(cleanDesc);
   if (blockedReason) {
     await AiAgentLog.create({
       agent_code: AGENT_CODE,
@@ -244,7 +247,7 @@ async function runQuoteGuide({
       user_id: userId,
       user_role: userRole,
       session_id: sessionId,
-      input_summary: cleanDesc.slice(0, 180),
+      input_summary: adultContent ? 'Solicitud fuera del alcance del taller' : cleanDesc.slice(0, 180),
       output_summary: `BLOCKED:${blockedReason}`,
       tokens_in: 0,
       tokens_out: 0,
@@ -258,18 +261,26 @@ async function runQuoteGuide({
     return {
       agentCode: AGENT_CODE,
       blocked: true,
-      message: NEUTRAL_REJECTION_MESSAGE,
+      message: adultContent ? ADULT_REQUEST_MESSAGE : NEUTRAL_REJECTION_MESSAGE,
       meta: { latencyMs: Math.max(1, Date.now() - startedAt) },
     };
   }
 
   const userPrompt = `Descripción del cliente: "${cleanDesc}"
 Fotos adjuntas: ${Number(photosCount) || 0}
-Archivo 3D adjunto: ${hasModel3d ? modelFileName || 'sí (STL/3MF)' : 'no'}`;
+Archivos 3D adjuntos: ${hasModel3d ? namesForModeration || 'sí (STL/3MF)' : 'no'}`;
 
+  const {
+    assertCommercialAiActive,
+    isMonthlyAiBudgetAvailable,
+  } = require('./aiGuardService');
+  const [aiActive, budgetOk] = await Promise.all([
+    assertCommercialAiActive(),
+    isMonthlyAiBudgetAvailable(),
+  ]);
   let llmResult = null;
   let parsedOutput = null;
-  const canUseLlm = !env.isTest && (await isMonthlyBudgetAvailable());
+  const canUseLlm = !env.isTest && aiActive && budgetOk;
   const validPhotos = Array.isArray(photos)
     ? photos.filter((p) => p && typeof p.base64 === 'string' && typeof p.mimeType === 'string').slice(0, 4)
     : [];
@@ -301,14 +312,15 @@ Archivo 3D adjunto: ${hasModel3d ? modelFileName || 'sí (STL/3MF)' : 'no'}`;
 
   if (llmResult) {
     const rawJson = tryParseJson(llmResult.raw);
-    if (rawJson?.blocked === true) {
+    if (llmResult.blocked || rawJson?.blocked === true) {
+      const adultPhoto = rawJson?.reason === 'ADULT_ARTICLE';
       await AiAgentLog.create({
         agent_code: AGENT_CODE,
         provider_model: llmResult.providerModel,
         user_id: userId,
         user_role: userRole,
         session_id: sessionId,
-        input_summary: cleanDesc.slice(0, 180),
+        input_summary: adultPhoto ? 'Solicitud fuera del alcance del taller' : cleanDesc.slice(0, 180),
         output_summary: 'BLOCKED:LLM_GUARD',
         tokens_in: llmResult.tokensIn,
         tokens_out: llmResult.tokensOut,
@@ -321,7 +333,7 @@ Archivo 3D adjunto: ${hasModel3d ? modelFileName || 'sí (STL/3MF)' : 'no'}`;
       return {
         agentCode: AGENT_CODE,
         blocked: true,
-        message: NEUTRAL_REJECTION_MESSAGE,
+        message: adultPhoto ? ADULT_REQUEST_MESSAGE : NEUTRAL_REJECTION_MESSAGE,
         meta: { latencyMs: Math.max(1, Date.now() - startedAt) },
       };
     }

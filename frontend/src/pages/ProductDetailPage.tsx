@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -37,8 +37,15 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { usePreferences } from '../context/PreferencesContext';
+import { fetchPublicSettings } from '../api/clientAreaApi';
 import type { ExchangeRate, Product3D, Product3DDetail, Supply } from '../types/catalog';
-import { formatCrc, formatUsdFromCrc } from '../utils/format';
+import { formatCrc, formatSupplyTypeLabel, formatUsdFromCrc } from '../utils/format';
+import {
+  POLYMER_CATALOG,
+  getPolymerFamily,
+  getPolymerTierDeltaCrc,
+  normalizePolymerValue,
+} from '../constants/polymers';
 
 interface ProductDetailPageProps {
   mode: 'product' | 'supply';
@@ -46,18 +53,29 @@ interface ProductDetailPageProps {
 
 type DetailTab = 'details' | 'reviews' | 'questions';
 
-const POLYMER_UPGRADE_OPTIONS = [
-  { id: 'PLA+', label: 'PLA+ Mate', note: 'Interior y escritorio · hasta 55 °C', tierCostCrc: 0 },
-  { id: 'PETG', label: 'PETG Técnico', note: 'Golpes y uso mecánico · hasta 78 °C', tierCostCrc: 1500 },
-  { id: 'ASA', label: 'ASA Exterior UV', note: 'Sol directo y carro · hasta 95 °C', tierCostCrc: 2400 },
+const DETAIL_POLYMER_IDS = [
+  'PLA',
+  'PLA+',
+  'PLA Matte',
+  'PLA Silk',
+  'PLA-CF',
+  'PETG',
+  'PETG-CF',
+  'ASA',
+  'TPU',
 ] as const;
 
+const POLYMER_UPGRADE_OPTIONS = POLYMER_CATALOG.filter((p) =>
+  (DETAIL_POLYMER_IDS as readonly string[]).includes(p.id)
+).map((p) => ({
+  id: p.id,
+  label: p.label,
+  note: `${p.tagEs} · hasta ${p.temp}`,
+  tierCostCrc: p.tierCostCrc,
+}));
+
 function getPolymerDeltaCrc(basePolymer: string, targetPolymer: string): number {
-  const normBase = basePolymer === 'PLA' ? 'PLA+' : basePolymer;
-  const baseOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === normBase);
-  const targetOpt = POLYMER_UPGRADE_OPTIONS.find((o) => o.id === targetPolymer);
-  if (!baseOpt || !targetOpt) return 0;
-  return Math.max(0, targetOpt.tierCostCrc - baseOpt.tierCostCrc);
+  return getPolymerTierDeltaCrc(basePolymer, targetPolymer);
 }
 
 function getSwatchHex(colorName: string | null | undefined): string {
@@ -110,7 +128,9 @@ function ProductDetailContent({
   const { user } = useAuth();
   const { addItem } = useCart();
   const { locale } = usePreferences();
+  const location = useLocation();
   const isEs = locale === 'es';
+  const loginReturnUrl = `/acceso?next=${encodeURIComponent(location.pathname)}`;
 
   const [product, setProduct] = useState<Product3DDetail | null>(() =>
     mode === 'product' ? buildWarmProductDetail(slug) : null
@@ -127,6 +147,21 @@ function ProductDetailContent({
   const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(() =>
     getCachedExchangeRate()
   );
+  const [shippingGamCrc, setShippingGamCrc] = useState(2500);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicSettings()
+      .then((s) => {
+        if (active && Number.isFinite(s.shippingGamCrc)) {
+          setShippingGamCrc(s.shippingGamCrc);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(() => {
     if (mode === 'product') return !buildWarmProductDetail(slug);
@@ -139,7 +174,7 @@ function ProductDetailContent({
   const [selectedPolymer, setSelectedPolymer] = useState<string>(() => {
     const warm = mode === 'product' ? buildWarmProductDetail(slug) : null;
     if (!warm) return 'PLA+';
-    return warm.defaultPolymer === 'PLA' ? 'PLA+' : warm.defaultPolymer;
+    return normalizePolymerValue(warm.defaultPolymer) ?? warm.defaultPolymer;
   });
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -180,13 +215,13 @@ function ProductDetailContent({
         if (mode === 'product') {
           const detail = mainRes as Product3DDetail;
           setProduct(detail);
-          const basePoly = detail.defaultPolymer === 'PLA' ? 'PLA+' : detail.defaultPolymer;
+          const basePoly = normalizePolymerValue(detail.defaultPolymer) ?? detail.defaultPolymer;
           setSelectedPolymer(basePoly);
-          const polyMatch = detail.availableFilaments.find(
-            (f) =>
-              f.inStock &&
-              (f.polymer === basePoly || (basePoly === 'PLA+' && f.polymer === 'PLA'))
-          );
+          const polyMatch =
+            detail.availableFilaments.find((f) => f.inStock && normalizePolymerValue(f.polymer) === basePoly) ??
+            detail.availableFilaments.find(
+              (f) => f.inStock && getPolymerFamily(f.polymer) === getPolymerFamily(basePoly)
+            );
           const fallbackMatch = detail.availableFilaments.find((f) => f.inStock);
           setSelectedColor(polyMatch?.colorName ?? fallbackMatch?.colorName ?? '');
         } else {
@@ -293,7 +328,7 @@ function ProductDetailContent({
   const heatDowngradeWarning =
     Boolean(activeProduct) &&
     activeProduct?.defaultPolymer === 'ASA' &&
-    selectedPolymer === 'PLA+';
+    getPolymerFamily(selectedPolymer) === 'PLA';
 
   const finalUnitPriceCrc = activeProduct
     ? activeProduct.basePriceCrc + polymerDelta
@@ -301,10 +336,16 @@ function ProductDetailContent({
 
   const matchingColors = useMemo(() => {
     if (!activeProduct) return [];
-    const byPoly = activeProduct.availableFilaments.filter(
-      (f) => f.polymer === selectedPolymer || (selectedPolymer === 'PLA+' && f.polymer === 'PLA')
+    const exactPoly = activeProduct.availableFilaments.filter(
+      (f) => normalizePolymerValue(f.polymer) === normalizePolymerValue(selectedPolymer)
     );
-    const source = byPoly.length > 0 ? byPoly : activeProduct.availableFilaments;
+    const sameFamily =
+      exactPoly.length > 0
+        ? exactPoly
+        : activeProduct.availableFilaments.filter(
+            (f) => getPolymerFamily(f.polymer) === getPolymerFamily(selectedPolymer)
+          );
+    const source = sameFamily.length > 0 ? sameFamily : activeProduct.availableFilaments;
     const seen = new Set<string>();
     return source.filter((f) => {
       const key = f.colorName ?? '';
@@ -368,7 +409,11 @@ function ProductDetailContent({
 
   const handleQuestionSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeProduct || questionText.trim().length < 5) return;
+    if (!activeProduct) return;
+    if (questionText.trim().length < 5) {
+      setQuestionFeedback('Escribí al menos 5 caracteres para enviar tu pregunta.');
+      return;
+    }
     setQuestionSubmitting(true);
     setQuestionFeedback(null);
     try {
@@ -391,7 +436,11 @@ function ProductDetailContent({
 
   const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeProduct || reviewComment.trim().length < 5) return;
+    if (!activeProduct) return;
+    if (reviewComment.trim().length < 5) {
+      setReviewFeedback('Escribí un comentario de al menos 5 caracteres.');
+      return;
+    }
     setReviewSubmitting(true);
     setReviewFeedback(null);
     try {
@@ -498,22 +547,20 @@ function ProductDetailContent({
                 ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
                   ? `${selectedPolymer} · ${activeProduct.stockQty} ${isEs ? 'en stock' : 'in stock'}`
                   : `${selectedPolymer} · ${isEs ? 'Bajo pedido' : 'Made to order'}`
-                : activeSupply?.polymer ?? activeSupply?.supplyType}
+                : activeSupply?.polymer ?? formatSupplyTypeLabel(activeSupply?.supplyType)}
             </span>
 
             {activeSupply && stockQty !== null && (
               <span
                 className={`absolute right-4 top-4 rounded-full bg-black/82 px-3 py-1 text-xs font-semibold backdrop-blur-sm ${
-                  lowStock ? 'text-amber-300' : 'text-emerald-300'
+                  stockQty <= 0 ? 'text-red-300' : lowStock ? 'text-amber-300' : 'text-emerald-300'
                 }`}
               >
                 {stockQty <= 0
-                  ? isEs
-                    ? 'Agotado'
-                    : 'Out of stock'
+                  ? 'Agotado'
                   : lowStock
-                  ? `${isEs ? 'Quedan' : 'Left'} ${stockQty}`
-                  : `${stockQty} ${isEs ? 'en stock' : 'in stock'}`}
+                  ? `Quedan ${stockQty}`
+                  : `${stockQty} en stock`}
               </span>
             )}
 
@@ -570,7 +617,7 @@ function ProductDetailContent({
               <Truck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                  Envío desde ₡2 800
+                  Envío desde {formatCrc(shippingGamCrc)}
                 </p>
                 <p className="truncate text-[11px] text-[var(--text-muted)]">Correos de CR</p>
               </div>
@@ -592,18 +639,20 @@ function ProductDetailContent({
           <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--bg-surface)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
               <span>SKU: {skuLabel}</span>
-              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
+                  activeSupply && (stockQty ?? 0) <= 0
+                    ? 'border-[var(--status-danger)]/35 bg-[var(--status-danger)]/10 text-[var(--status-danger)]'
+                    : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
                 {activeProduct
                   ? activeProduct.stockMode === 'STOCK' && activeProduct.stockQty > 0
-                    ? isEs
-                      ? `Entrega hoy · ${activeProduct.stockQty} en vitrina`
-                      : `Ready today · ${activeProduct.stockQty} in stock`
-                    : isEs
-                    ? 'Producción 1–2 días hábiles'
-                    : 'Printed in 1–2 business days'
-                  : isEs
-                  ? 'Listo para entrega hoy'
-                  : 'Ready to ship today'}
+                    ? `Entrega hoy · ${activeProduct.stockQty} disponibles`
+                    : 'Producción 1–2 días hábiles'
+                  : (stockQty ?? 0) <= 0
+                  ? 'Agotado temporalmente'
+                  : 'Listo para entrega hoy'}
               </span>
             </div>
 
@@ -638,9 +687,8 @@ function ProductDetailContent({
                     {POLYMER_UPGRADE_OPTIONS.map((opt) => {
                       const active = selectedPolymer === opt.id;
                       const basePoly =
-                        activeProduct.defaultPolymer === 'PLA'
-                          ? 'PLA+'
-                          : activeProduct.defaultPolymer;
+                        normalizePolymerValue(activeProduct.defaultPolymer) ??
+                        activeProduct.defaultPolymer;
                       const isBase = basePoly === opt.id;
                       const optDelta = getPolymerDeltaCrc(basePoly, opt.id);
                       const priceHint = isBase
@@ -676,7 +724,7 @@ function ProductDetailContent({
                     <p className="flex items-start gap-1.5 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2 text-[11px] text-[var(--text-primary)]">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                       <span>
-                        Esta pieza está pensada para sol directo o calor en ASA; en PLA+ solo se recomienda bajo techo.
+                        Esta pieza está pensada para sol directo o calor en ASA; en {selectedPolymer} solo se recomienda bajo techo.
                       </span>
                     </p>
                   )}
@@ -742,7 +790,7 @@ function ProductDetailContent({
                     <p className="text-[11px] text-[var(--text-muted)]">Color / Acabado</p>
                     <p className="mt-0.5 flex items-center gap-2 font-display text-sm font-bold text-[var(--text-primary)]">
                       <span
-                        className="h-3 w-3 shrink-0 rounded-full ring-1 ring-white/20"
+                        className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/20 dark:ring-white/25"
                         style={{ backgroundColor: getSwatchHex(activeSupply.colorName) }}
                       />
                       <span className="truncate">{activeSupply.colorName}</span>
@@ -763,8 +811,14 @@ function ProductDetailContent({
                 )}
                 <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3">
                   <p className="text-[11px] text-[var(--text-muted)]">Disponibilidad real</p>
-                  <p className="mt-0.5 font-display text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                    {activeSupply.stockQty} unidades
+                  <p
+                    className={`mt-0.5 font-display text-sm font-bold ${
+                      activeSupply.stockQty <= 0
+                        ? 'text-[var(--status-danger)]'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
+                    {activeSupply.stockQty <= 0 ? 'Agotado' : `${activeSupply.stockQty} unidades`}
                   </p>
                 </div>
               </div>
@@ -804,10 +858,11 @@ function ProductDetailContent({
                 type="button"
                 disabled={Boolean(activeSupply) && (stockQty ?? 0) <= 0}
                 onClick={handleAddToCart}
-                className="accent-btn flex-1 rounded-full py-3 px-5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                className="accent-btn flex-1 rounded-full py-3 px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
               >
-                {isEs ? 'Agregar al carrito' : 'Add to cart'} ·{' '}
-                {formatCrc(finalUnitPriceCrc * quantity)}
+                {activeSupply && (stockQty ?? 0) <= 0
+                  ? 'Agotado'
+                  : `Agregar al carrito · ${formatCrc(finalUnitPriceCrc * quantity)}`}
               </button>
             </div>
 
@@ -921,7 +976,7 @@ function ProductDetailContent({
                     <dd className="font-medium text-[var(--text-primary)]">
                       {activeProduct
                         ? selectedPolymer
-                        : activeSupply?.polymer ?? activeSupply?.supplyType}
+                        : activeSupply?.polymer ?? formatSupplyTypeLabel(activeSupply?.supplyType)}
                     </dd>
                   </div>
                   {activeProduct && (
@@ -934,7 +989,7 @@ function ProductDetailContent({
                   )}
                   {activeSupply && (
                     <div className="flex justify-between py-2.5">
-                      <dt className="text-[var(--text-muted)]">Compatibilidad FDM</dt>
+                      <dt className="text-[var(--text-muted)]">Impresoras compatibles</dt>
                       <dd className="font-medium text-[var(--text-primary)]">
                         Bambu Lab, Prusa, Creality, Anycubic
                       </dd>
@@ -1001,6 +1056,7 @@ function ProductDetailContent({
                         <button
                           key={n}
                           type="button"
+                          aria-label={`Calificar con ${n} ${n === 1 ? 'estrella' : 'estrellas'}`}
                           onClick={() => setReviewRating(n)}
                           className={`p-1 cursor-pointer ${
                             n <= reviewRating ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
@@ -1014,13 +1070,14 @@ function ProductDetailContent({
                       rows={3}
                       required
                       minLength={5}
+                      maxLength={1000}
                       value={reviewComment}
                       onChange={(e) => setReviewComment(e.target.value)}
                       placeholder="Contá qué te pareció el acabado y resistencia..."
-                      className="w-full rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      className="w-full resize-none rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                     />
                     {reviewFeedback && (
-                      <p className="text-xs text-[var(--accent)]">{reviewFeedback}</p>
+                      <p className="text-xs font-medium text-[var(--accent)]">{reviewFeedback}</p>
                     )}
                     <button
                       type="submit"
@@ -1039,7 +1096,7 @@ function ProductDetailContent({
                       Iniciá sesión con tu cuenta para calificar piezas que ya recibiste.
                     </p>
                     <Link
-                      to="/acceso"
+                      to={loginReturnUrl}
                       className="accent-btn inline-flex rounded-full px-5 py-2 text-xs font-semibold"
                     >
                       Iniciar sesión
@@ -1095,13 +1152,14 @@ function ProductDetailContent({
                       rows={3}
                       required
                       minLength={5}
+                      maxLength={1000}
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
                       placeholder="¿Duda sobre medidas, colores o resistencia?"
-                      className="w-full rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      className="w-full resize-none rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                     />
                     {questionFeedback && (
-                      <p className="text-xs text-[var(--accent)]">{questionFeedback}</p>
+                      <p className="text-xs font-medium text-[var(--accent)]">{questionFeedback}</p>
                     )}
                     <button
                       type="submit"
@@ -1120,7 +1178,7 @@ function ProductDetailContent({
                       Iniciá sesión para escribirle directo al taller y recibir respuesta en tu cuenta.
                     </p>
                     <Link
-                      to="/acceso"
+                      to={loginReturnUrl}
                       className="accent-btn inline-flex rounded-full px-5 py-2 text-xs font-semibold"
                     >
                       Iniciar sesión

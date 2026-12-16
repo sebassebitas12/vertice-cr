@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /panel
+Disallow: /checkout
+Disallow: /carrito
+Disallow: /acceso
+Disallow: /mi-perfil
+Disallow: /mis-pedidos
+Disallow: /cuenta

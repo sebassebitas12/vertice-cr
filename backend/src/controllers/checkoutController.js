@@ -1,6 +1,7 @@
 const { z } = require('zod');
 const orderService = require('../services/orderService');
 const quoteService = require('../services/quoteService');
+const { notifyOrderPaid } = require('../services/orderNotificationService');
 const env = require('../config/env');
 const { AppError } = require('../utils/errors');
 
@@ -15,7 +16,7 @@ const checkoutSchema = z.object({
       province: z.string().trim().min(2).optional(),
       canton: z.string().trim().min(2).optional(),
       district: z.string().trim().min(2).optional(),
-      addressDetails: z.string().trim().min(10).optional(),
+      addressDetails: z.string().trim().min(5).optional(),
       postalCode: z.string().trim().optional().nullable(),
     })
     .optional()
@@ -25,8 +26,10 @@ const checkoutSchema = z.object({
       z.object({
         itemKind: z.enum(['SUPPLY', 'PRODUCT_3D']),
         id: z.string().uuid(),
-        qty: z.coerce.number().int().min(1).max(99),
-        variantLabel: z.string().optional(),
+        qty: z.coerce.number().int().min(1).max(999),
+        polymer: z.string().trim().max(24).optional().nullable(),
+        colorName: z.string().trim().max(60).optional().nullable(),
+        variantLabel: z.string().max(60).optional(),
       })
     )
     .optional(),
@@ -35,9 +38,42 @@ const checkoutSchema = z.object({
   sinpeRef: z.string().trim().max(80).optional().nullable(),
 });
 
+function formatCheckoutValidationMessage(issues = []) {
+  if (!Array.isArray(issues) || issues.length === 0) {
+    return 'Revisá los datos del formulario de compra.';
+  }
+  const first = issues[0];
+  const path = (first.path || []).join('.');
+  if (path.includes('qty')) {
+    return 'La cantidad por producto debe estar entre 1 y 999 unidades.';
+  }
+  if (path.includes('phoneCr')) {
+    return 'Ingresá un teléfono de Costa Rica de 8 dígitos (ej. 0000-0000).';
+  }
+  if (path.includes('addressDetails')) {
+    return 'Escribí señas exactas más detalladas (mínimo 5 caracteres).';
+  }
+  if (path.includes('recipientName')) {
+    return 'Indicá el nombre de quien recibe el pedido.';
+  }
+  if (path.includes('province') || path.includes('canton') || path.includes('district')) {
+    return 'Seleccioná provincia, cantón y distrito para el envío por Correos.';
+  }
+  if (path.includes('items')) {
+    return 'Hay un producto con datos inválidos en el carrito. Actualizá el carrito e intentá de nuevo.';
+  }
+  return `Revisá el campo ${path || 'del formulario'}: ${first.message}`;
+}
+
 async function createOrder(req, res, next) {
   try {
+    const expectedTotal = require('../services/legalService').validatePurchase(req.body);
     const rawBody = { ...req.body };
+    if (rawBody.addressId === '') rawBody.addressId = null;
+    if (rawBody.quoteCode === '') rawBody.quoteCode = null;
+    if (rawBody.couponCode === '') rawBody.couponCode = null;
+    if (rawBody.sinpeRef === '') rawBody.sinpeRef = null;
+
     if (typeof rawBody.items === 'string') {
       try {
         rawBody.items = JSON.parse(rawBody.items);
@@ -55,11 +91,22 @@ async function createOrder(req, res, next) {
       }
     }
 
+    if (rawBody.deliveryMethod === 'RETIRO_TALLER') {
+      rawBody.shippingAddress = null;
+      rawBody.addressId = null;
+    } else if (rawBody.shippingAddress && typeof rawBody.shippingAddress === 'object') {
+      if (rawBody.shippingAddress.phoneCr) {
+        const digits = String(rawBody.shippingAddress.phoneCr).replace(/[^\d]/g, '');
+        rawBody.shippingAddress.phoneCr =
+          digits.length === 11 && digits.startsWith('506') ? digits.slice(3) : digits;
+      }
+    }
+
     const parsed = checkoutSchema.safeParse(rawBody);
     if (!parsed.success) {
       return next(
         new AppError(
-          'Datos de checkout inválidos',
+          formatCheckoutValidationMessage(parsed.error.issues),
           400,
           'VALIDATION_ERROR',
           parsed.error.issues
@@ -71,6 +118,7 @@ async function createOrder(req, res, next) {
       req.get('idempotency-key') || req.body.idempotencyKey;
 
     const result = await orderService.createCheckoutOrder({
+      expectedTotal,
       userId: req.user.id,
       idempotencyKey,
       deliveryMethod: parsed.data.deliveryMethod,
@@ -101,6 +149,16 @@ async function capturePayPal(req, res, next) {
       paypalOrderId: req.body?.paypalOrderId || null,
       ip: req.ip,
     });
+    if (order) {
+      if (!order.customer?.email && req.user?.email) {
+        order.customer = {
+          ...order.customer,
+          email: req.user.email,
+          fullName: order.customer?.fullName || req.user.fullName || null,
+        };
+      }
+      notifyOrderPaid(order);
+    }
     res.status(200).json({ order });
   } catch (err) {
     next(err);

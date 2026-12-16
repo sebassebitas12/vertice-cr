@@ -189,10 +189,13 @@ export async function createSupplyQuestion(
 }
 
 export async function createQuoteRequest(
-  formData: FormData
+  formData: FormData,
+  submissionKey: string
 ): Promise<{ quoteRequest: QuoteRequestSummary }> {
   return apiRequest<{ quoteRequest: QuoteRequestSummary }>('/quotes', {
     method: 'POST',
+    headers: { 'Idempotency-Key': submissionKey },
+    timeoutMs: 90000,
     body: formData,
   });
 }
@@ -212,10 +215,11 @@ export interface QuoteGuideResponse {
 }
 
 export async function askQuoteGuide(payload: {
+  allowVision: boolean; policyVersion: string;
   description: string;
   photosCount: number;
   hasModel3d: boolean;
-  modelFileName?: string | null;
+  modelFileNames?: string[];
   photos?: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }[];
 }): Promise<QuoteGuideResponse> {
   return apiRequest<QuoteGuideResponse>('/ai/quote-guide', {
