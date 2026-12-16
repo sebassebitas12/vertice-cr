@@ -11,7 +11,9 @@ import {
   FileText,
   Image as ImageIcon,
   Package,
+  Palette,
   RefreshCw,
+  Sparkles,
   Star,
   Truck,
   Upload,
@@ -35,6 +37,8 @@ import { ApiError } from '../api/client';
 import { formatCrc } from '../utils/format';
 import CustomSelect from '../components/ui/CustomSelect';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+import type { FilamentColorSelection } from '../components/three/QuoteModelPreview';
 
 const QuoteModelPreview = lazyWithRetry(() => import('../components/three/QuoteModelPreview'));
 
@@ -286,6 +290,9 @@ export default function MyOrdersPage() {
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
   const [previewModelIds, setPreviewModelIds] = useState<Record<string, boolean>>({});
+  const [previewColorByQuote, setPreviewColorByQuote] = useState<
+    Record<string, FilamentColorSelection | null>
+  >({});
 
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [quotes, setQuotes] = useState<ClientQuoteRequestDto[]>([]);
@@ -868,7 +875,13 @@ export default function MyOrdersPage() {
                         {canDecide && (
                           <>
                             <Link
-                              to={`/checkout?quote=${encodeURIComponent(qr.code)}`}
+                              to={(() => {
+                                const picked = previewColorByQuote[qr.id];
+                                const base = `/checkout?quote=${encodeURIComponent(qr.code)}`;
+                                return picked
+                                  ? `${base}&color=${encodeURIComponent(`${picked.label} (${picked.finish})`)}`
+                                  : base;
+                              })()}
                               className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
                             >
                               <span>Aprobar y pagar</span>
@@ -996,14 +1009,108 @@ export default function MyOrdersPage() {
                         </div>
 
                         {qr.preview3d && publishedQuote && (
-                          <section className="space-y-2.5 rounded-xl border border-[var(--hairline)] bg-[var(--bg-canvas)] p-3.5">
-                            <h3 className="text-sm font-semibold">Vista 3D de tu pieza</h3>
-                            <p className="text-xs text-[var(--text-secondary)]">Referencia visual incluida por el taller.</p>
+                          <section className="space-y-3 rounded-2xl border border-[var(--accent)]/30 bg-[var(--bg-canvas)] p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                                    Borrador 3D conceptual de tu pieza
+                                  </h3>
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+                                    <Sparkles className="h-3 w-3" />
+                                    Borrador pre-impresión
+                                  </span>
+                                </div>
+                                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                                  Esta vista es un borrador de volumen y silueta para que aprobés la forma antes de imprimir. El color y el acabado final (mate, satinado o silk) los definís vos.
+                                </p>
+                              </div>
+                            </div>
+
                             <Suspense fallback={<p className="text-xs">Cargando visor 3D…</p>}>
-                              <QuoteModelPreview key={qr.preview3d.id}
+                              <QuoteModelPreview
+                                key={qr.preview3d.id}
                                 fileUrl={'/api/v1/me/quotes/' + qr.id + '/attachments/' + qr.preview3d.id}
-                                fileName={qr.preview3d.originalFilename} fileSize={qr.preview3d.sizeBytes} compact />
+                                fileName={qr.preview3d.originalFilename}
+                                fileSize={qr.preview3d.sizeBytes}
+                                compact
+                                isConceptualDraft
+                                onColorChange={(selection) =>
+                                  setPreviewColorByQuote((prev) => ({ ...prev, [qr.id]: selection }))
+                                }
+                              />
                             </Suspense>
+
+                            {(() => {
+                              const picked = previewColorByQuote[qr.id];
+                              const checkoutHref = picked
+                                ? `/checkout?quote=${encodeURIComponent(qr.code)}&color=${encodeURIComponent(`${picked.label} (${picked.finish})`)}`
+                                : `/checkout?quote=${encodeURIComponent(qr.code)}`;
+                              return (
+                                <div className="space-y-2.5">
+                                  <div
+                                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                                      picked
+                                        ? 'border-[var(--accent)]/45 bg-[var(--accent-soft)]/15'
+                                        : 'border-[var(--hairline)] bg-[var(--bg-surface)]'
+                                    }`}
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      {picked ? (
+                                        <span
+                                          className="h-5 w-5 shrink-0 rounded-full border border-white/30 shadow-xs"
+                                          style={{ backgroundColor: picked.hex }}
+                                        />
+                                      ) : (
+                                        <Palette className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                                      )}
+                                      <div className="min-w-0">
+                                        <p className="font-semibold text-[var(--text-primary)]">
+                                          {picked
+                                            ? `Tu preferencia de color: ${picked.label} · ${picked.finish}`
+                                            : '¿En qué color te la imaginás?'}
+                                        </p>
+                                        <p className="text-[11px] text-[var(--text-secondary)]">
+                                          {picked
+                                            ? 'Llevaremos esta referencia al resumen de tu pedido para confirmar el filamento exacto antes de imprimir.'
+                                            : 'Probá los círculos de color arriba: el tono del borrador es solo guía y vos definís el acabado real.'}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    {picked && canDecide && (
+                                      <Link
+                                        to={checkoutHref}
+                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                                      >
+                                        <span>Aprobar con este color</span>
+                                        <ArrowRight className="h-3 w-3" />
+                                      </Link>
+                                    )}
+                                  </div>
+
+                                  <div className="grid gap-2 text-[11px] text-[var(--text-secondary)] sm:grid-cols-3">
+                                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]/70 px-3 py-2">
+                                      <p className="font-semibold text-[var(--text-primary)]">1. Borrador de forma</p>
+                                      <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+                                        La malla se afina al laminar (slicer) para lograr detalles limpios y buena resistencia.
+                                      </p>
+                                    </div>
+                                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]/70 px-3 py-2">
+                                      <p className="font-semibold text-[var(--text-primary)]">2. Color a tu gusto</p>
+                                      <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+                                        El modelo no fija el color final: vos definís el tono y si preferís acabado mate, satinado o silk.
+                                      </p>
+                                    </div>
+                                    <div className="rounded-xl border border-[var(--hairline)] bg-[var(--bg-surface)]/70 px-3 py-2">
+                                      <p className="font-semibold text-[var(--text-primary)]">3. Confirmación en taller</p>
+                                      <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+                                        Antes de arrancar la impresora confirmamos disponibilidad exacta de tu filamento elegido.
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </section>
                         )}
 

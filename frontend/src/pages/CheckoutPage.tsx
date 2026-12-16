@@ -44,6 +44,7 @@ import { formatCrc, formatUsdFromCrc } from '../utils/format';
 export default function CheckoutPage() {
   const [searchParams] = useSearchParams();
   const quoteParam = searchParams.get('quote');
+  const selectedColorParam = (searchParams.get('color') || '').trim().slice(0, 80);
 
   const { user, loading: authLoading } = useAuth();
   const { openDrawer, availableItems: items, subtotalCrc, deliveryEstimate, clearCart } = useCart();
@@ -751,6 +752,11 @@ export default function CheckoutPage() {
                 <p className="text-[10px] text-[var(--text-muted)]">
                   Presupuesto de {formatCrc(quoteData.quote.totalCrc)} vinculado a esta solicitud
                 </p>
+                {selectedColorParam && (
+                  <p className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]">
+                    <span>Color elegido en borrador 3D: {selectedColorParam}</span>
+                  </p>
+                )}
               </div>
             </div>
           </div>
