@@ -368,15 +368,29 @@ export default function AdminAgentsPage() {
                   {data.roster.map((ag) => {
                     const inPct = Math.round(((ag.tokensIn30d || 0) / maxTokens) * 100);
                     const outPct = Math.round(((ag.tokensOut30d || 0) / maxTokens) * 100);
+                    const [shortName, ...roleParts] = ag.name.split('·');
+                    const roleLabel = roleParts.join('·').trim();
+                    const modelLabel =
+                      ag.lastModel ??
+                      (ag.alwaysOn
+                        ? `${ag.configuredModel || 'deepseek-chat'} · Escudo OWASP`
+                        : ag.configuredModel || 'deepseek-chat');
                     return (
                       <div key={ag.code} className="space-y-1">
                         <div className="flex items-start justify-between gap-2 text-[11px]">
-                          <span className="min-w-0 font-semibold text-[var(--text-primary)]">
-                            {ag.code} · {ag.name.split('·')[0].trim()}
-                            <span className="ml-1.5 wrap-anywhere font-mono text-[10px] font-normal text-[var(--text-muted)]">
-                              ({ag.lastModel ?? (ag.alwaysOn ? `${ag.configuredModel || 'deepseek-chat'} · Escudo OWASP` : ag.configuredModel || 'deepseek-chat')})
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[var(--text-primary)]">
+                              {ag.code} · {shortName.trim()}
                             </span>
-                          </span>
+                            {roleLabel && (
+                              <span className="ml-1.5 text-[var(--text-secondary)]">
+                                — {roleLabel}
+                              </span>
+                            )}
+                            <span className="ml-1.5 wrap-anywhere font-mono text-[10px] font-normal text-[var(--text-muted)]">
+                              ({modelLabel})
+                            </span>
+                          </div>
                           <span className="shrink-0 font-mono text-[var(--text-secondary)]">
                             {(ag.totalTokens30d || 0).toLocaleString('es-CR')} tok · ${ag.costUsdMonth.toFixed(4)}
                           </span>
