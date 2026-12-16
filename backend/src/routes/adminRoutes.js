@@ -102,6 +102,13 @@ const quoteAiChatSchema = z.object({
     role: z.enum(['user', 'assistant']),
     content: z.string().trim().min(1).max(1000),
   })).max(8).optional().default([]),
+  modelMetrics: z.object({
+    widthMm: z.coerce.number().min(0).max(5000).optional(),
+    depthMm: z.coerce.number().min(0).max(5000).optional(),
+    heightMm: z.coerce.number().min(0).max(5000).optional(),
+    volumeCm3: z.coerce.number().min(0).max(500000).optional(),
+    faceCount: z.coerce.number().int().min(0).max(50000000).optional(),
+  }).nullable().optional(),
 });
 
 const createSupplySchema = z.object({

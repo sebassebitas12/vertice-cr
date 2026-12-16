@@ -262,6 +262,35 @@ function parse3mf(buffer) {
     );
   }
 
+  // Extraer peso y tiempo reales si el .3MF viene laminado (Bambu Studio / OrcaSlicer / PrusaSlicer)
+  let slicerWeightGrams = null;
+  let slicerPrintHours = null;
+  const sliceInfoEntry = allEntries.find(
+    (entry) =>
+      !entry.isDirectory &&
+      /(?:^|\/)metadata\/slice_info\.config$/i.test(entry.entryName) &&
+      Number(entry?.header?.size || 0) <= 512 * 1024
+  );
+  if (sliceInfoEntry) {
+    try {
+      const cfg = sliceInfoEntry.getData().toString('utf8');
+      const wMatch = cfg.match(/key=["']weight["'][^>]*value=["']([0-9.]+)["']/i);
+      const tMatch = cfg.match(/key=["']prediction["'][^>]*value=["']([0-9.]+)["']/i);
+      if (wMatch) {
+        const g = Number.parseFloat(wMatch[1]);
+        if (Number.isFinite(g) && g > 0 && g < 10000) slicerWeightGrams = round2(g);
+      }
+      if (tMatch) {
+        const sec = Number.parseFloat(tMatch[1]);
+        if (Number.isFinite(sec) && sec > 0 && sec < 3600 * 300) {
+          slicerPrintHours = Number(Math.max(0.1, sec / 3600).toFixed(2));
+        }
+      }
+    } catch {
+      // Ignorar metadatos de slicer corruptos; seguimos con geometría.
+    }
+  }
+
   // Para .3MF muy detallados o multicolor (ej. 16 MB comprimidos que descomprimen a 80-250 MB de XML),
   // validamos la estructura XML <model> en la entrada más liviana sin saturar RAM ni bloquear el servidor.
   if (totalDeclaredBytes > MAX_3MF_FULL_PARSE_BYTES) {
@@ -291,6 +320,8 @@ function parse3mf(buffer) {
       dimensionsMm: null,
       dimensionsCm: {},
       volumeCm3: null,
+      slicerWeightGrams,
+      slicerPrintHours,
       exceedsBed250mm: false,
       highDetailMesh: true,
       warnings: [
@@ -392,7 +423,10 @@ function parse3mf(buffer) {
     );
   }
 
-  return summarizeGeometry(min, max, volSum, totalTriangles, '3MF', '3mf');
+  const summary = summarizeGeometry(min, max, volSum, totalTriangles, '3MF', '3mf');
+  if (slicerWeightGrams !== null) summary.slicerWeightGrams = slicerWeightGrams;
+  if (slicerPrintHours !== null) summary.slicerPrintHours = slicerPrintHours;
+  return summary;
 }
 
 function parseAndValidate3dModel(buffer, originalFilename) {
