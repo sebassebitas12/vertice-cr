@@ -1059,7 +1059,12 @@ export default function MyOrdersPage() {
                                       {picked ? (
                                         <span
                                           className="h-5 w-5 shrink-0 rounded-full border border-white/30 shadow-xs"
-                                          style={{ backgroundColor: picked.hex }}
+                                          style={{
+                                            background:
+                                              picked.id === 'multicolor'
+                                                ? 'conic-gradient(#72d6b0, #ff6a1f, #2563eb, #f4a7b9, #d4af37, #72d6b0)'
+                                                : picked.hex,
+                                          }}
                                         />
                                       ) : (
                                         <Palette className="h-4 w-4 shrink-0 text-[var(--accent)]" />
@@ -1067,25 +1072,60 @@ export default function MyOrdersPage() {
                                       <div className="min-w-0">
                                         <p className="font-semibold text-[var(--text-primary)]">
                                           {picked
-                                            ? `Tu preferencia de color: ${picked.label} · ${picked.finish}`
-                                            : '¿En qué color te la imaginás?'}
+                                            ? `Tu preferencia de acabado: ${picked.label} · ${picked.finish}`
+                                            : '¿En qué color o acabado te la imaginás?'}
                                         </p>
                                         <p className="text-[11px] text-[var(--text-secondary)]">
-                                          {picked
+                                          {picked?.id === 'multicolor'
+                                            ? 'Perfecto para piezas con ojos, relieves o varios tonos: el taller te confirma impresión multicolor (AMS) o acabado pintado a mano con barniz.'
+                                            : picked
                                             ? 'Llevaremos esta referencia al resumen de tu pedido para confirmar el filamento exacto antes de imprimir.'
-                                            : 'Probá los círculos de color arriba: el tono del borrador es solo guía y vos definís el acabado real.'}
+                                            : 'Probá un color sólido arriba o marcá multicolor si querés ojos y detalles pintados.'}
                                         </p>
                                       </div>
                                     </div>
-                                    {picked && canDecide && (
-                                      <Link
-                                        to={checkoutHref}
-                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewColorByQuote((prev) => ({
+                                            ...prev,
+                                            [qr.id]:
+                                              prev[qr.id]?.id === 'multicolor'
+                                                ? null
+                                                : {
+                                                    id: 'multicolor',
+                                                    label: 'Multicolor / Detalles pintados',
+                                                    finish: 'AMS o pintado a mano',
+                                                    hex: 'multicolor',
+                                                  },
+                                          }))
+                                        }
+                                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                                          picked?.id === 'multicolor'
+                                            ? 'border-[var(--accent)] bg-[var(--accent)]/20 text-[var(--text-primary)]'
+                                            : 'border-[var(--hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)]/60 hover:text-[var(--text-primary)]'
+                                        }`}
                                       >
-                                        <span>Aprobar con este color</span>
-                                        <ArrowRight className="h-3 w-3" />
-                                      </Link>
-                                    )}
+                                        <span
+                                          className="h-3 w-3 rounded-full"
+                                          style={{
+                                            background:
+                                              'conic-gradient(#72d6b0, #ff6a1f, #2563eb, #f4a7b9, #d4af37, #72d6b0)',
+                                          }}
+                                        />
+                                        <span>Multicolor / Ojos pintados</span>
+                                      </button>
+                                      {picked && canDecide && (
+                                        <Link
+                                          to={checkoutHref}
+                                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                                        >
+                                          <span>Aprobar con este acabado</span>
+                                          <ArrowRight className="h-3 w-3" />
+                                        </Link>
+                                      )}
+                                    </div>
                                   </div>
 
                                   <div className="grid gap-2 text-[11px] text-[var(--text-secondary)] sm:grid-cols-3">
