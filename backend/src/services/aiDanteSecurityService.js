@@ -20,6 +20,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'Vigila bots, inyecciones, accesos raros y archivos falsos',
     badge: 'Bloquea ataque · Avisa al correo',
     alwaysOn: true,
+    modelFamily: 'deepseek',
   },
   {
     code: 'AG-02',
@@ -28,6 +29,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Tienda pública · Atiende varios clientes en paralelo',
     badge: 'Responde dudas · Solo lee stock',
     alwaysOn: false,
+    modelFamily: 'deepseek',
   },
   {
     code: 'AG-01',
@@ -36,6 +38,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Cotizador a medida · Recepción guiada con fotos',
     badge: 'Hace 1 pregunta · No da precios',
     alwaysOn: false,
+    modelFamily: 'gemini',
   },
   {
     code: 'AG-03',
@@ -44,6 +47,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Cotizaciones · Analiza fotos, STL/3MF y debate técnico',
     badge: 'Solo sugiere · Vos aprobás precio',
     alwaysOn: false,
+    modelFamily: 'gemini',
   },
   {
     code: 'AG-04',
@@ -52,6 +56,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Proveedores · Lee XML Hacienda v4.4, PDF y fotos',
     badge: 'Extrae montos · Vos confirmás',
     alwaysOn: false,
+    modelFamily: 'gemini',
   },
   {
     code: 'AG-05',
@@ -60,6 +65,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Inventario · Ritmo de ventas vs stock y reposición',
     badge: 'Vigila stock · Avisa qué pedir',
     alwaysOn: false,
+    modelFamily: 'deepseek',
   },
   {
     code: 'AG-06',
@@ -68,6 +74,7 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Reportes · Cruza ventas, IVA 13 % y compras',
     badge: 'Detecta subidas · Vos aplicás',
     alwaysOn: false,
+    modelFamily: 'deepseek',
   },
   {
     code: 'AG-07',
@@ -76,8 +83,16 @@ const ROSTER_DEFINITIONS = [
     roleDesc: 'En Campañas · Ficha lista de 4 campos para Meta Ads',
     badge: 'Crea borradores · Vos publicás',
     alwaysOn: false,
+    modelFamily: 'deepseek',
   },
 ];
+
+function resolveConfiguredModel(modelFamily) {
+  if (modelFamily === 'gemini') {
+    return env.geminiModel || 'gemini-2.5-flash';
+  }
+  return env.deepseekModel || 'deepseek-chat';
+}
 
 async function getAiAndSecurityOverview() {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -127,7 +142,8 @@ async function getAiAndSecurityOverview() {
       latencySum += Number(log.latency_ms);
       latencyCount += 1;
     }
-    const prev = byAgent.get(log.agent_code) || {
+    const rosterCode = log.agent_code === 'MODERATION_GUARD' ? 'AG-08' : log.agent_code;
+    const prev = byAgent.get(rosterCode) || {
       count: 0,
       costUsd: 0,
       blocked: 0,
@@ -141,7 +157,7 @@ async function getAiAndSecurityOverview() {
     prev.tokensOut += tOut;
     prev.lastModel ??= getProviderModel(log.provider_model);
     if (log.status === 'BLOCKED') prev.blocked += 1;
-    byAgent.set(log.agent_code, prev);
+    byAgent.set(rosterCode, prev);
 
     const dayKey = new Date(log.created_at).toISOString().slice(0, 10);
     const dayBucket = byDay.get(dayKey);
@@ -167,14 +183,16 @@ async function getAiAndSecurityOverview() {
       tokensOut: 0,
       lastModel: null,
     };
+    const { modelFamily, ...publicDef } = def;
     return {
-      ...def,
+      ...publicDef,
       active: def.alwaysOn ? true : !commercialPaused,
       tasks30d: stats.count,
       tokensIn30d: stats.tokensIn,
       tokensOut30d: stats.tokensOut,
       totalTokens30d: stats.tokensIn + stats.tokensOut,
       lastModel: stats.lastModel,
+      configuredModel: resolveConfiguredModel(modelFamily),
       costUsdMonth: Number(stats.costUsd.toFixed(4)),
       blocked30d: stats.blocked,
     };

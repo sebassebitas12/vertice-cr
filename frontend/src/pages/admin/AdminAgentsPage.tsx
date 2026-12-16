@@ -36,6 +36,7 @@ const AGENT_NAMES: Record<string, string> = {
   'AG-06': 'Valeria · Analista de finanzas',
   'AG-07': 'Lucas · Redactor de campañas',
   'AG-08': 'Dante · Escudo de seguridad',
+  MODERATION_GUARD: 'Dante · Escudo de seguridad',
   'CATALOG-DRAFT': 'Bruno · Fichas de catálogo',
 };
 
@@ -148,6 +149,7 @@ export default function AdminAgentsPage() {
       setDanteAnswer(res.answer);
       setDanteUsage(res.aiUsage || null);
       setDanteQ('');
+      await loadData();
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -372,7 +374,7 @@ export default function AdminAgentsPage() {
                           <span className="min-w-0 font-semibold text-[var(--text-primary)]">
                             {ag.code} · {ag.name.split('·')[0].trim()}
                             <span className="ml-1.5 wrap-anywhere font-mono text-[10px] font-normal text-[var(--text-muted)]">
-                              ({ag.lastModel ?? 'Sin modelo registrado'})
+                              ({ag.lastModel ?? (ag.alwaysOn ? `${ag.configuredModel || 'deepseek-chat'} · Escudo OWASP` : ag.configuredModel || 'deepseek-chat')})
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-[var(--text-secondary)]">
@@ -497,7 +499,7 @@ export default function AdminAgentsPage() {
                         <p className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--text-secondary)]">
                           <span className="inline-flex items-center gap-1 font-semibold text-[var(--accent)]">
                             <Cpu className="h-3 w-3" />
-                            {ag.lastModel ?? 'Sin modelo registrado'}
+                            {ag.lastModel ?? (ag.alwaysOn ? `${ag.configuredModel || 'deepseek-chat'} · Escudo OWASP` : ag.configuredModel || 'deepseek-chat')}
                           </span>
                           <span>·</span>
                           <span>
