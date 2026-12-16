@@ -1360,6 +1360,7 @@ export interface AiAgentRosterItem {
   tokensOut30d: number;
   totalTokens30d: number;
   lastModel: string | null;
+  configuredModel?: string | null;
   costUsdMonth: number;
   blocked30d: number;
 }
