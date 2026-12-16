@@ -8,12 +8,21 @@ import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
 import { Box, Move3d, Palette, RotateCcw, RotateCw } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
 
+export type FilamentColorSelection = {
+  id: string;
+  label: string;
+  finish: string;
+  hex: string;
+};
+
 interface QuoteModelPreviewProps {
   file?: File;
   fileUrl?: string;
   fileName?: string;
   fileSize?: number;
   compact?: boolean;
+  isConceptualDraft?: boolean;
+  onColorChange?: (selection: FilamentColorSelection | null) => void;
 }
 
 interface ModelMetrics {
@@ -113,6 +122,8 @@ export default function QuoteModelPreview({
   fileName,
   fileSize,
   compact = false,
+  isConceptualDraft = false,
+  onColorChange,
 }: QuoteModelPreviewProps) {
   const { resolvedTheme } = usePreferences();
   const isLight = resolvedTheme === 'light';
@@ -593,6 +604,12 @@ export default function QuoteModelPreview({
               <Move3d className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>Girar y acercar</span>
             </div>
+            {isConceptualDraft && (
+              <div className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/70 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-amber-200 backdrop-blur-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                <span>Borrador conceptual · Color a tu elección</span>
+              </div>
+            )}
             <div className="absolute right-3 top-3 flex items-center gap-1.5">
               <button
                 type="button"
@@ -643,6 +660,7 @@ export default function QuoteModelPreview({
               onClick={() => {
                 setSelectedSwatchId('original');
                 applyFilamentColorRef.current?.('original');
+                onColorChange?.(null);
               }}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                 selectedSwatchId === 'original'
@@ -663,6 +681,12 @@ export default function QuoteModelPreview({
                   onClick={() => {
                     setSelectedSwatchId(preset.id);
                     applyFilamentColorRef.current?.(preset.id);
+                    onColorChange?.({
+                      id: preset.id,
+                      label: preset.label,
+                      finish: preset.finish,
+                      hex: preset.hex,
+                    });
                   }}
                   className={`h-6 w-6 rounded-full border-2 transition cursor-pointer ${
                     active
@@ -690,6 +714,12 @@ export default function QuoteModelPreview({
                   setCustomHex(nextHex);
                   setSelectedSwatchId('custom');
                   applyFilamentColorRef.current?.('custom', nextHex);
+                  onColorChange?.({
+                    id: 'custom',
+                    label: 'Color personalizado',
+                    finish: nextHex.toUpperCase(),
+                    hex: nextHex,
+                  });
                 }}
                 className="h-4 w-4 cursor-pointer rounded-full border-0 bg-transparent p-0"
               />
