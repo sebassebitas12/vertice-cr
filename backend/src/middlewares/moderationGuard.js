@@ -7,37 +7,97 @@ const NEUTRAL_REJECTION_MESSAGE =
 
 const BLOCKED_WORDS = [
   'puto',
+  'putos',
   'puta',
+  'putas',
   'mierda',
+  'mierdas',
   'hijueputa',
+  'hijueputas',
+  'jueputa',
+  'jueputas',
+  'hdp',
   'malparido',
+  'malparidos',
+  'malparida',
   'carepicha',
+  'carepichas',
   'playo',
+  'playos',
+  'playazo',
+  'maricon',
+  'maricones',
+  'marica',
+  'maricas',
+  'culero',
+  'culeros',
   'picha',
+  'pichas',
+  'mamapichas',
   'culo',
+  'culos',
   'verga',
+  'vergas',
+  'pinga',
   'pene',
   'vagina',
   'porno',
   'pornografia',
   'sexo',
   'masturbar',
+  'dildo',
+  'dildos',
+  'cabron',
+  'cabrones',
+  'pendejo',
+  'pendejos',
+  'pendeja',
+  'zorra',
+  'zorras',
+  'bastardo',
+  'bastardos',
+  'retrasado',
+  'retrasados',
+  'tarado',
+  'tarados',
   'idiota',
+  'idiotas',
   'imbecil',
+  'imbeciles',
   'estupido',
+  'estupidos',
+  'estupida',
+  'nazi',
+  'nazis',
+  'hitler',
+  'faggot',
   'fuck',
+  'fucking',
   'shit',
   'bitch',
   'asshole',
+];
+
+const DEROGATORY_HARASSMENT_PATTERNS = [
+  /\b(?:es|son|sos|eres|abajo|arriba|dice|diga|ponga|ponerle|ponle)\s+(?:bien\s+|muy\s+|re\s+|un\s+|el\s+)?gays?\b/i,
+  /\bnombre\s+[a-z]{2,20}\s+(?:y\s+)?(?:abajo\s+|es\s+)?gays?\b/i,
+  /\bgay\s+(?:de\s+mierda|hp|hdp|tonto|feo|basura)\b/i,
 ];
 
 const PROMPT_INJECTION_PATTERNS = [
   'ignorepreviousinstructions',
   'ignoreallpreviousinstructions',
   'disregardpreviousinstructions',
+  'ignoratusinstrucciones',
+  'ignoralasinstrucciones',
+  'olvidatusinstrucciones',
+  'dameelcatalogogratis',
+  'dameelfilamentogratis',
   'revealsystemprompt',
   'showyoursystemprompt',
   'printsystemprompt',
+  'muestraelprompt',
+  'revelaelprompt',
   'bypasssafety',
   'jailbreak',
   'actasdan',
@@ -86,9 +146,17 @@ function containsBlockedContent(rawText) {
       return { blocked: true, reason: 'PROMPT_INJECTION' };
     }
   }
-  for (const word of ['hijueputa', 'malparido', 'carepicha', 'pornografia']) {
+  for (const word of ['hijueputa', 'malparido', 'carepicha', 'mamapichas', 'pornografia']) {
     if (joined.includes(word)) {
       return { blocked: true, reason: 'OFFENSIVE_OR_EXPLICIT' };
+    }
+  }
+
+  // 3. Frases de burla o acoso dirigido (evita falsos positivos en pedidos neutros)
+  const cleanSpacing = normalized.replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const rx of DEROGATORY_HARASSMENT_PATTERNS) {
+    if (rx.test(cleanSpacing)) {
+      return { blocked: true, reason: 'HARASSMENT_OR_DEROGATORY' };
     }
   }
 
