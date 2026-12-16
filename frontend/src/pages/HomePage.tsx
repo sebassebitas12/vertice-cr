@@ -89,7 +89,7 @@ export default function HomePage() {
       'estuche-beyblade-x-3-slots',
       'carcasa-raspberry-pi-5-ventilador',
       'base-exhibicion-control-ps5-dualsense',
-      'elevador-laptop-ventilado-15',
+      'soporte-pared-casco-moto-bicicleta',
     ];
     const list: SpotlightSlide[] = [];
 
